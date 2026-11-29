@@ -3,7 +3,7 @@
 - [x] Inventariat prin API 35 Workers, 4 baze D1 și două cozi suspendate.
 - [x] Verificat bundle cu istoricul Git și calculat SHA-256.
 - [x] Verificat restauratorul SQLite offline cu date de test și mod WAL.
-- [ ] Închis și verificat backupul privat al tuturor scripturilor și metadatelor.
+- [x] Închis și verificat backupul privat al tuturor scripturilor și metadatelor.
 - [ ] Verificat alocările și eligibilitatea efectivă a tenancy-ului Oracle, inclusiv rețea și disc.
 - [ ] Creat VM ARM în Frankfurt numai la cost incremental zero.
 - [ ] Confirmat costul incremental al exporturilor D1; exportat patru dumpuri, calculat checksum și transferat privat.
