@@ -1,13 +1,15 @@
-# SB Radar V8 — migration checklist (2026-11-30)
-- [x] Railway project and persistent live service
-- [x] Real Superbet REST scan verified by runtime logs
-- [x] Four compressed SQL exports preserved and SHA-256 checked
-- [x] Momentum and Golden Call Log restored with integrity checks
-- [x] Original source backup and original APK signing certificate recovered and verified
-- [ ] Main database restored to durable SQLite and validated against export counts
-- [ ] Original worker modules and Android API contract ported; original auth/owner authorization retained
-- [ ] Full upstream SSE, recovery, exact X57/HT, settlements, Sneak Peek and counters verified
-- [ ] FCM authorized device registry and service-account migration securely configured, verified on real device
-- [ ] Original Android backend URLs migrated, version incremented, original release signature validated, actual update tested
-- [ ] Confirm service spend settings, long-term storage capacity and backup policy
-- [ ] Only after all above: complete cutover; keep original archives until explicitly approved for removal.
+# SB Radar V8 — migration checklist, 2026-11-30
+- [x] Railway project and persistent volumes, no Cloudflare worker execution.
+- [x] All original SQL backups transferred and SHA-256 verified; Lotto excluded from active runtime.
+- [x] Main database restored: 247 tables, 2423812 rows, integrity OK before live activation.
+- [x] Momentum and Golden DB restored: 957817 rows, integrity OK.
+- [x] Original app backend: 21 main modules + 6 discovery, results and push/filter modules deployed privately.
+- [x] Public Railway gateway deployed; internal smoke: original HTML HTTP 200, version HTTP 200, unauthenticated X57 HTTP 401, Firebase config HTTP 200.
+- [x] Original REST discovery and primary collector operating, repeat cycles verified. Exact X57 and HT worker modules enabled; last scans had no eligible frames.
+- [x] Verified results scan: 112 examined, 95 finished, 79 new market settlements.
+- [x] Firebase service account and existing owner registry preserved; validate_only HTTP 200, not a notification delivery test.
+- [x] APK build v2.3.58 code 288; package ro.drix.pulse; original release certificate matches v2.3.57; v2/v3 signature verified; DEX contains Railway host and no three retired Cloudflare hosts.
+- [ ] Physical Android update/install, actual authenticated dashboard and actual FCM vibration on device not tested by operator.
+- [ ] Upstream SSE and independent fallback provider/watchdogs not ported. Current provider REST 20s discovery + periodic primary scanner, no claim of equivalent SSE latency.
+- [ ] Full regression of all original admin/manual journal/owner UI paths, Sneak Peek and counters under a real eligible event.
+- [ ] Automated backups, spend ceiling and remaining cost optimization; keep backups intact.
