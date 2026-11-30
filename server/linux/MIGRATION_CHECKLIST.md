@@ -1,0 +1,13 @@
+# SB Radar V8 — migration checklist (2026-11-30)
+- [x] Railway project and persistent live service
+- [x] Real Superbet REST scan verified by runtime logs
+- [x] Four compressed SQL exports preserved and SHA-256 checked
+- [x] Momentum and Golden Call Log restored with integrity checks
+- [x] Original source backup and original APK signing certificate recovered and verified
+- [ ] Main database restored to durable SQLite and validated against export counts
+- [ ] Original worker modules and Android API contract ported; original auth/owner authorization retained
+- [ ] Full upstream SSE, recovery, exact X57/HT, settlements, Sneak Peek and counters verified
+- [ ] FCM authorized device registry and service-account migration securely configured, verified on real device
+- [ ] Original Android backend URLs migrated, version incremented, original release signature validated, actual update tested
+- [ ] Confirm service spend settings, long-term storage capacity and backup policy
+- [ ] Only after all above: complete cutover; keep original archives until explicitly approved for removal.
