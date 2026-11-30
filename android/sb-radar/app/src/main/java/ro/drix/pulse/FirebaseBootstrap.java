@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 /** Optional FCM transport; never changes app account, slip or existing notification monitor. */
 public final class FirebaseBootstrap {
-  static final String PUSH_BASE="https://sb-radar-push-v1.drix-beast-xray.workers.dev";
+  static final String PUSH_BASE="https://sb-radar-v8-production.up.railway.app";
   private static volatile boolean initialized=false;
   private static volatile boolean initializing=false;
   private FirebaseBootstrap(){}

@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Passive owner-only System Pulse client. No betting or control actions. */
 final class SystemPulse {
-  private static final String BASE="https://sb-radar-system-pulse-v1.drix-beast-xray.workers.dev";
+  private static final String BASE="https://sb-radar-v8-production.up.railway.app";
   private SystemPulse(){}
   // Serialize native UI and foreground monitor writes to prevent old onPause
   // requests arriving after a newer onResume heartbeat.

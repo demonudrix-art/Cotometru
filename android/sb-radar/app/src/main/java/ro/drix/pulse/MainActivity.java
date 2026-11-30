@@ -25,7 +25,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 public class MainActivity extends Activity implements SensorEventListener {
-  static final String BASE="https://ghost-equal-alert-v1.drix-beast-xray.workers.dev";
+  static final String BASE="https://sb-radar-v8-production.up.railway.app";
   static final String APP_VERSION=BuildConfig.VERSION_NAME;
   static final String PREF_NAME="drix_pulse";
   WebView web;
@@ -139,7 +139,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     web.setWebChromeClient(new WebChromeClient());
     web.setWebViewClient(new WebViewClient(){
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){
-        Uri u=r.getUrl();if("https".equals(u.getScheme())&&"ghost-equal-alert-v1.drix-beast-xray.workers.dev".equals(u.getHost()))return false;
+        Uri u=r.getUrl();if("https".equals(u.getScheme())&&"sb-radar-v8-production.up.railway.app".equals(u.getHost()))return false;
         if("http".equals(u.getScheme())||"https".equals(u.getScheme())||"whatsapp".equals(u.getScheme())){
           try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}return true;
         }
@@ -360,7 +360,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     try{
       Uri u=Uri.parse(url);
       return "https".equals(u.getScheme())&&
-        "ghost-equal-alert-v1.drix-beast-xray.workers.dev".equals(u.getHost())&&
+        "sb-radar-v8-production.up.railway.app".equals(u.getHost())&&
         "/app".equals(u.getPath());
     }catch(Exception ignored){return false;}
   }

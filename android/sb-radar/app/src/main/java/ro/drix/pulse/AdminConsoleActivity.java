@@ -41,7 +41,7 @@ import java.util.TimeZone;
  * No Chrome-specific payments, pricing or license revocation are exposed here.
  */
 public final class AdminConsoleActivity extends Activity {
-    static final String BASE = "https://ghost-equal-alert-v1.drix-beast-xray.workers.dev";
+    static final String BASE = "https://sb-radar-v8-production.up.railway.app";
     static final int BG=0xFF0F0B17, PANEL=0xFF211B2D, PANEL_HI=0xFF30233F, WHITE=0xFFF8F2FF,
         MUTED=0xFFB6A9C3, STROKE=0xFF51415F, PURPLE=0xFFA75BE0, PURPLE_LIGHT=0xFFD8B1FF,
         RED=0xFFFA5878, GREEN=0xFF66E5B3, AMBER=0xFFFFD18A, TILE=0xFF171321;
