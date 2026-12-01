@@ -57,6 +57,33 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
       }catch(Exception e){android.util.Log.w("SB_Radar_FCM","Paper WIN notification",e);}
       return;
     }
+    if("CUTREMUR_MATCH_START".equals(d.get("stage"))){
+      try{
+        if(!"true".equals(d.get("paper_only")))return;
+        String event=d.getOrDefault("event_id","");
+        if(!event.matches("[0-9]{1,16}"))return;
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
+        if(nm==null||!nm.areNotificationsEnabled())return;
+        String channel="sb_cutremur_match_start_v1";
+        android.app.NotificationChannel c=new android.app.NotificationChannel(channel,"CUTREMUR · Start meci",android.app.NotificationManager.IMPORTANCE_HIGH);
+        c.enableVibration(true);c.setSound(null,null);c.setVibrationPattern(new long[]{0,250,150,250});nm.createNotificationChannel(c);
+        android.app.NotificationChannel effective=nm.getNotificationChannel(channel);
+        if(effective==null||effective.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return;
+        android.content.SharedPreferences prefs=getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE);
+        String key="ct_start_seen_v1_"+event;
+        if(prefs.getBoolean(key,false))return;
+        int nid=0x54000000|(event.hashCode()&0x00ffffff);
+        String body=d.getOrDefault("body","Meciul urmărit este LIVE.");
+        android.app.Notification note=new android.app.Notification.Builder(this,channel)
+          .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("CUTREMUR · Meci LIVE")
+          .setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body))
+          .setContentIntent(AlertService.open(this,nid,"/app?tab=cutremur&cutremur=1&event_id="+event))
+          .setAutoCancel(true).setOnlyAlertOnce(true).setColor(0xffe6b95e).build();
+        nm.notify(nid,note);prefs.edit().putBoolean(key,true).apply();
+      }catch(Exception e){android.util.Log.w("SB_Radar_FCM","CUTREMUR start notification",e);}
+      return;
+    }
     if("CUTREMUR_PREMATCH_INFO".equals(d.get("stage"))){
       try{
         String event=d.getOrDefault("event_id","");
