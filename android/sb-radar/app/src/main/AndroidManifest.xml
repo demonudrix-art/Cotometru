@@ -1,24 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
- <uses-permission android:name="android.permission.INTERNET"/>
- <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
- <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
- <uses-permission android:name="android.permission.VIBRATE"/>
- <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
- <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
- <application android:label="SB Radar" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/sb_radar_icon">
-  <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">
+ <application android:label="CUTREMUR Archive Preview" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar" android:icon="@drawable/sb_radar_icon">
+  <activity android:name=".CutremurArchiveActivity" android:exported="true">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
-  <activity android:name=".AdminConsoleActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
-  <activity android:name=".AlertScreenActivity" android:exported="false"
-    android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"
-    android:theme="@android:style/Theme.Material.NoActionBar"/>
-  <receiver android:name=".AlertDismissReceiver" android:exported="false"/>
-  <receiver android:name=".ChromeDialogApprovalReceiver" android:exported="false"/>
-  <service android:name=".RadarFirebaseMessagingService" android:exported="false">
-   <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
-  </service>
-  <service android:name=".AlertService" android:exported="false" android:foregroundServiceType="dataSync"/>
  </application>
 </manifest>
