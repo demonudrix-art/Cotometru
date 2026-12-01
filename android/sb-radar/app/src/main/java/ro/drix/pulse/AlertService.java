@@ -35,7 +35,7 @@ public class AlertService extends Service {
   private void ensureChannels(){
     NotificationManager mgr=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
     NotificationChannel monitor=new NotificationChannel(CH_MONITOR,"SB Radar • Live Intelligence",NotificationManager.IMPORTANCE_LOW);
-    monitor.setDescription("Monitor activ pentru Golden Classic, GAP NAVY și Regista local, fără filtre ML.");mgr.createNotificationChannel(monitor);
+    monitor.setDescription("Serviciu Android pentru monitorizarea conexiunii și afișarea notificărilor SB Radar.");mgr.createNotificationChannel(monitor);
     ensureUrgentChannels(this);
     NotificationChannel wins=new NotificationChannel(CH_WINS,"Bilete câștigate",NotificationManager.IMPORTANCE_HIGH);
     wins.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);wins.enableVibration(true);wins.setSound(null,null);mgr.createNotificationChannel(wins);
@@ -131,12 +131,12 @@ public class AlertService extends Service {
     Notification foreground=builder(this,CH_MONITOR)
       .setSmallIcon(R.drawable.sbr_status_idle)
       .setContentTitle("SB Radar • LIVE INTELLIGENCE")
-      .setContentText("🔵 GAP NAVY 50′ • 🟡 Golden 57′ • ♜ Regista local")
-      .setSubText("MONITORIZARE ACTIVĂ")
+      .setContentText("Radar 3D • Monitorizare meciuri")
+      .setSubText("SERVICIU ACTIV")
       .setStyle(new Notification.BigTextStyle().bigText(
-        "🟡 Golden Classic • 0–0 la 57′\n" +
-        "🔵 GAP NAVY • observație 40′, confirmare 50′\n" +
-        "♜ Regista • predicții pre-meci, vibrate local\n" +
+        "📡 SB Radar • Radar 3D\n" +
+        "📊 Meciuri și grafice de fluctuație\n" +
+        "🌐 Monitorizare conexiune și notificări\n" +
         "Alertele depind de conexiune și de restricțiile Android."))
       .setCategory(Notification.CATEGORY_SERVICE)
       .setColor(0xff6de7c7)
