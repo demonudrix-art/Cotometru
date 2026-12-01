@@ -18,6 +18,28 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
       .putString("fcm_last_signal",d.getOrDefault("signal_label",""))
       .putString("fcm_last_priority",message.getPriority()==RemoteMessage.PRIORITY_HIGH?"HIGH":"NORMAL")
       .apply();
+    if("CUTREMUR_PREMATCH_INFO".equals(d.get("stage"))){
+      try{
+        String event=d.getOrDefault("event_id","");
+        if(!event.matches("[0-9]{1,16}"))return;
+        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
+        if(nm==null)return;
+        String channel="sb_radar_vibration_night_v2315";
+        if(nm.getNotificationChannel(channel)==null){
+          android.app.NotificationChannel c=new android.app.NotificationChannel(channel,"SB Radar · Vibrație",android.app.NotificationManager.IMPORTANCE_HIGH);
+          c.enableVibration(true);c.setVibrationPattern(new long[]{0,320,180,320,180,320});c.setSound(null,null);nm.createNotificationChannel(c);
+        }
+        android.content.Intent i=new android.content.Intent(this,MainActivity.class).setFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        i.putExtra("stage","CUTREMUR_PREMATCH_INFO");i.putExtra("tab","cutremur");i.putExtra("event_id",event);
+        int nid=0x53000000|(event.hashCode()&0x00ffffff);
+        android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
+        RemoteMessage.Notification n=message.getNotification();
+        String body=n!=null&&n.getBody()!=null?n.getBody():"Inversare extremă observată. Deschide fișa pentru detalii.";
+        android.app.Notification note=new android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("CUTREMUR EXTREM").setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).build();
+        nm.notify(nid,note);
+      }catch(Exception e){android.util.Log.w("SB_Radar_FCM","CUTREMUR notification",e);}
+      return;
+    }
     if("CHROME_DIALOG_REQUEST".equals(d.get("stage"))){
       ChromeDialogNotifier.post(this,d.getOrDefault("request_id",""),d.getOrDefault("device_name","Calculator"),d.getOrDefault("body",""),d.getOrDefault("button_label","OK"),"true".equalsIgnoreCase(d.getOrDefault("clickable","false")));
       return;
