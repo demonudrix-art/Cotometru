@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CUTREMUR · Research</title>
+<style>
+:root{color-scheme:dark;--bg:#0d121a;--panel:#17202e;--line:#29374b;--text:#e8eef8;--muted:#a9b5c8;--accent:#f4b85c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:20px}section{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:18px;margin:12px 0}
+h1,h2,p{margin:0 0 10px}h1{font-size:27px}h2{font-size:17px}small,.muted{color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}.kpi{padding:12px;background:var(--bg);border-radius:12px}.num{font-size:25px;font-weight:700;display:block;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px 5px;border-bottom:1px solid var(--line)}th{color:var(--muted)}.chip{color:var(--accent);font-size:12px;font-weight:700;letter-spacing:.08em}
+input{max-width:100%;margin:12px 0}#err{color:var(--accent)}.bar{display:flex;height:12px;overflow:hidden;border-radius:20px;background:var(--bg);margin:14px 0}.bar span{width:0}.home{background:#49998e}.draw{background:#b4a36a}.loss{background:#8c91a3}
+</style></head><body><main>
+<section><span class="chip">SB RADAR · SNEAK PEEK · RESEARCH</span><h2>CUTREMUR</h2><p id="summary" class="muted">Niciun audit încărcat. Modul de analiză retrospectivă.</p></section>
+<section><span class="chip">SEISMIC ODDS REVERSAL</span><h1>CUTREMUR</h1><p class="muted">Inversări observate ale cotelor pre-meci. Nu reprezintă o predicție.</p>
+<label for="source">Importă rezultatul JSON al auditului</label><br><input type="file" id="source" accept=".json,application/json"><p id="err" role="status"></p>
+<div class="kpis"><div class="kpi"><small>Observate</small><span class="num" id="signals">—</span></div><div class="kpi"><small>Verificate</small><span class="num" id="verified">—</span></div><div class="kpi"><small>Victorii</small><span class="num" id="wins">—</span></div><div class="kpi"><small>Egaluri</small><span class="num" id="draws">—</span></div><div class="kpi"><small>Înfrângeri</small><span class="num" id="losses">—</span></div><div class="kpi"><small>Neverificate</small><span class="num" id="missing">—</span></div></div>
+<div class="bar" aria-hidden="true"><span id="winBar" class="home"></span><span id="drawBar" class="draw"></span><span id="lossBar" class="loss"></span></div><p id="rate" class="muted"></p></section>
+<section><h2>Distribuție pe perioade</h2><table><thead><tr><th>Perioada</th><th>Cazuri</th><th>Verificate</th><th>V</th><th>E</th><th>Î</th></tr></thead><tbody id="rows"></tbody></table></section>
+<section><h2>Watchdog — stare integrare</h2><p class="muted">A · prospețimea sursei — neconectat<br>B · integritatea observațiilor — neconectat<br>C · reconciliere și buget D1 — neconectat</p><p class="muted">Prototip local. Fără cron, push, BetNow sau conectare la conturi.</p></section>
+</main><script>
+const byId=id=>document.getElementById(id);
+function integer(x){return Number.isSafeInteger(x)&&x>=0}
+function parse(raw){
+ if(!Array.isArray(raw)||!raw.length||raw.length>100)throw Error('Format așteptat: listă de perioade.');
+ return raw.map(r=>{
+ const x=r.rows?.[0]??r, label=r.params?.join(' – ')??r.label;
+ const s=x.signals,v=x.verified_fin??0,w=x.side_wins??0,d=x.draws??0;
+ if(typeof label!=='string'||label.length>100||![s,v,w,d].every(integer)||v>s||w+d>v)throw Error('Date nevalide sau contoare inconsistente.');
+ return {label,s,v,w,d,l:v-w-d};
+ });
+}
+function render(rows){
+ const t=rows.reduce((a,r)=>({s:a.s+r.s,v:a.v+r.v,w:a.w+r.w,d:a.d+r.d,l:a.l+r.l}),{s:0,v:0,w:0,d:0,l:0});
+ for(const [key,val] of Object.entries({signals:t.s,verified:t.v,wins:t.w,draws:t.d,losses:t.l,missing:t.s-t.v}))byId(key).textContent=val;
+ for(const [key,val] of Object.entries({winBar:t.w,drawBar:t.d,lossBar:t.l}))byId(key).style.width=(t.v?100*val/t.v:0)+'%';
+ byId('rate').textContent=t.v?'Rata observată a victoriilor: '+(100*t.w/t.v).toFixed(2)+'%. Nu este o estimare prospectivă.':'Fără rezultate eligibile.';
+ byId('summary').textContent=t.s+' cazuri observate · '+t.v+' rezultate verificate';
+ byId('rows').replaceChildren(...rows.map(r=>{const tr=document.createElement('tr');for(const v of [r.label,r.s,r.v,r.w,r.d,r.l]){const td=document.createElement('td');td.textContent=v;tr.append(td)}return tr}));
+}
+byId('source').addEventListener('change',async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>100000)throw Error('Fișier prea mare.');render(parse(JSON.parse(await f.text())));byId('err').textContent='Audit încărcat.'}catch(err){byId('err').textContent=err.message}});
+</script></body></html>
