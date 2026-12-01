@@ -1,0 +1,1056 @@
+{
+  "version": "CUTREMUR_V1_DC_ARCHIVE_2026_11",
+  "mode": "RETROSPECTIVE_ONLY",
+  "date_range": "2026-11-01/2026-11-30",
+  "source": "D1 quote_snapshots + match_results + externally checked exceptions",
+  "note": "First detection of V1. 1X2 prices only. No observed double-chance odds. Do not treat results as expected future performance.",
+  "counts": {
+    "WIN": 40,
+    "LOSS": 14,
+    "POSTPONED": 1
+  },
+  "events": [
+    {
+      "event_id": 15500865,
+      "kickoff_utc": "2026-11-02T17:00:00Z",
+      "fixture": "Tallinna Kalev II · Tartu Kalev",
+      "side": "AWAY",
+      "lead_minutes": 274.7,
+      "observed_1x2": {
+        "p1": 3,
+        "px": 3.9,
+        "p2": 1.9
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        3,
+        2
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15423655,
+      "kickoff_utc": "2026-11-02T18:00:00Z",
+      "fixture": "Atletico Rafaela · Patronato Parana",
+      "side": "HOME",
+      "lead_minutes": 114.7,
+      "observed_1x2": {
+        "p1": 2,
+        "px": 3,
+        "p2": 4
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15515766,
+      "kickoff_utc": "2026-11-02T18:00:00Z",
+      "fixture": "Atletico CE · Vila Real FC CE",
+      "side": "AWAY",
+      "lead_minutes": 54.7,
+      "observed_1x2": {
+        "p1": 3.3,
+        "px": 3.3,
+        "p2": 1.95
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        2
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15515802,
+      "kickoff_utc": "2026-11-02T19:00:00Z",
+      "fixture": "Exeter City U21 · Reading U21",
+      "side": "HOME",
+      "lead_minutes": 44.7,
+      "observed_1x2": {
+        "p1": 2.25,
+        "px": 3.5,
+        "p2": 2.7
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        4,
+        3
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 14572493,
+      "kickoff_utc": "2026-11-04T16:00:00Z",
+      "fixture": "Kuwait SC · Nasaf Qarshi",
+      "side": "AWAY",
+      "lead_minutes": 79.7,
+      "observed_1x2": {
+        "p1": 3.1,
+        "px": 3.3,
+        "p2": 2.1
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        3
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 14572651,
+      "kickoff_utc": "2026-11-05T12:15:00Z",
+      "fixture": "Kuching City · Gangwon",
+      "side": "HOME",
+      "lead_minutes": 29.7,
+      "observed_1x2": {
+        "p1": 2.12,
+        "px": 3.25,
+        "p2": 3.15
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15586927,
+      "kickoff_utc": "2026-11-06T10:30:00Z",
+      "fixture": "FC Bengaluru United · Mohammedan",
+      "side": "HOME",
+      "lead_minutes": 164.7,
+      "observed_1x2": {
+        "p1": 2.32,
+        "px": 3.6,
+        "p2": 2.45
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        4,
+        3
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15578487,
+      "kickoff_utc": "2026-11-06T12:00:00Z",
+      "fixture": "Sama Al Sarhan · Sahl Horan SC",
+      "side": "AWAY",
+      "lead_minutes": 34.7,
+      "observed_1x2": {
+        "p1": 3.35,
+        "px": 3.1,
+        "p2": 2
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        2
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15594032,
+      "kickoff_utc": "2026-11-07T06:30:00Z",
+      "fixture": "Shenzhen Juniors · Suzhou Dongwu",
+      "side": "AWAY",
+      "lead_minutes": 39.7,
+      "observed_1x2": {
+        "p1": 2.57,
+        "px": 3.35,
+        "p2": 2.45
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        4
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15594041,
+      "kickoff_utc": "2026-11-07T06:30:00Z",
+      "fixture": "Qingdao Red Lions · Chengdu Rongcheng B",
+      "side": "AWAY",
+      "lead_minutes": 14.7,
+      "observed_1x2": {
+        "p1": 3.7,
+        "px": 3.05,
+        "p2": 1.92
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        2
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15594191,
+      "kickoff_utc": "2026-11-07T11:00:00Z",
+      "fixture": "JDSF Alberts · JFK Ventspils",
+      "side": "AWAY",
+      "lead_minutes": 99.7,
+      "observed_1x2": {
+        "p1": 2.32,
+        "px": 4.1,
+        "p2": 2.27
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        3,
+        1
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15595793,
+      "kickoff_utc": "2026-11-07T12:00:00Z",
+      "fixture": "Lekie Filles (F) · FC Masar (F)",
+      "side": "HOME",
+      "lead_minutes": 189.7,
+      "observed_1x2": {
+        "p1": 2,
+        "px": 3.2,
+        "p2": 3.25
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15594613,
+      "kickoff_utc": "2026-11-07T13:00:00Z",
+      "fixture": "Olimpia Elblag · Zabkovia Zabki",
+      "side": "AWAY",
+      "lead_minutes": 639.7,
+      "observed_1x2": {
+        "p1": 3.35,
+        "px": 3.65,
+        "p2": 1.9
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        0
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15595869,
+      "kickoff_utc": "2026-11-07T13:00:00Z",
+      "fixture": "Pelikan Lowicz · KTS Weszlo Varsovia",
+      "side": "HOME",
+      "lead_minutes": 449.7,
+      "observed_1x2": {
+        "p1": 2.12,
+        "px": 3.8,
+        "p2": 2.72
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        1
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15514836,
+      "kickoff_utc": "2026-11-07T19:00:00Z",
+      "fixture": "San Jose de Oruro · CDT Real Oruro",
+      "side": "AWAY",
+      "lead_minutes": 49.7,
+      "observed_1x2": {
+        "p1": 2.95,
+        "px": 3.85,
+        "p2": 2
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        3
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15596867,
+      "kickoff_utc": "2026-11-07T19:30:00Z",
+      "fixture": "CE Casa de Portugal · Esperanca d'Andorra",
+      "side": "HOME",
+      "lead_minutes": 259.7,
+      "observed_1x2": {
+        "p1": 1.68,
+        "px": 3.65,
+        "p2": 4
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        4
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15611150,
+      "kickoff_utc": "2026-11-08T10:00:00Z",
+      "fixture": "Hatayspor · Somaspor SK",
+      "side": "AWAY",
+      "lead_minutes": 14.7,
+      "observed_1x2": {
+        "p1": 2.62,
+        "px": 3.35,
+        "p2": 2.3
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15611201,
+      "kickoff_utc": "2026-11-08T10:30:00Z",
+      "fixture": "Pärnu JK Vaprus II · JK Narva Trans II",
+      "side": "HOME",
+      "lead_minutes": 19.7,
+      "observed_1x2": {
+        "p1": 1.75,
+        "px": 4.15,
+        "p2": 3.25
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        4
+      ],
+      "outcome": "LOSS",
+      "result_source": "https://jalgpall.ee/voistlused/2/team/5362"
+    },
+    {
+      "event_id": 15611212,
+      "kickoff_utc": "2026-11-08T11:00:00Z",
+      "fixture": "Super Nova · BFC Daugavpils",
+      "side": "HOME",
+      "lead_minutes": 24.7,
+      "observed_1x2": {
+        "p1": 2.05,
+        "px": 3.3,
+        "p2": 3.1
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15612199,
+      "kickoff_utc": "2026-11-08T16:00:00Z",
+      "fixture": "Real Avila · Salamanca UDS",
+      "side": "AWAY",
+      "lead_minutes": 34.7,
+      "observed_1x2": {
+        "p1": 3.35,
+        "px": 3.3,
+        "p2": 2.02
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        3
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15641601,
+      "kickoff_utc": "2026-11-10T19:00:00Z",
+      "fixture": "Grimsby Town · Nottingham Forest U21",
+      "side": "AWAY",
+      "lead_minutes": 44.7,
+      "observed_1x2": {
+        "p1": 2.72,
+        "px": 3.85,
+        "p2": 2.17
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        3
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15641646,
+      "kickoff_utc": "2026-11-10T19:45:00Z",
+      "fixture": "Colchester United · Ipswich U21",
+      "side": "AWAY",
+      "lead_minutes": 239.7,
+      "observed_1x2": {
+        "p1": 2.45,
+        "px": 3.9,
+        "p2": 2.35
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "https://www.skysports.com/football/colchester-united-vs-ipswich/577398"
+    },
+    {
+      "event_id": 15657945,
+      "kickoff_utc": "2026-11-11T16:00:00Z",
+      "fixture": "Frejus Saint-Raphael · Estac Troyes 2",
+      "side": "HOME",
+      "lead_minutes": 124.7,
+      "observed_1x2": {
+        "p1": 1.88,
+        "px": 3.3,
+        "p2": 3.8
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        4,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15658220,
+      "kickoff_utc": "2026-11-11T19:00:00Z",
+      "fixture": "Sheffield Wednesday · Accrington Stanley",
+      "side": "AWAY",
+      "lead_minutes": 64.7,
+      "observed_1x2": {
+        "p1": 2.57,
+        "px": 3.65,
+        "p2": 2.32
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        4
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15766527,
+      "kickoff_utc": "2026-11-12T08:00:00Z",
+      "fixture": "Thailanda U23 · Qatar U23",
+      "side": "AWAY",
+      "lead_minutes": 49.7,
+      "observed_1x2": {
+        "p1": 3.45,
+        "px": 3.2,
+        "p2": 2
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        2
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15811815,
+      "kickoff_utc": "2026-11-12T19:30:00Z",
+      "fixture": "Cerrito · Colon FC",
+      "side": "AWAY",
+      "lead_minutes": 1314.7,
+      "observed_1x2": {
+        "p1": 3.45,
+        "px": 3.55,
+        "p2": 1.9
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15796773,
+      "kickoff_utc": "2026-11-12T20:00:00Z",
+      "fixture": "Mount Pleasant · Portmore United",
+      "side": "AWAY",
+      "lead_minutes": 164.7,
+      "observed_1x2": {
+        "p1": 3.1,
+        "px": 3.05,
+        "p2": 2.22
+      },
+      "double_chance_observed_price": null,
+      "score_90": null,
+      "outcome": "POSTPONED",
+      "result_source": "https://www.tntsports.co.uk/football/jamaica-premier-league/2026-2027/mount-pleasant-portmore-united_mtc22036806/live.shtml"
+    },
+    {
+      "event_id": 15689226,
+      "kickoff_utc": "2026-11-13T18:30:00Z",
+      "fixture": "Neusiedl · Sv Lackenbach",
+      "side": "AWAY",
+      "lead_minutes": 519.7,
+      "observed_1x2": {
+        "p1": 2.42,
+        "px": 4,
+        "p2": 2.2
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15689315,
+      "kickoff_utc": "2026-11-13T19:00:00Z",
+      "fixture": "Peterborough United U21 · Newcastle U21",
+      "side": "HOME",
+      "lead_minutes": 1649.7,
+      "observed_1x2": {
+        "p1": 1.6,
+        "px": 4.35,
+        "p2": 4.1
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15689443,
+      "kickoff_utc": "2026-11-13T21:30:00Z",
+      "fixture": "Club Calor · Real Apodaca",
+      "side": "AWAY",
+      "lead_minutes": 839.7,
+      "observed_1x2": {
+        "p1": 3.55,
+        "px": 3.3,
+        "p2": 1.88
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        5
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15704148,
+      "kickoff_utc": "2026-11-14T11:45:00Z",
+      "fixture": "Real Sociedad San Sebastian B (F) · Levante (F)",
+      "side": "AWAY",
+      "lead_minutes": 954.7,
+      "observed_1x2": {
+        "p1": 3.8,
+        "px": 3.7,
+        "p2": 1.71
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        4
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15705164,
+      "kickoff_utc": "2026-11-14T15:00:00Z",
+      "fixture": "Wimborne Town · Uxbridge",
+      "side": "AWAY",
+      "lead_minutes": 24.7,
+      "observed_1x2": {
+        "p1": 3.55,
+        "px": 3.55,
+        "p2": 1.87
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15721127,
+      "kickoff_utc": "2026-11-14T17:00:00Z",
+      "fixture": "Barcelona B · Girona B",
+      "side": "AWAY",
+      "lead_minutes": 304.7,
+      "observed_1x2": {
+        "p1": 3.5,
+        "px": 3.5,
+        "p2": 1.88
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15924352,
+      "kickoff_utc": "2026-11-14T19:00:00Z",
+      "fixture": "Isidro Metapan (R) · Luis Angel Firpo (R)",
+      "side": "HOME",
+      "lead_minutes": 354.7,
+      "observed_1x2": {
+        "p1": 1.54,
+        "px": 4.15,
+        "p2": 4.7
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        6,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15710792,
+      "kickoff_utc": "2026-11-15T12:30:00Z",
+      "fixture": "Yantra Gabrovo · Ludogorets Razgrad II",
+      "side": "AWAY",
+      "lead_minutes": 64.7,
+      "observed_1x2": {
+        "p1": 2.65,
+        "px": 3.2,
+        "p2": 2.45
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        3,
+        1
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15722796,
+      "kickoff_utc": "2026-11-15T20:00:00Z",
+      "fixture": "Racing United FC · Tru-Juice",
+      "side": "AWAY",
+      "lead_minutes": 109.7,
+      "observed_1x2": {
+        "p1": 3.25,
+        "px": 3.55,
+        "p2": 1.97
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        2
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15767231,
+      "kickoff_utc": "2026-11-18T10:00:00Z",
+      "fixture": "Serik Belediyespor · 24 Erzincanspor",
+      "side": "AWAY",
+      "lead_minutes": 14.7,
+      "observed_1x2": {
+        "p1": 3.75,
+        "px": 3.5,
+        "p2": 1.77
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15767288,
+      "kickoff_utc": "2026-11-18T11:00:00Z",
+      "fixture": "Cong An HCMC · Buriram United",
+      "side": "AWAY",
+      "lead_minutes": 1299.7,
+      "observed_1x2": {
+        "p1": 3.15,
+        "px": 3.3,
+        "p2": 2.02
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        0
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15828536,
+      "kickoff_utc": "2026-11-18T13:30:00Z",
+      "fixture": "Ancona · Ternana",
+      "side": "AWAY",
+      "lead_minutes": 49.7,
+      "observed_1x2": {
+        "p1": 3.65,
+        "px": 3.3,
+        "p2": 1.85
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "https://oddsbook.com/football/italy/coppa-italia-serie-d/ancona-vs-ternana/1648175/"
+    },
+    {
+      "event_id": 15767312,
+      "kickoff_utc": "2026-11-19T13:00:00Z",
+      "fixture": "Surkhon Termez · Andijan",
+      "side": "AWAY",
+      "lead_minutes": 754.7,
+      "observed_1x2": {
+        "p1": 4.15,
+        "px": 3.4,
+        "p2": 1.77
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15812544,
+      "kickoff_utc": "2026-11-21T01:00:00Z",
+      "fixture": "Acatlan · Guerreros Del Pacífico FC",
+      "side": "AWAY",
+      "lead_minutes": 859.7,
+      "observed_1x2": {
+        "p1": 2.95,
+        "px": 3.65,
+        "p2": 2
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        5
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15812708,
+      "kickoff_utc": "2026-11-21T06:00:00Z",
+      "fixture": "Sichuan Jiann. (F) · Changchun Dazhong (F)",
+      "side": "HOME",
+      "lead_minutes": 39.7,
+      "observed_1x2": {
+        "p1": 1.83,
+        "px": 3.5,
+        "p2": 3.5
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        5
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15979699,
+      "kickoff_utc": "2026-11-21T21:30:00Z",
+      "fixture": "Cobreloa Calama · San Luis Quillota",
+      "side": "AWAY",
+      "lead_minutes": 54.7,
+      "observed_1x2": {
+        "p1": 3.1,
+        "px": 3.1,
+        "p2": 2.25
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "https://www.tvn.cl/tvn/site/artic/20261121/pagspar/20261121205405_general_escroll.html"
+    },
+    {
+      "event_id": 15817462,
+      "kickoff_utc": "2026-11-22T14:00:00Z",
+      "fixture": "Hamrun Spartans · Sliema Wanderers",
+      "side": "AWAY",
+      "lead_minutes": 549.7,
+      "observed_1x2": {
+        "p1": 3.8,
+        "px": 4.2,
+        "p2": 1.67
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15782682,
+      "kickoff_utc": "2026-11-22T15:00:00Z",
+      "fixture": "Shabab Al Ordon · Ittihad Al Ramtha",
+      "side": "HOME",
+      "lead_minutes": 24.7,
+      "observed_1x2": {
+        "p1": 1.92,
+        "px": 3.2,
+        "p2": 3.5
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        2
+      ],
+      "outcome": "WIN",
+      "result_source": "https://oddsbook.com/football/jordan/cup/shabab-al-ordon-vs-ittihad-al-ramtha/1648185/?tab=form"
+    },
+    {
+      "event_id": 15845317,
+      "kickoff_utc": "2026-11-23T19:00:00Z",
+      "fixture": "Reading U21 · Exeter City U21",
+      "side": "AWAY",
+      "lead_minutes": 34.7,
+      "observed_1x2": {
+        "p1": 2.5,
+        "px": 3.9,
+        "p2": 2.25
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        0
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15859017,
+      "kickoff_utc": "2026-11-24T08:30:00Z",
+      "fixture": "Chattogram City Football Club · Brothers Union",
+      "side": "AWAY",
+      "lead_minutes": 69.7,
+      "observed_1x2": {
+        "p1": 3.15,
+        "px": 3.65,
+        "p2": 1.9
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        0
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15875109,
+      "kickoff_utc": "2026-11-24T13:00:00Z",
+      "fixture": "Jedinstvo Bijelo Polje · Sutjeska Niksic",
+      "side": "HOME",
+      "lead_minutes": 284.7,
+      "observed_1x2": {
+        "p1": 2.4,
+        "px": 3.15,
+        "p2": 2.72
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        0
+      ],
+      "outcome": "WIN",
+      "result_source": "https://thefootballtube.com/en/matches/jedinstvo-vs-sutjeska-3731564"
+    },
+    {
+      "event_id": 15859302,
+      "kickoff_utc": "2026-11-24T19:45:00Z",
+      "fixture": "Leatherhead · Ramsgate",
+      "side": "AWAY",
+      "lead_minutes": 9.7,
+      "observed_1x2": {
+        "p1": 3.2,
+        "px": 4,
+        "p2": 1.8
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        0
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 16061644,
+      "kickoff_utc": "2026-11-25T22:00:00Z",
+      "fixture": "UNAN Managua · Sport Sebaco",
+      "side": "AWAY",
+      "lead_minutes": 399.7,
+      "observed_1x2": {
+        "p1": 3,
+        "px": 3.35,
+        "p2": 2.15
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        0,
+        4
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15921191,
+      "kickoff_utc": "2026-11-28T08:30:00Z",
+      "fixture": "Chattogram City Football Club · Brothers Union",
+      "side": "HOME",
+      "lead_minutes": 14.7,
+      "observed_1x2": {
+        "p1": 2.12,
+        "px": 3.25,
+        "p2": 2.95
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        3
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15939204,
+      "kickoff_utc": "2026-11-28T14:30:00Z",
+      "fixture": "Aigle Royal du Moungo · PWD Bamenda",
+      "side": "HOME",
+      "lead_minutes": 19.7,
+      "observed_1x2": {
+        "p1": 1.97,
+        "px": 3.55,
+        "p2": 3.05
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        1,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15923182,
+      "kickoff_utc": "2026-11-28T19:30:00Z",
+      "fixture": "Esperanca d'Andorra · FC Ranger's",
+      "side": "HOME",
+      "lead_minutes": 319.7,
+      "observed_1x2": {
+        "p1": 2.12,
+        "px": 3.15,
+        "p2": 3.05
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15938287,
+      "kickoff_utc": "2026-11-29T11:00:00Z",
+      "fixture": "Lechia Tomaszow Mazowiecki · Wisla Plock II",
+      "side": "HOME",
+      "lead_minutes": 44.7,
+      "observed_1x2": {
+        "p1": 1.95,
+        "px": 3.6,
+        "p2": 3.25
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        2,
+        1
+      ],
+      "outcome": "WIN",
+      "result_source": "D1 match_results FIN verified"
+    },
+    {
+      "event_id": 15939203,
+      "kickoff_utc": "2026-11-30T14:30:00Z",
+      "fixture": "Aigle Royal de la Menoua · Apejes Academy Mfou",
+      "side": "AWAY",
+      "lead_minutes": 249.9,
+      "observed_1x2": {
+        "p1": 2.65,
+        "px": 3.2,
+        "p2": 2.35
+      },
+      "double_chance_observed_price": null,
+      "score_90": [
+        5,
+        1
+      ],
+      "outcome": "LOSS",
+      "result_source": "D1 match_results FIN verified"
+    }
+  ]
+}
