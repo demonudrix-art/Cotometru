@@ -6,6 +6,17 @@ import java.util.Map;
 import java.util.Locale;
 
 public class RadarFirebaseMessagingService extends FirebaseMessagingService {
+  private void ackCutremur(String event){
+    new Thread(()->{
+      try{
+        String auth=MainActivity.token(getApplicationContext());
+        if(auth.isEmpty())return;
+        org.json.JSONObject j=new org.json.JSONObject();
+        j.put("event_id",Long.parseLong(event));j.put("stage","CUTREMUR_PREMATCH_INFO");
+        MainActivity.readHttp(MainActivity.BASE+"/api/mobile/ack",auth,j.toString());
+      }catch(Exception e){android.util.Log.w("SB_Radar_FCM","CUTREMUR receipt pending",e);}
+    },"SB-Cutremur-receipt").start();
+  }
   @Override public void onNewToken(String token){
     super.onNewToken(token);
     FirebaseBootstrap.registerToken(getApplicationContext(),token);
@@ -51,20 +62,28 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
         String event=d.getOrDefault("event_id","");
         if(!event.matches("[0-9]{1,16}"))return;
         android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
-        if(nm==null)return;
+        if(nm==null||!nm.areNotificationsEnabled())return;
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         String channel="sb_radar_vibration_night_v2315";
         if(nm.getNotificationChannel(channel)==null){
           android.app.NotificationChannel c=new android.app.NotificationChannel(channel,"SB Radar · Vibrație",android.app.NotificationManager.IMPORTANCE_HIGH);
           c.enableVibration(true);c.setVibrationPattern(new long[]{0,320,180,320,180,320});c.setSound(null,null);nm.createNotificationChannel(c);
         }
+        android.app.NotificationChannel effective=nm.getNotificationChannel(channel);
+        if(effective==null||effective.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return;
+        android.content.SharedPreferences prefs=getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE);
+        String dedup="cutremur_notified_v1_"+event;
+        if(prefs.getBoolean(dedup,false)){ackCutremur(event);return;}
         android.content.Intent i=new android.content.Intent(this,MainActivity.class).setFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
         i.putExtra("stage","CUTREMUR_PREMATCH_INFO");i.putExtra("tab","cutremur");i.putExtra("event_id",event);
         int nid=0x53000000|(event.hashCode()&0x00ffffff);
         android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
         RemoteMessage.Notification n=message.getNotification();
-        String body=n!=null&&n.getBody()!=null?n.getBody():"Inversare extremă observată. Deschide fișa pentru detalii.";
+        String body=d.getOrDefault("body",n!=null&&n.getBody()!=null?n.getBody():"Inversare extremă observată. Deschide fișa pentru detalii.");
         android.app.Notification note=new android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("CUTREMUR EXTREM").setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).build();
         nm.notify(nid,note);
+        prefs.edit().putBoolean(dedup,true).apply();
+        ackCutremur(event);
       }catch(Exception e){android.util.Log.w("SB_Radar_FCM","CUTREMUR notification",e);}
       return;
     }
