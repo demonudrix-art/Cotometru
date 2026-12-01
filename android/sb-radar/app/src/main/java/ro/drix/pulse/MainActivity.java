@@ -186,7 +186,20 @@ public class MainActivity extends Activity implements SensorEventListener {
     buildNativeTabs();
     footer=new TextView(this);footer.setText("APK v"+APP_VERSION+"  •  Server v—");
     footer.setTextSize(10);footer.setTextColor(0xff97a5b4);footer.setPadding(14,5,12,7);footer.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-    root.addView(footer,new LinearLayout.LayoutParams(-1,-2));
+    LinearLayout releaseFooter=new LinearLayout(this);
+    releaseFooter.setOrientation(LinearLayout.HORIZONTAL);
+    releaseFooter.setGravity(Gravity.CENTER_VERTICAL);
+    TextView archiveLink=new TextView(this);
+    archiveLink.setText("CUTREMUR · Arhivă");
+    archiveLink.setTextColor(0xffe5b16b);
+    archiveLink.setTextSize(12);
+    archiveLink.setTypeface(null,Typeface.BOLD);
+    archiveLink.setPadding(dp(12),dp(10),dp(10),dp(10));
+    archiveLink.setContentDescription("Deschide arhiva statistică CUTREMUR");
+    archiveLink.setOnClickListener(v->startActivity(new Intent(MainActivity.this,CutremurArchiveActivity.class)));
+    releaseFooter.addView(archiveLink,new LinearLayout.LayoutParams(-2,-2));
+    releaseFooter.addView(footer,new LinearLayout.LayoutParams(0,-2,1f));
+    root.addView(releaseFooter,new LinearLayout.LayoutParams(-1,-2));
     setContentView(root);
     if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
       requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);
