@@ -36,12 +36,12 @@ public class MainActivity extends Activity implements SensorEventListener {
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
-  final LinearLayout[] nativeTabCells=new LinearLayout[4];
-  final TextView[] nativeTabGlyphs=new TextView[4];
-  final TextView[] nativeTabLabels=new TextView[4];
-  static final String[] NATIVE_ROUTES={"live","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"RADAR","SLIP","ROI","PROFIL"};
-  static final String[] NATIVE_GLYPHS={"◎","▤","⌁","♙"};
+  final LinearLayout[] nativeTabCells=new LinearLayout[5];
+  final TextView[] nativeTabGlyphs=new TextView[5];
+  final TextView[] nativeTabLabels=new TextView[5];
+  static final String[] NATIVE_ROUTES={"live","cutremur","slip","roi","profile"};
+  static final String[] NATIVE_LABELS={"RADAR","CUTREMUR","SLIP","ROI","PROFIL"};
+  static final String[] NATIVE_GLYPHS={"◎","〽","▤","⌁","♙"};
   boolean nativeTabsVisible=false;
   String nativeActiveRoute="live";
   // Native gravity sensor: 3D radar moves from launch, without a screen tap.
@@ -147,7 +147,9 @@ public class MainActivity extends Activity implements SensorEventListener {
       }
       @Override public void onPageFinished(WebView view,String url){
         super.onPageFinished(view,url);
-        if(url!=null&&url.startsWith(BASE+"/app")){
+        if(isCutremurPage(url)){
+          nativeActiveRoute="cutremur";renderNativeTabState();showNativeTabs(true);
+        }else if(url!=null&&url.startsWith(BASE+"/app")){
           if(gravitySensor!=null)view.evaluateJavascript(NATIVE_TILT_GUARD_SCRIPT,null);
           view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);
           view.evaluateJavascript(NATIVE_ADMIN_ENTRY_SCRIPT,null);
@@ -186,20 +188,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     buildNativeTabs();
     footer=new TextView(this);footer.setText("APK v"+APP_VERSION+"  •  Server v—");
     footer.setTextSize(10);footer.setTextColor(0xff97a5b4);footer.setPadding(14,5,12,7);footer.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
-    LinearLayout releaseFooter=new LinearLayout(this);
-    releaseFooter.setOrientation(LinearLayout.HORIZONTAL);
-    releaseFooter.setGravity(Gravity.CENTER_VERTICAL);
-    TextView archiveLink=new TextView(this);
-    archiveLink.setText("CUTREMUR · Arhivă");
-    archiveLink.setTextColor(0xffe5b16b);
-    archiveLink.setTextSize(12);
-    archiveLink.setTypeface(null,Typeface.BOLD);
-    archiveLink.setPadding(dp(12),dp(10),dp(10),dp(10));
-    archiveLink.setContentDescription("Deschide arhiva statistică CUTREMUR");
-    archiveLink.setOnClickListener(v->startActivity(new Intent(MainActivity.this,CutremurArchiveActivity.class)));
-    releaseFooter.addView(archiveLink,new LinearLayout.LayoutParams(-2,-2));
-    releaseFooter.addView(footer,new LinearLayout.LayoutParams(0,-2,1f));
-    root.addView(releaseFooter,new LinearLayout.LayoutParams(-1,-2));
+    root.addView(footer,new LinearLayout.LayoutParams(-1,-2));
     setContentView(root);
     if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
       requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);
@@ -329,7 +318,7 @@ public class MainActivity extends Activity implements SensorEventListener {
       cell.addView(symbol,new LinearLayout.LayoutParams(-1,dp(29)));
       TextView label=new TextView(this);
       label.setText(NATIVE_LABELS[i]);
-      label.setTextSize(10);label.setLetterSpacing(.04f);
+      label.setTextSize(i==1?9:10);label.setLetterSpacing(i==1?0f:.04f);
       label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);label.setGravity(Gravity.CENTER);
       cell.addView(label,new LinearLayout.LayoutParams(-1,dp(20)));
       LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(60),1f);
@@ -368,6 +357,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
   }
 
+  private boolean isCutremurPage(String url){
+    if(!isAppWebPage(url))return false;
+    try{Uri u=Uri.parse(url);return "cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))||("live".equals(u.getQueryParameter("tab"))&&"0".equals(u.getQueryParameter("bet_id")));}catch(Exception e){return false;}
+  }
   private boolean isAppWebPage(String url){
     if(url==null)return false;
     try{
@@ -390,7 +383,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(!valid||web==null)return;
     nativeActiveRoute=route;
     renderNativeTabState();
-    if(!isAppWebPage(web.getUrl())){
+    if("cutremur".equals(route)||isCutremurPage(web.getUrl())||!isAppWebPage(web.getUrl())){
       // A real navigation restores the entire radar document and its listeners.
       web.loadUrl(BASE+"/app?tab="+route);
       return;
@@ -422,18 +415,19 @@ public class MainActivity extends Activity implements SensorEventListener {
   private void openIntent(Intent intent){
     String tab="live",id=null,bet=null;
     Uri u=intent==null?null:intent.getData();
-    if(u!=null){tab="slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
+    if(u!=null){tab="cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))?"cutremur":"slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
     else if(intent!=null){
       // FCM notification payloads from Android's system tray have extras, not a URI.
       String stage=intent.getStringExtra("stage");
       String requestedTab=intent.getStringExtra("tab");
-      tab="BET_WON".equals(stage)||"slip".equals(requestedTab)?"slip":"live";
+      tab="CUTREMUR_PREMATCH_INFO".equals(stage)||"cutremur".equals(requestedTab)?"cutremur":"BET_WON".equals(stage)||"slip".equals(requestedTab)?"slip":"live";
       id=intent.getStringExtra("event_id");
       bet=intent.getStringExtra("bet_id");
     }
     String path="/app?tab="+tab;
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
-    if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
+    if("cutremur".equals(tab)&&id!=null&&id.matches("[0-9]{1,16}"))path+="&cutremur=1";
+    else if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
     showNativeTabs(false);
     web.loadUrl(BASE+path);
   }
