@@ -24,38 +24,43 @@ jobs:
           const fs=require('node:fs');
           (async()=>{
             const b=await chromium.launch({headless:true});
-            const ctx=await b.newContext({locale:'ro-RO',serviceWorkers:'block'});
+            const ctx=await b.newContext({locale:'ro-RO'});
             const page=await ctx.newPage();
             const routes=new Map(), pages=[];
             let active='';
-            function observe(req, status){
+            function observe(req, status, contentType){
               if(!['xhr','fetch','eventsource','websocket'].includes(req.resourceType()))return;
               if(!['GET','HEAD'].includes(req.method()))return;
               let u;try{u=new URL(req.url())}catch{return}
-              if(!/superbet|scorealarm|fastly/i.test(u.hostname))return;
+              if(!/(^|\.)(superbet\.ro|superbet\.com|scorealarm\.com|freetls\.fastly\.net)$/i.test(u.hostname)||!/superbet|scorealarm|offer-presentation/i.test(u.hostname))return;
               if(/login|auth|account|wallet|deposit|withdraw|payment|cashout|session|user|profile|betting|betslip|token|password|kyc/i.test(u.pathname))return;
               if(!/offer|sport|event|fixture|stat|market|structure|struct|subscription|competition|score|momentum|result|content/i.test(u.hostname+u.pathname))return;
               const path=u.pathname.replace(/[0-9]{5,}/g,':id').replace(/[a-f0-9]{8}-[a-f0-9-]{27,}/gi,':id').replace(/[^/]{60,}/g,':redacted');
               const keys=[...new Set([...u.searchParams.keys()].filter(k=>/^[a-zA-Z0-9_-]{1,35}$/.test(k)&&!/token|auth|session|key|password/i.test(k)))].sort();
               const key=[u.hostname,path,req.resourceType(),keys.join(',')].join('|');
-              const row=routes.get(key)||{host:u.hostname,path,type:req.resourceType(),query_names:keys,statuses:[],pages:[],count:0};
-              if(status){if(!row.statuses.includes(status))row.statuses.push(status)}else row.count++;
+              const row=routes.get(key)||{host:u.hostname,path,type:req.resourceType(),query_names:keys,statuses:[],content_types:[],pages:[],count:0};
+              if(status){if(!row.statuses.includes(status))row.statuses.push(status);if(contentType&&!row.content_types.includes(contentType))row.content_types.push(contentType);}else row.count++;
               if(!row.pages.includes(active))row.pages.push(active);
               routes.set(key,row);
             }
             page.on('request',r=>observe(r));
-            page.on('response',r=>observe(r.request(),r.status()));
-            for(const url of ['https://superbet.ro/pariuri-sportive/fotbal','https://superbet.ro/pariuri-sportive/fotbal/live']){
-              active=new URL(url).pathname;
+            page.on('response',r=>observe(r.request(),r.status(),r.headers()['content-type']?.split(';')[0]));
+            const targets=['https://superbet.ro/pariuri-sportive/fotbal','https://superbet.ro/pariuri-sportive/fotbal/live'];
+            for(const url of targets){
+              active=new URL(url).pathname.replace(/[0-9]{5,}$/g,':id');
               try{
                 const r=await page.goto(url,{waitUntil:'domcontentloaded',timeout:25000});
                 await page.waitForTimeout(9000);
                 pages.push({page:active,status:r?.status(),title:(await page.title()).slice(0,100)});
-                if(r&&[401,403,429].includes(r.status()))break;
+                if((r&&[401,403,429].includes(r.status()))||/captcha|access denied|verify you are human/i.test(await page.title()))break;
+                if(targets.length===2&&url===targets[1]){
+                  const link=await page.locator('a[href]').evaluateAll(els=>els.map(e=>e.href).find(h=>{try{const u=new URL(h);return u.origin==='https://superbet.ro'&&/^\/cote\/fotbal\/[a-z0-9-]+-[0-9]{5,}$/i.test(u.pathname)&&!u.search&&!u.hash}catch{return false}}));
+                  if(link)targets.push(link);
+                }
               }catch(e){pages.push({page:active,error:String(e).split('\n')[0].slice(0,160)});break;}
             }
             await b.close();
-            const result={captured_utc:new Date().toISOString(),scope:'public pages, passive metadata only; no auth, no response bodies, no query values',pages,routes:[...routes.values()]};
+            const result={captured_utc:new Date().toISOString(),scope:'public pages, passive metadata only; no auth, no response bodies, no query values',pages,unique_routes:new Set([...routes.values()].map(r=>r.host+'|'+r.path)).size,routes:[...routes.values()]};
             fs.writeFileSync('public-network-inventory.json',JSON.stringify(result,null,2));
             console.log(JSON.stringify({pages,route_count:routes.size}));
           })().catch(e=>{console.error(String(e));process.exit(1)});
