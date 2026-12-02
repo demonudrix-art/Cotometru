@@ -49,7 +49,7 @@ final class WinterNotice {
    float s=Math.min(w,h)*.82f/100f;float cx=w/2,cy=h/2;
    for(int i=0;i<24;i++){float x=(i*73%101)/100f*w;float y=((i*43%113)/113f*h+t*(9+i%4*3))%h;circle(c,p,x,y,1.3f+(i%4)*.7f,0x88e9f8ff);}
    c.save();c.translate(cx,cy);float pulse=1f+(float)Math.sin(t*2.2)*.025f;c.scale(s*pulse,s*pulse);c.translate(-50,-50);
-   draw(c,p,kind,animate?(float)(.5+.5*Math.sin(t*2)):0);c.restore();if(animate&&isShown()&&t<12)postInvalidateDelayed(33);
+   WinterNotice.draw(c,p,kind,animate?(float)(.5+.5*Math.sin(t*2)):0);c.restore();if(animate&&isShown()&&t<12)postInvalidateDelayed(33);
   }
  }
 }
