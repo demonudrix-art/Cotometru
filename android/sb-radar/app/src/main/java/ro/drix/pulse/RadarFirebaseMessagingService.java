@@ -30,29 +30,32 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
       .putString("fcm_last_priority",message.getPriority()==RemoteMessage.PRIORITY_HIGH?"HIGH":"NORMAL")
       .apply();
     // Paper-only result: never acknowledges a real bet or starts any transaction.
-    if("PAPER_WIN".equals(d.get("stage"))){
+    if("PAPER_WIN".equals(d.get("stage"))||"PAPER_LOSS".equals(d.get("stage"))){
+      final boolean won="PAPER_WIN".equals(d.get("stage"));
       try{
         if(!"true".equals(d.get("paper_only")))return;
         if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         String filter=d.getOrDefault("filter_id",""),event=d.getOrDefault("event_id","");
         if(!filter.matches("[A-Z0-9_]{1,48}")||!event.matches("[0-9]{1,16}"))return;
-        String key="paper_win_seen_v1_"+filter+"_"+event;
+        String key=(won?"paper_win_seen_v1_":"paper_loss_seen_v1_")+filter+"_"+event;
         android.content.SharedPreferences prefs=getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE);
         if(prefs.getBoolean(key,false))return;
         android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
         if(nm==null||!nm.areNotificationsEnabled())return;
-        String channel="sb_radar_paper_win_vibration_v1";
-        android.app.NotificationChannel c=new android.app.NotificationChannel(channel,"SB Radar · WIN simulat",android.app.NotificationManager.IMPORTANCE_HIGH);
+        String channel=won?"sb_radar_paper_win_vibration_v1":"sb_radar_paper_loss_vibration_v1";
+        android.app.NotificationChannel c=new android.app.NotificationChannel(channel,won?"SB Radar · WIN simulat":"SB Radar · LOSS simulat",android.app.NotificationManager.IMPORTANCE_HIGH);
         c.enableVibration(true);c.setVibrationPattern(new long[]{0,300,150,300,150,500});c.setSound(null,null);nm.createNotificationChannel(c);
         android.app.NotificationChannel actual=nm.getNotificationChannel(channel);
         if(actual==null||actual.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return;
-        int nid=0x56000000|((filter+"_"+event).hashCode()&0x00ffffff);
+        int nid=(won?0x56000000:0x57000000)|((filter+"_"+event).hashCode()&0x00ffffff);
         String body=d.getOrDefault("body","Rezultat simulat verificat.");
-        android.app.Notification note=new android.app.Notification.Builder(this,channel)
-          .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("SB Radar · WIN SIMULAT")
+        String kind=won?WinterNotice.SANTA:WinterNotice.GRINCH;
+        String title=WinterNotice.title(kind,won?"WIN SIMULAT":"LOSS SIMULAT");
+        android.app.Notification note=WinterNotice.decorate(new android.app.Notification.Builder(this,channel),kind)
+          .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title)
           .setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body))
-          .setContentIntent(AlertService.open(this,nid,"/app?tab=slip")).setAutoCancel(true)
-          .setOnlyAlertOnce(true).setColor(0xff5acda9).setVisibility(android.app.Notification.VISIBILITY_PUBLIC).build();
+          .setContentIntent(WinterNotice.open(this,nid,"/app?tab=slip",title,body,kind,AlertService.open(this,nid,"/app?tab=slip"))).setAutoCancel(true)
+          .setOnlyAlertOnce(true).setColor(won?0xff5acda9:0xff94ad7d).setVisibility(android.app.Notification.VISIBILITY_PUBLIC).build();
         nm.notify(nid,note);prefs.edit().putBoolean(key,true).apply();
       }catch(Exception e){android.util.Log.w("SB_Radar_FCM","Paper WIN notification",e);}
       return;
@@ -107,7 +110,8 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
         android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
         RemoteMessage.Notification n=message.getNotification();
         String body=d.getOrDefault("body",n!=null&&n.getBody()!=null?n.getBody():"Inversare extremă observată. Deschide fișa pentru detalii.");
-        android.app.Notification note=new android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("CUTREMUR EXTREM").setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).build();
+        String title=WinterNotice.title(WinterNotice.GIFT,"CUTREMUR EXTREM");
+        android.app.Notification note=WinterNotice.decorate(new android.app.Notification.Builder(this,channel),WinterNotice.GIFT).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(WinterNotice.open(this,nid,"/app?tab=cutremur&cutremur=1&event_id="+event,title,body,WinterNotice.GIFT,pi)).setAutoCancel(true).build();
         nm.notify(nid,note);
         prefs.edit().putBoolean(dedup,true).apply();
         ackCutremur(event);

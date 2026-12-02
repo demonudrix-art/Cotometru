@@ -151,6 +151,7 @@ public class AlertScreenActivity extends Activity {
     natureIcon.setBackground(shape(navy?0xff152d4e:purple?0xff3c1e2e:0xff352b17,accent,18));
     natureIcon.setPadding(dp(9),dp(9),dp(9),dp(9));
     card.addView(natureIcon,lp(76,76));
+    if(WinterNotice.active()){card.removeView(natureIcon);card.addView(new WinterNotice.Scene(this,WinterNotice.GIFT),lp(120,120));}
     addGap(card,11);
     TextView heading=label(navy?"GAP\nNAVY":purple?"ML\nSELECT":red?"GOLDEN\nCLASSIC":
       power?"GG POWER":gold?"GOLDEN TICKET":rush?"GOLD RUSH":hourly?"ML • ANTRENAT ORAR":"SEMNAL",

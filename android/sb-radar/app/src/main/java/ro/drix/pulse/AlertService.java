@@ -249,12 +249,13 @@ public class AlertService extends Service {
     PendingIntent silent=PendingIntent.getBroadcast(this,id,dismiss,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b=builder(this,channel)
       .setSmallIcon(isGap?R.drawable.sbr_alert_water:"ML".equals(category)?R.drawable.sbr_alert_wind:R.drawable.sbr_alert_bird)
-       .setContentTitle(title).setContentText(fixture+" • EGAL (X)").setStyle(new Notification.BigTextStyle().bigText(body))
+       .setContentTitle(WinterNotice.title(WinterNotice.GIFT,title)).setContentText(fixture+" • EGAL (X)").setStyle(new Notification.BigTextStyle().bigText(body))
       .setContentIntent(full).setAutoCancel(true)
       .setPriority(Notification.PRIORITY_MAX).setVisibility(Notification.VISIBILITY_PUBLIC)
       .setCategory(Notification.CATEGORY_ALARM).setColor(isGap?0xff3679c0:"ML".equals(category)?0xffe35b68:0xffe9b655)
       .setDeleteIntent(silent).setOnlyAlertOnce(true)
       .addAction(android.R.drawable.ic_media_pause,"Închide alerta",silent);
+    WinterNotice.decorate(b,WinterNotice.GIFT);
     if(!quiet&&(Build.VERSION.SDK_INT<34||manager.canUseFullScreenIntent()))b.setFullScreenIntent(full,true);
     getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE).edit().remove("dismissed_alert_"+id).commit();
     manager.notify(id,b.build());
@@ -340,11 +341,12 @@ public class AlertService extends Service {
     Intent dismiss=new Intent(ctx,AlertDismissReceiver.class).setAction("ro.drix.pulse.SILENCE").putExtra("notification_id",id);
     PendingIntent silent=PendingIntent.getBroadcast(ctx,id,dismiss,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     Notification.Builder b=builder(ctx,channel).setSmallIcon(isGap?R.drawable.sbr_alert_water:"ML".equals(category)?R.drawable.sbr_alert_wind:R.drawable.sbr_alert_bird)
-      .setContentTitle(title).setContentText(fixture+" • EGAL (X)").setStyle(new Notification.BigTextStyle().bigText(body))
+      .setContentTitle(WinterNotice.title(WinterNotice.GIFT,title)).setContentText(fixture+" • EGAL (X)").setStyle(new Notification.BigTextStyle().bigText(body))
       .setContentIntent(full).setAutoCancel(true).setCategory(Notification.CATEGORY_ALARM)
       .setVisibility(Notification.VISIBILITY_PUBLIC).setPriority(Notification.PRIORITY_MAX)
       .setDeleteIntent(silent).setOnlyAlertOnce(true)
       .addAction(android.R.drawable.ic_media_pause,"Închide alerta",silent);
+    WinterNotice.decorate(b,WinterNotice.GIFT);
     if(!quiet&&(Build.VERSION.SDK_INT<34||mgr.canUseFullScreenIntent()))b.setFullScreenIntent(full,true);
     prefs.edit().remove("dismissed_alert_"+id).commit();
     mgr.notify(id,b.build());

@@ -97,13 +97,12 @@ final class X57CoreaNotifier {
           + "Experimental • NU este BET NOW și NU pune bilet automat";
       final int notificationId = (int) (eventId % 150000) + (ht ? 1050000 : confirmed ? 880000 : 710000);
 
-      final Notification note = new Notification.Builder(context, channelId)
+      final Notification note = WinterNotice.decorate(new Notification.Builder(context, channelId),WinterNotice.GIFT)
           .setSmallIcon(R.drawable.sbr_alert_dna)
-          .setContentTitle(title)
+          .setContentTitle(WinterNotice.title(WinterNotice.GIFT,title))
           .setContentText((ht ? "PAUZĂ · " : confirmed ? "✓ CONFIRMAT · " : "◉ CANDIDAT · ") + fixture + " · X " + px)
           .setStyle(new Notification.BigTextStyle().bigText(body))
-          .setContentIntent(AlertService.open(context, notificationId,
-              "/app?tab=live&event_id=" + eventId))
+          .setContentIntent(WinterNotice.open(context,notificationId,"/app?tab=live&event_id="+eventId,WinterNotice.title(WinterNotice.GIFT,title),body,WinterNotice.GIFT,AlertService.open(context,notificationId,"/app?tab=live&event_id="+eventId)))
           .setColor(confirmed ? 0xff55ccae : 0xff64b3d6)
           .setCategory(Notification.CATEGORY_STATUS)
           .setVisibility(Notification.VISIBILITY_PUBLIC)
