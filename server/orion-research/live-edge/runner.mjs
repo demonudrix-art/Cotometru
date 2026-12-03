@@ -83,7 +83,7 @@ export function feedPolicy(feed,at){
 }
 // Pulse and Guardian count different universes. A verified LIVE fixture is not
 // blocked merely because Guardian saw an unrelated incomplete offer.
-export function liveFeedPolicy(feed,at){
+function liveFeedPolicy(feed,at){
  const base=feedPolicy(feed,at);if(base!=='FEED_STALE')return base;
  if(feed?.status!=='warn'||!/^Cote incomplete:/.test(feed?.detail??''))return 'FEED_STALE';
  const elapsed=at-Date.parse(feed.observed_utc);
