@@ -51,6 +51,8 @@ export async function collectCheckpointSnapshot(db,now=Date.now()){
 }
 export async function scanCheckpointTick(env){
  const db=env.DB;
+ const cfg=await db.prepare("SELECT enabled FROM sb_pre_cutremur_live_config_v1 WHERE id=1").first();
+ if(Number(cfg?.enabled)!==1)return {status:"PAUSED"};
  const collector=await db.prepare("SELECT finished_utc,http_status,error FROM collection_runs ORDER BY id DESC LIMIT 1").first();
  if(!collector||collector.http_status!==200||collector.error||!collector.finished_utc)return {status:"COLLECTOR_UNAVAILABLE"};
  const prev=await db.prepare("SELECT collector_utc FROM sb_pre_cutremur_live_state_v1 WHERE id=1").first();
@@ -66,4 +68,45 @@ export async function readCheckpointSnapshot(db){
  const d=JSON.parse(r.payload_json),now=Date.now(),age=now-time(d.collector_utc);
  const visible=(d.items||[]).filter(x=>time(x.kickoff_utc)>now).map(x=>({...x,age_s:Math.max(0,Math.floor((now-time(x.captured_utc))/1000)),fresh_observation:now-time(x.captured_utc)<=7*MIN}));
  return {...d,items:visible,status:Number.isFinite(age)&&age>=0&&age<=7*MIN?"OK":"STALE",expired_since_scan:d.items.length-visible.length};
+}
+
+export async function notifyCheckpointTick(env,{parseServiceAccount,getAccessToken}){
+ const db=env.DB,cfg=await db.prepare("SELECT enabled,notifications_enabled,activated_utc FROM sb_pre_cutremur_live_config_v1 WHERE id=1").first();
+ if(Number(cfg?.enabled)!==1||Number(cfg?.notifications_enabled)!==1||!env.FIREBASE_SERVICE_ACCOUNT_JSON)return {status:"PAUSED"};
+ const guard=await db.prepare("SELECT paused,reason FROM sb_radar_notification_pause_v1 WHERE id=1").first();
+ if(!guard||(Number(guard.paused)!==0&&guard.reason!=="FCM_COREA_ONLY"))return {status:"PAUSED_GLOBAL"};
+ const snapshot=await readCheckpointSnapshot(db),now=Date.now();
+ if(snapshot.status!=="OK")return {status:"NO_FRESH_SNAPSHOT"};
+ const rows=snapshot.items.filter(x=>x.zone===4&&x.fresh_observation&&!x.actual_extreme_utc&&time(x.stages?.[4]?.at)>=time(cfg.activated_utc)&&now-time(x.stages?.[4]?.at)<=10*MIN&&now-time(x.stages?.[4]?.at)>=0&&time(x.kickoff_utc)>now).slice(0,12);
+ if(!rows.length)return {status:"NO_NEW_ACCELERATION"};
+ const devices=(await db.prepare("SELECT r.device_id,r.fcm_token FROM sb_radar_fcm_registry r JOIN ghost_equal_mobile_devices m USING(device_id) JOIN sb_owner_authorized_devices ow USING(device_id) WHERE m.blocked=0 AND LENGTH(r.fcm_token)>20 LIMIT 8").all()).results||[];
+ if(!devices.length)return {status:"NO_DEVICE"};
+ const service=parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);if(!service||!/^[a-zA-Z0-9-]+$/.test(service.project_id||""))return {status:"INVALID_PROJECT"};
+ let bearer=null,sent=0,failed=0;
+ for(const x of rows)for(const d of devices){
+   const t=Date.now();if(t>=time(x.kickoff_utc)||t-time(x.captured_utc)>7*MIN||t-time(x.stages[4].at)>10*MIN)continue;
+   const check=await db.prepare("SELECT 1 ok FROM sb_cutremur_extreme_v2 WHERE event_id=? AND kickoff_utc=?").bind(x.event_id,x.kickoff_utc).first();if(check)continue;
+   const stamp=iso(t),key=[x.event_id,x.kickoff_utc,d.device_id];
+   await db.prepare("INSERT OR IGNORE INTO sb_pre_cutremur_live_delivery_v1(event_id,kickoff_utc,device_id,observed_utc,updated_utc,status) VALUES(?,?,?,?,?,'PENDING')").bind(...key,x.stages[4].at,stamp).run();
+   const claim=await db.prepare("UPDATE sb_pre_cutremur_live_delivery_v1 SET status='SENDING',attempts=attempts+1,updated_utc=? WHERE event_id=? AND kickoff_utc=? AND device_id=? AND status='PENDING' AND attempts=0").bind(stamp,...key).run();
+   if(Number(claim.meta?.changes||0)!==1)continue;
+   try{
+    if(!bearer)bearer=await getAccessToken(service);
+    const title="PRE-CUTREMUR · ACCELERAȚIE";
+    const i=x.observed_side==="1"?0:2,team=String(x.fixture||"").split("·")[i===0?0:1]||"",f=n=>Number(n).toFixed(2).replace(".",",");
+    const verified=x.news.filter(n=>n.verified&&n.known_at_checkpoint).slice(0,1);
+    const body=String(x.fixture||"Meci").slice(0,120)+"\nCheckpoint 4/5 · "+(x.observed_side?"Cotă "+x.observed_side+" "+team.trim()+" în scădere: "+f(x.opening[i])+" → "+f(x.current[i])+". ":"")+"Inversare extremă neconfirmată. "+(verified.length?"Știre asociată: "+verified[0].title.slice(0,100)+". ":"")+"Motiv neconfirmat.";
+    const data={stage:"PRE_CUTREMUR_ACCELERATION",tab:"cutremur",pre_event_id:String(x.event_id),observed_utc:String(x.stages[4].at),title,body,signal_label:"PRE-CUTREMUR · observație"};
+    const msg={token:d.fcm_token,notification:{title,body},android:{priority:"HIGH",ttl:"180s",collapse_key:"ct-pre-"+x.event_id,notification:{channel_id:"sb_radar_vibration_night_v2315",tag:"ct-pre-"+x.event_id}},data};
+    const res=await fetch("https://fcm.googleapis.com/v1/projects/"+service.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+bearer,"content-type":"application/json"},body:JSON.stringify({message:msg})});
+    if(!res.ok)throw Error("FCM HTTP "+res.status);
+    await db.prepare("UPDATE sb_pre_cutremur_live_delivery_v1 SET status='ACCEPTED',updated_utc=?,last_error=NULL WHERE event_id=? AND kickoff_utc=? AND device_id=?").bind(iso(Date.now()),...key).run();sent++;
+   }catch(e){failed++;await db.prepare("UPDATE sb_pre_cutremur_live_delivery_v1 SET status='FAILED',updated_utc=?,last_error=? WHERE event_id=? AND kickoff_utc=? AND device_id=?").bind(iso(Date.now()),String(e).slice(0,180),...key).run();}
+ }
+ return {status:"OK",sent,failed};
+}
+export async function checkpointScheduledTick(env,helpers){
+ const result=await scanCheckpointTick(env);
+ const delivery=await notifyCheckpointTick(env,helpers);
+ return {scan:result,delivery};
 }
