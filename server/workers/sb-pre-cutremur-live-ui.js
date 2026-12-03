@@ -2,7 +2,7 @@ function preCheckpointClient(){
  const root=document.getElementById("ctPreLive");if(!root)return;
  const box=root.querySelector("details"),status=root.querySelector("[data-pre-status]"),map=root.querySelector("[data-pre-map]"),out=root.querySelector("[data-pre-items]"),meta=root.querySelector("[data-pre-meta]");
  const labels=["Monitorizare","Anomalie","Pre-Cutremur","Accelerație","Extrem"],short=["MON","ANOM","PRE","ACCEL","EXTREM"],colors=["#8293a8","#c7ba68","#e4b15d","#f18a4a","#f06d7a"];
- let busy=false,last=null,openGroups=new Set(),expanded=new Set();
+ let busy=false,last=null,openGroups=new Set(),expanded=new Set(),expandedMemory=new Set(),researchOpen=false;
  const el=(tag,txt,cls)=>{const a=document.createElement(tag);if(txt!=null)a.textContent=String(txt);if(cls)a.className=cls;return a;};
  const fmt=t=>{const d=new Date(t||"");return Number.isFinite(d.getTime())?d.toLocaleString("ro-RO",{timeZone:"Europe/Bucharest",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—"};
  const odds=a=>(a||[]).map(x=>Number(x).toFixed(2).replace(".",",")).join(" / ");
@@ -32,9 +32,9 @@ function preCheckpointClient(){
  function memoryPanel(m){
  const v=m.memory;if(!v)return null;
  const names={ACTIVE:"Accelerație activă",CONSOLIDATION:"Consolidare",REACCELERATION:"Reaccelerare",WITHDRAWAL:"Retragere",AFTER_ACCEL_UNCERTAIN:"După accelerație · incert",EXTREME:"Extrem confirmat",PRE:"Pre-Cutremur",ANOMALY:"Anomalie",MONITORING:"Monitorizare"};
- const root=el("div",null,"ct-pl-memory");root.append(el("small","SHADOW V2 · "+(names[v.state]||v.state),"ct-pl-shadow"),el("small","Curent: "+labels[m.zone-1]+" · maxim atins: "+labels[v.max_zone-1],"ct-pl-stage-time"));
+ const root=el("div",null,"ct-pl-memory");root.append(el("small","SHADOW V2 · "+(m.fresh_observation?"":"Ultima observație (captură veche): ")+(names[v.state]||v.state),"ct-pl-shadow"),el("small","Curent: "+labels[m.zone-1]+" · maxim atins: "+labels[v.max_zone-1],"ct-pl-stage-time"));
  if(v.entries){root.append(el("small","Intrări: "+v.entries+" · reaccelerări: "+v.reentries+" · ieșiri: "+v.exits,"ct-pl-stage-time"),el("small","Accelerație cumulată estimată: "+v.estimated_minutes_by_zone[3]+" min · revenire: "+v.rebound_from_acc_peak_pp+" pp","ct-pl-stage-time"));}
- const d=el("details",null,"ct-pl-detail");d.append(el("summary","Memorie checkpoint-uri · "+v.transitions.length+" tranziții"));
+ const d=el("details",null,"ct-pl-detail");d.open=expandedMemory.has(String(m.event_id));d.addEventListener("toggle",()=>{if(!d.isConnected)return;if(d.open)expandedMemory.add(String(m.event_id));else expandedMemory.delete(String(m.event_id));});d.append(el("summary","Memorie checkpoint-uri · "+v.transitions.length+" tranziții"));
  const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg");s.setAttribute("viewBox","0 0 320 110");s.setAttribute("aria-label","Traseul checkpoint-urilor în timp");const t0=Date.parse(m.graph?.[0]?.at||v.transitions[0]?.at),t1=Date.parse(m.captured_utc),x=p=>20+290*(Date.parse(p.at)-t0)/Math.max(1,t1-t0),y=z=>100-21*(z-1);
  const add=(tag,attrs,t)=>{const a=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))a.setAttribute(k,String(v));if(t!=null)a.textContent=t;s.append(a);};
  for(let z=1;z<=5;z++){add("line",{x1:20,x2:310,y1:y(z),y2:y(z),stroke:"#526172","stroke-dasharray":"3 4"});add("text",{x:5,y:y(z)+3,fill:colors[z-1],"font-size":9},z);}
@@ -46,7 +46,7 @@ function preCheckpointClient(){
 }
 
 function researchPanel(d){
- const r=d.research;if(!r)return null;const p=el("details",null,"ct-pl-research");p.append(el("summary","DNA RESEARCH V2 · "+(r.processed||0)+" meciuri procesate"));
+ const r=d.research;if(!r)return null;const p=el("details",null,"ct-pl-research");p.open=researchOpen;p.addEventListener("toggle",()=>{if(p.isConnected)researchOpen=p.open;});p.append(el("summary","DNA RESEARCH V2 · "+(r.processed||0)+" meciuri procesate"));
  p.append(el("small","Replay cronologic · "+r.status+" · până la "+fmt(r.cursor_ko)+" · loturi de maximum 40 / 5 minute","ct-pl-muted"));
  const report=r.report;if(report){const totals=new Map();for(const t of report.counts||[]){const v=totals.get(t.cohort)||{all:0,ok:0,ext:0};v.all+=t.n;if(t.status==="OK"){v.ok+=t.n;v.ext+=t.extreme?t.n:0;}totals.set(t.cohort,v);}
  for(const [name,v] of totals)p.append(el("small",name+": "+v.ok+"/"+v.all+" analizabile · "+v.ext+" Extrem","ct-pl-stage-time"));
