@@ -94,6 +94,10 @@ test('settlement and append-only correction keep ROI correct with VOID and PENDI
   assert.equal(j.history.length,3);
   assert.ok(j.history.every(r => ['label','status','date','detail'].every(k => !!r[k])));
   assert.equal(j.pending[0].status,'PENDING');
+  assert.equal(j.pending[0].selection,'1');
+  assert.equal(j.pending[0].archived_odds,2.5);
+  assert.equal(j.pending[0].virtual_units,1);
+  assert.match(j.pending[0].detail,/Simulare 1 · cotă arhivată 2,50/);
   settle(won,'VOID');
   j = await (await make()()).json();
   assert.equal(j.metrics.roi,-1);
