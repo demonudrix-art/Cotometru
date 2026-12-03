@@ -98,7 +98,8 @@ export async function readCheckpointSnapshot(db){
  const d=JSON.parse(r.payload_json),now=Date.now(),age=now-time(d.collector_utc);
  const visible=(d.items||[]).filter(x=>time(x.kickoff_utc)>now).map(x=>({...x,age_s:Math.max(0,Math.floor((now-time(x.captured_utc))/1000)),fresh_observation:now-time(x.captured_utc)<=7*MIN}));
  const research=await db.prepare("SELECT enabled,processed,cursor_ko,last_ok_utc,status FROM sb_pre_checkpoint_research_cursor_v2 WHERE id=1").first();
- return {...d,items:visible,research,status:Number.isFinite(age)&&age>=0&&age<=7*MIN?"OK":"STALE",expired_since_scan:d.items.length-visible.length};
+ const report=await db.prepare("SELECT report_json FROM sb_pre_checkpoint_research_report_v2 WHERE id=1").first();
+ return {...d,items:visible,research:research?{...research,report:report?JSON.parse(report.report_json):null}:null,status:Number.isFinite(age)&&age>=0&&age<=7*MIN?"OK":"STALE",expired_since_scan:d.items.length-visible.length};
 }
 
 export async function notifyCheckpointTick(env,{parseServiceAccount,getAccessToken}){
@@ -139,6 +140,17 @@ export async function notifyCheckpointTick(env,{parseServiceAccount,getAccessTok
 // Bounded chronological research ledger. Historical labels never enter the live classifier.
 const RESEARCH_START="2026-11-04T00:00:00Z",RESEARCH_SPLIT="2026-11-30T00:00:00Z",RESEARCH_HOLDOUT_END="2026-12-03T00:00:00Z",FORWARD_START="2026-12-03T13:16:10Z";
 const researchCohort=ko=>ko<RESEARCH_SPLIT?"DISCOVERY":ko<RESEARCH_HOLDOUT_END?"HISTORICAL_HOLDOUT":ko<FORWARD_START?"RECENT_REPLAY":"FORWARD_REPLAY";
+async function refreshCheckpointResearchReport(db,now){
+ const counts=(await db.prepare("SELECT cohort,status,extreme,COUNT(*) n FROM sb_pre_checkpoint_research_v2 GROUP BY cohort,status,extreme").all()).results||[];
+ const acc=(await db.prepare("SELECT cohort,extreme,winner,summary_json FROM sb_pre_checkpoint_research_v2 WHERE status='OK' AND json_extract(summary_json,'$.entries')>0 LIMIT 2000").all()).results||[];
+ const g=new Map(),median=xs=>{const a=xs.filter(v=>typeof v==="number"&&Number.isFinite(v)).sort((a,b)=>a-b);return a.length?n2((a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2):null;};
+ for(const r of acc){const k=r.cohort+"|"+r.extreme;if(!g.has(k))g.set(k,[]);g.get(k).push(JSON.parse(r.summary_json));}
+ const medians=[...g].map(([key,a])=>({cohort:key.split("|")[0],extreme:Number(key.split("|")[1]),n:a.length,first_drop_pct:median(a.map(x=>x.first_entry_drop_pct)),velocity_pp:median(a.map(x=>x.first_entry_velocity_pp)),pre_to_acc_min:median(a.map(x=>x.pre_to_acc_min)),dwell_acc_min:median(a.map(x=>x.dwell_acc_min)),lead_to_extreme_min:median(a.map(x=>x.lead_to_extreme_min)),max_rebound_pp:median(a.map(x=>x.max_rebound_pp)),entries:median(a.map(x=>x.entries))}));
+ const data={computed_utc:iso(now),counts,medians,acceleration_rows:acc.length,truncated:acc.length>=2000,disclaimer:"Descriptive retrospective comparison; trajectory metrics are not first-entry predictors."};
+ await db.prepare("INSERT INTO sb_pre_checkpoint_research_report_v2(id,computed_utc,report_json) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET computed_utc=excluded.computed_utc,report_json=excluded.report_json").bind(data.computed_utc,JSON.stringify(data)).run();
+ return data;
+}
+
 export async function researchCheckpointTick(db,now=Date.now()){
  const cfg=await db.prepare("SELECT * FROM sb_pre_checkpoint_research_cursor_v2 WHERE id=1").first();
  if(Number(cfg?.enabled)!==1)return {status:"PAUSED"};
@@ -155,12 +167,14 @@ export async function researchCheckpointTick(db,now=Date.now()){
  for(let j=0;j<group.length;j++){const r=group[j],pts=raw[j].results||[];let status="OK",summary=null;
  if(!pts.length)status="NO_CAPTURES";else if(pts.length<3)status="INSUFFICIENT_CAPTURES";else if(pts.length>1000)status="TRUNCATED";else if(Number(pts[0].p1)===Number(pts[0].p2))status="TIE_BASELINE";else if(r.detected_utc&&pts[0].captured_utc!==r.extreme_baseline)status="BASELINE_MISMATCH";else if(r.detected_utc&&pts[pts.length-1].captured_utc!==r.detected_utc)status="DETECTION_CAPTURE_MISSING";else{
  const first=pts[0],last=pts[pts.length-1],x=checkpoints({...r,...last,baseline_utc:first.captured_utc},pts,[],time(last.captured_utc),true);
- if(!x?.memory)status="INVALID_REPLAY";else{const m=x.memory;summary={max_zone:m.max_zone,entries:m.entries,reentries:m.reentries,exits:m.exits,first_entry_drop_pct:m.first_entry_drop_pct,first_entry_velocity_pp:m.first_entry_velocity_pp,pre_to_acc_min:m.pre_to_acc_min,dwell_acc_min:m.estimated_minutes_by_zone[3],max_rebound_pp:m.max_rebound_pp,peak_drop_pct:m.peak_drop_pct,first_acceleration_utc:m.first_acceleration_utc,lead_to_extreme_min:r.detected_utc&&m.first_acceleration_utc?n2((time(r.detected_utc)-time(m.first_acceleration_utc))/MIN):null,observed_side:x.observed_side,points:x.points,known_at_first_entry_only:true};}
+ if(!x?.memory)status="INVALID_REPLAY";else{const m=x.memory;summary={max_zone:m.max_zone,entries:m.entries,reentries:m.reentries,exits:m.exits,first_entry_drop_pct:m.first_entry_drop_pct,first_entry_velocity_pp:m.first_entry_velocity_pp,pre_to_acc_min:m.pre_to_acc_min,dwell_acc_min:m.estimated_minutes_by_zone[3],max_rebound_pp:m.max_rebound_pp,peak_drop_pct:m.peak_drop_pct,first_acceleration_utc:m.first_acceleration_utc,lead_to_extreme_min:r.detected_utc&&m.first_acceleration_utc?n2((time(r.detected_utc)-time(m.first_acceleration_utc))/MIN):null,observed_side:x.observed_side,points:x.points,entry_features_prefix_only:true,trajectory_features_retrospective:true};}
  }
  writes.push(db.prepare("INSERT OR REPLACE INTO sb_pre_checkpoint_research_v2(event_id,kickoff_utc,cohort,status,extreme,winner,summary_json,computed_utc) VALUES(?,?,?,?,?,?,?,?)").bind(r.event_id,r.kickoff_utc,researchCohort(r.kickoff_utc),status,r.detected_utc?1:0,r.winner_1x2,summary?JSON.stringify(summary):null,stamp));}
  await db.batch(writes);processed+=group.length;
  }
  const last=rows[rows.length-1];await db.prepare("UPDATE sb_pre_checkpoint_research_cursor_v2 SET cursor_ko=?,cursor_event=?,processed=processed+?,last_ok_utc=?,status=? WHERE id=1").bind(last?.kickoff_utc||cfg.cursor_ko,last?.event_id||cfg.cursor_event,processed,iso(Date.now()),rows.length<40?"CAUGHT_UP":"RUNNING").run();
+ const prevReport=await db.prepare("SELECT computed_utc FROM sb_pre_checkpoint_research_report_v2 WHERE id=1").first();
+ if(!prevReport||now-time(prevReport.computed_utc)>=60*MIN||rows.length>0&&rows.length<40)await refreshCheckpointResearchReport(db,now);
  return {status:rows.length<40?"CAUGHT_UP":"OK",processed};
  }catch(e){await db.prepare("UPDATE sb_pre_checkpoint_research_cursor_v2 SET status='ERROR' WHERE id=1").run();throw e;}
 }
