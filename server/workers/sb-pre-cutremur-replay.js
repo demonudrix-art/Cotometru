@@ -25,10 +25,10 @@ export function analyzeReplay({match,quotes,news=[],cause=null,extreme=null}) {
   const cutoff=extreme?.detected_utc??anomaly;
   const associated=news.filter(n=>Number(n.event_id)===Number(match.event_id)&&typeof n.url==="string"&&/^https?:\/\//i.test(n.url)).map(n=>{
     const published=time(n.published_utc), seen=time(n.first_seen_utc), ref=time(cutoff);
-    return {title:n.title,source:n.source,url:n.url,categories:n.categories,published_utc:n.published_utc,first_seen_utc:n.first_seen_utc,publication_relation:!Number.isFinite(published)||!Number.isFinite(ref)?"UNKNOWN":published<=ref?"BEFORE_OR_AT":"AFTER",known_at_reference:Number.isFinite(seen)&&Number.isFinite(published)&&Number.isFinite(ref)&&seen<=ref&&published<=ref,classification:"CANDIDATE_UNVERIFIED"};
+    return {title:n.title,source:n.source,url:n.url,categories:n.categories,match_status:n.match_status,published_utc:n.published_utc,first_seen_utc:n.first_seen_utc,publication_relation:!Number.isFinite(published)||!Number.isFinite(ref)?"UNKNOWN":published<=ref?"BEFORE_OR_AT":"AFTER",known_at_reference:Number.isFinite(seen)&&Number.isFinite(published)&&Number.isFinite(ref)&&seen<=ref&&published<=ref,classification:["MANUAL_VERIFIED","RETROSPECTIVE_VERIFIED"].includes(n.match_status)?"VERIFIED_ASSOCIATION":"CANDIDATE_UNVERIFIED"};
   });
-  const verifiedCause=cause&&cause.proof_kind==="OPERATOR_EXPLICIT"&&!cause.revoked_utc&&Number(cause.event_id)===Number(match.event_id)&&time(cause.verified_utc)<kickoff&&typeof cause.source_url==="string"&&/^https?:\/\//i.test(cause.source_url)?{summary_ro:cause.summary_ro,source_url:cause.source_url}:null;
-  return {event_id:match.event_id,fixture:match.fixture,status:"RETROSPECTIVE_ONLY",thresholds:"EXPERIMENTAL_V1",timeline,reference_utc:cutoff,news:associated,cause:verifiedCause??{summary_ro:"Motiv neconfirmat"},actual_extreme_utc:extreme?.detected_utc??null,news_limit:50};
+  const verifiedCause=cause&&cause.proof_kind==="OPERATOR_EXPLICIT"&&!cause.revoked_utc&&Number(cause.event_id)===Number(match.event_id)&&extreme&&time(cause.kickoff_utc)===kickoff&&time(cause.detected_utc)===time(extreme.detected_utc)&&time(cause.verified_utc)<kickoff&&typeof cause.source_url==="string"&&/^https?:\/\//i.test(cause.source_url)?{summary_ro:cause.summary_ro,source_url:cause.source_url}:null;
+  return {event_id:match.event_id,fixture:match.fixture,status:"RETROSPECTIVE_ONLY",kickoff_utc:match.kickoff_utc,thresholds:"EXPERIMENTAL_V1",timeline,reference_utc:cutoff,news:associated,cause:verifiedCause??{summary_ro:"Motiv neconfirmat"},actual_extreme_utc:extreme?.detected_utc??null,news_limit:50};
 }
 
 export async function loadReplay(db,eventId){
@@ -37,10 +37,18 @@ export async function loadReplay(db,eventId){
  if(!match)throw Error("FINISHED_VERIFIED_ONLY");
  const [quotes,news,cause,extreme]=await Promise.all([
  db.prepare("SELECT captured_utc,p1,px,p2 FROM quote_snapshots WHERE event_id=? AND captured_utc<? ORDER BY captured_utc LIMIT 1001").bind(id,match.kickoff_utc).all(),
- db.prepare("SELECT event_id,title,source,url,categories,published_utc,first_seen_utc FROM sb_news_items_v1 WHERE event_id=? ORDER BY first_seen_utc DESC LIMIT 50").bind(id).all(),
- db.prepare("SELECT event_id,proof_kind,verified_utc,revoked_utc,source_url,summary_ro FROM sb_cutremur_cause_proof_v1 WHERE event_id=?").bind(id).first(),
+ db.prepare("SELECT event_id,title,source,url,categories,match_status,published_utc,first_seen_utc FROM sb_news_items_v1 WHERE event_id=? ORDER BY first_seen_utc DESC LIMIT 50").bind(id).all(),
+ db.prepare("SELECT event_id,proof_kind,verified_utc,revoked_utc,source_url,summary_ro,kickoff_utc,detected_utc FROM sb_cutremur_cause_proof_v1 WHERE event_id=?").bind(id).first(),
  db.prepare("SELECT detected_utc FROM sb_cutremur_extreme_v2 WHERE event_id=?").bind(id).first()
  ]);
  if(quotes.results.length>1000)throw Error("REPLAY_LIMIT_EXCEEDED");
  return analyzeReplay({match,quotes:quotes.results,news:news.results,cause,extreme});
+}
+
+export async function listReplays(db){
+ const [extreme,recent]=await Promise.all([
+ db.prepare("SELECT e.event_id,e.fixture,e.kickoff_utc,1 AS extreme FROM sb_cutremur_extreme_v2 e JOIN match_results r USING(event_id) WHERE r.verified=1 AND r.event_status='FINISHED' ORDER BY e.kickoff_utc DESC LIMIT 20").all(),
+ db.prepare("SELECT r.event_id,r.fixture,r.kickoff_utc,0 AS extreme FROM (SELECT event_id,fixture,kickoff_utc FROM match_results WHERE event_status='FINISHED' AND verified=1 ORDER BY kickoff_utc DESC LIMIT 120) r JOIN event_catalog c ON c.event_id=r.event_id AND c.sport_id=5 WHERE EXISTS(SELECT 1 FROM quote_snapshots q WHERE q.event_id=r.event_id AND q.captured_utc<r.kickoff_utc) AND NOT EXISTS(SELECT 1 FROM sb_cutremur_extreme_v2 e WHERE e.event_id=r.event_id) ORDER BY r.kickoff_utc DESC LIMIT 20").all()
+ ]);
+ return {extreme:extreme.results||[],comparison:recent.results||[],scope:"FINISHED_VERIFIED_ONLY",sample:"Recent archive selection; not a statistical validation cohort"};
 }
