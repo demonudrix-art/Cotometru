@@ -1,3 +1,14 @@
+// Additional proof from the same archived rows, not another market request.
+export const LOCAL_PARTIAL='FEED_PARTIAL_LOCAL';
+export const liveProofColumns=",CASE WHEN json_valid(stats_json) THEN json_extract(stats_json,'$.metadata.status') END AS source_status,CASE WHEN json_valid(stats_json) THEN coalesce(json_extract(stats_json,'$.metadata.period_status'),json_extract(stats_json,'$.metadata.event_status_label')) END AS source_period";
+export function strictPartialCandidate(candidate,current,older,at){
+ const ok=r=>r?.source_status==='STARTED'&&['R1','R2'].includes(r.period)&&r.period===r.source_period;
+ if(!ok(current))return null;
+ // Preserve comparator order. An unproven nearer archived row is not skipped.
+ const c=candidate(current,older,at);
+ if(!c||!ok(c.old))return null;
+ return c;
+}
 // Private LIVE capture delivery; no external HTTP API, no new odds collection.
 const iso=t=>new Date(t).toISOString();
 const valid=r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.at==='string'&&Number.isFinite(Date.parse(r.at))&&iso(Date.parse(r.at))===r.at;
@@ -25,11 +36,11 @@ export function makeCaptureHandler({candidateLive,feedPolicy,save},clock=Date.no
   let status='ERROR',evaluated=0,registered=0;
   try {
    const feed=await radar.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
-   const policy=feedPolicy(feed,at);status=policy;
-   if(policy==='OK'||policy==='FEED_PARTIAL'){
+   const policy=feedPolicy(feed,at), strict=policy===LOCAL_PARTIAL;status=strict?'FEED_PARTIAL':policy;
+   if(policy==='OK'||policy==='FEED_PARTIAL'||strict){
     const outcomes=await Promise.all(refs.map(async ref=>{
-     const r=await radar.prepare('SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2 FROM live_snapshots INDEXED BY idx_live_evt WHERE event_id=? AND captured_utc>=? ORDER BY captured_utc DESC LIMIT 8').bind(ref.id,iso(Date.parse(ref.at)-240000)).all();
-     return {found:(r.results??[])[0]?.captured_utc===ref.at,candidate:archivedCandidate(r.results??[],ref,at,candidateLive)};
+     const r=await radar.prepare('SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2'+(strict?liveProofColumns:'')+' FROM live_snapshots INDEXED BY idx_live_evt WHERE event_id=? AND captured_utc>=? ORDER BY captured_utc DESC LIMIT 8').bind(ref.id,iso(Date.parse(ref.at)-240000)).all();
+     return {found:(r.results??[])[0]?.captured_utc===ref.at,candidate:archivedCandidate(r.results??[],ref,at,strict?(a,b,t)=>strictPartialCandidate(candidateLive,a,b,t):candidateLive)};
     }));
     evaluated=outcomes.filter(x=>x.found).length;
     const c=outcomes.map(x=>x.candidate).filter(Boolean).sort((a,b)=>b.p.lift-a.p.lift||a.now.event_id-b.now.event_id);
