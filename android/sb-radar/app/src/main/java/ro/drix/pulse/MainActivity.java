@@ -37,6 +37,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
   OrionResearchView orionResearchView;
+  OrionWinterSleigh orionWinterSleigh;
   private boolean pendingOrionNotice;
   final LinearLayout[] nativeTabCells=new LinearLayout[6];
   final TextView[] nativeTabGlyphs=new TextView[6];
@@ -389,8 +390,11 @@ public class MainActivity extends Activity implements SensorEventListener {
       if(orionResearchView==null){orionResearchView=new OrionResearchView(this);nativeSurface.addView(orionResearchView,new FrameLayout.LayoutParams(-1,-1));}
       orionResearchView.setVisibility(View.VISIBLE);
       orionResearchView.setPollingActive(isAppForeground());
+      if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
+      if(isAppForeground())orionWinterSleigh.start(web);
       return;
     }
+    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
     if("cutremur".equals(route)||isCutremurPage(web.getUrl())||!isAppWebPage(web.getUrl())){
       // A real navigation restores the entire radar document and its listeners.
@@ -405,6 +409,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private void showNativeTabs(boolean enabled){
     nativeTabsVisible=enabled;
+    if(!enabled&&orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(!enabled&&orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
     if(nativeBottomTabs!=null)
       nativeBottomTabs.setVisibility(enabled?View.VISIBLE:View.GONE);
@@ -464,8 +469,10 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override protected void onResume(){
     super.onResume();
     appForeground=true;
-    if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE)
+    if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){
       orionResearchView.setPollingActive(true);
+      if(orionWinterSleigh!=null)orionWinterSleigh.start(web);
+    }
     pulseTimer.removeCallbacks(pulseTick);
     pulseTimer.post(pulseTick);
     tiltCalSamples=0;tiltSumP=0;tiltSumW=0;
@@ -478,11 +485,16 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
   @Override protected void onPause(){
     appForeground=false;
+    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null)orionResearchView.setPollingActive(false);
     pulseTimer.removeCallbacks(pulseTick);
     SystemPulse.heartbeat(this,false);
     if(tiltSensorManager!=null)tiltSensorManager.unregisterListener(this);
     super.onPause();
+  }
+  @Override protected void onDestroy(){
+    if(orionWinterSleigh!=null){orionWinterSleigh.destroy();orionWinterSleigh=null;}
+    super.onDestroy();
   }
   @Override public void onAccuracyChanged(Sensor sensor,int accuracy){}
   @Override public void onSensorChanged(SensorEvent e){
