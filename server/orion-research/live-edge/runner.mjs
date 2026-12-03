@@ -28,12 +28,12 @@ async function save(env,x,phase,version,at){
  const already=await env.ORION_DB.prepare('SELECT id FROM orion_predictions_v1 WHERE event_id=? AND model_version=?').bind(x.now.event_id,version).first();if(already)return false;
  return !!await registerSimulation(env.ORION_DB,selected(x,phase,version,at),{enforceCaps:true});
 }
-async function live(env,at,limit,strict=false){
+async function live(env,at,limit,strict=false,newestRunMs=null){
  if(!limit)return {recent:0,candidates:0,registered:0};
  const sql='SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2'+(strict?liveProofColumns:'')+' FROM live_snapshots WHERE captured_utc>=? ORDER BY captured_utc DESC LIMIT 48';
  const r=await rows(env.RADAR_DB,sql,timeout(at-240000));
  const seen=new Set(), candidates=[];
- for(const a of r){if(seen.has(a.event_id))continue;seen.add(a.event_id);const c=strict?strictPartialCandidate(candidateLive,a,r,at):candidateLive(a,r,at);if(c)candidates.push(c);}
+ for(const a of r){if(seen.has(a.event_id))continue;seen.add(a.event_id);const c=strict?strictPartialCandidate(candidateLive,a,r,at,newestRunMs):candidateLive(a,r,at);if(c)candidates.push(c);}
  candidates.sort((a,b)=>b.p.lift-a.p.lift||a.now.event_id-b.now.event_id);
  let registered=0;for(const c of candidates.slice(0,8)){if(registered>=limit)break;if(await save(env,c,'LIVE',liveModel,at))registered++;}
  return {recent:r.length,candidates:candidates.length,registered};
@@ -122,18 +122,42 @@ function liveFeedPolicy(feed,at){
     ||!/\bunresolved_absent=0\b/.test(notes)||!/\bunresolved_incomplete=0\b/.test(notes))return 'FEED_STALE';
  return 'FEED_PARTIAL';
 }
+const priorityRunSQL=`SELECT priority.updated_utc AS pause_utc,
+ runs.started_utc,runs.saved,runs.error IS NULL AS successful
+ FROM sb_cutremur_priority_mode_v1 priority
+ CROSS JOIN (SELECT started_utc,saved,error FROM live_runs ORDER BY id DESC LIMIT 2) runs
+ WHERE priority.id=1 AND priority.legacy_live_paused=1
+ ORDER BY runs.started_utc DESC`;
+async function resolveLiveHealth(feed,at,db){
+ const base=liveFeedPolicy(feed,at);
+ if(base!=='FEED_STALE'||feed?.status!=='down'||!/^Scannerul de cote nu mai confirmă procesarea \(ultima rulare \d+s\)$/.test(feed?.detail??''))return {policy:base};
+ const age=at-Date.parse(feed.observed_utc);let m;
+ try{m=JSON.parse(feed.metric_json)}catch{return {policy:base};}
+ if(!Number.isFinite(age)||age< -5000||age>135000
+   ||m?.source!=='scanner+live_snapshots+catalog'
+   ||!Number.isFinite(m.catalog_age_sec)||m.catalog_age_sec<0||m.catalog_age_sec+Math.max(age,0)/1000>150)return {policy:base};
+ try{
+   const r=(await db.prepare(priorityRunSQL).all()).results??[];
+   const [head,prev]=r;
+   const h=Date.parse(head?.started_utc),p=Date.parse(prev?.started_utc),pause=Date.parse(head?.pause_utc);
+   if(r.length!==2||!Number.isFinite(h)||!Number.isFinite(p)||!Number.isFinite(pause)
+     ||head.pause_utc!==prev.pause_utc||pause>p||h>at||at-h>80000||h-p<35000||h-p>95000
+     ||!r.every(x=>x.successful===1&&Number.isInteger(x.saved)&&x.saved>0))return {policy:base};
+   return {policy:LOCAL_PARTIAL,newestRunMs:h,priorityCollector:true};
+ }catch{return {policy:base};}
+}
 export async function run(env,at=Date.now(),slot=at){
  const start=new Date(at);start.setUTCHours(0,0,0,0);
  const spend=await env.ORION_DB.prepare('SELECT count(*) AS n FROM orion_predictions_v1 WHERE registered_utc>=? AND registered_utc<?').bind(start.toISOString(),timeout(start.getTime()+DAY)).first();
  const remaining=Math.max(0,12-Number(spend?.n||0));
  const feed=await env.RADAR_DB.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
  const policy=feedPolicy(feed,at), fresh=policy==='OK'||policy==='FEED_PARTIAL';
- const livePolicy=liveFeedPolicy(feed,at), liveFresh=livePolicy==='OK'||livePolicy==='FEED_PARTIAL'||livePolicy===LOCAL_PARTIAL;
- const step=await live(env,at,liveFresh?Math.min(2,remaining):0,livePolicy===LOCAL_PARTIAL);
+ const liveHealth=await resolveLiveHealth(feed,at,env.RADAR_DB), livePolicy=liveHealth.policy, liveFresh=livePolicy==='OK'||livePolicy==='FEED_PARTIAL'||livePolicy===LOCAL_PARTIAL;
+ const step=await live(env,at,liveFresh?Math.min(2,remaining):0,livePolicy===LOCAL_PARTIAL,liveHealth.newestRunMs);
  const isHour=new Date(slot).getUTCMinutes()===0;
  const pre=isHour&&fresh?await prematch(env,at,Math.min(2,remaining-step.registered)):0;
  const settled=isHour?await settle(env,at):0;
- return {...step,prematch:pre,settled,checked_at:timeout(at),state:!liveFresh?livePolicy:remaining?(livePolicy===LOCAL_PARTIAL?'FEED_PARTIAL':livePolicy):'DAILY_CAP',...(livePolicy===LOCAL_PARTIAL?{match_level_guard:true}:{})};
+ return {...step,prematch:pre,settled,checked_at:timeout(at),state:!liveFresh?livePolicy:remaining?(livePolicy===LOCAL_PARTIAL?'FEED_PARTIAL':livePolicy):'DAILY_CAP',...(livePolicy===LOCAL_PARTIAL?{match_level_guard:true,...(liveHealth.priorityCollector?{priority_collector_guard:true}:{})}:{})};
 }
 const state=(db,r)=>db.prepare('INSERT INTO orion_runner_state_v1(id,checked_utc,status,summary_json) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,summary_json=excluded.summary_json').bind(r.checked_at,r.state,JSON.stringify(r)).run();
 export default {
@@ -149,7 +173,7 @@ export default {
  })());}
 };
 
-const processCapture=makeCaptureHandler({candidateLive,feedPolicy:liveFeedPolicy,save:(env,x,at)=>save(env,x,'LIVE',liveModel,at)});
+const processCapture=makeCaptureHandler({candidateLive,feedPolicy:resolveLiveHealth,save:(env,x,at)=>save(env,x,'LIVE',liveModel,at)});
 export class OrionCaptureInternal extends WorkerEntrypoint {
  async notify(captures){if(this.env.ORION_CAPTURE_INTAKE!=='1')return {status:'DISABLED',registered:0};return processCapture(this.env,captures);}
 }
