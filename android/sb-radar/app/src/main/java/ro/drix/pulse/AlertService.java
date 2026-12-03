@@ -128,8 +128,11 @@ public class AlertService extends Service {
     String action=intent==null?"START":intent.getAction();
     if(SILENCE.equals(action)){stopRinging();return START_STICKY;}
     if("STOP".equals(action)){stopSelf();return START_NOT_STICKY;}
-    Notification foreground=monitorNotification(null,null);
-    startForeground(FOREGROUND_ID,foreground);
+    synchronized(this){
+      Notification foreground=lastMonitorNotification;
+      if(foreground==null)foreground=monitorNotification(null,null);
+      startForeground(FOREGROUND_ID,foreground);
+    }
     if("TEST_GOLD".equals(action)||"TEST_GAP".equals(action)){
       boolean golden="TEST_GOLD".equals(action);
       String category=golden?"GOLDEN TICKET":"GAP NAVY";
@@ -144,9 +147,9 @@ public class AlertService extends Service {
       while(running){
         // Keep System Pulse fresh even when MainActivity is paused/backgrounded.
         // Uses the EXISTING foreground monitor; no new Android service or permission.
-        SystemPulse.heartbeat(this,MainActivity.isAppForeground());
+        try{SystemPulse.heartbeat(this,MainActivity.isAppForeground());}catch(Exception e){android.util.Log.w("SB_Radar","Heartbeat temporarily unavailable");}
         try{checkAlerts();}catch(Exception e){android.util.Log.w("SB_Radar","Monitor temporarily unavailable");}
-        pollCutremurMonitor();
+        try{pollCutremurMonitor();}catch(Exception e){android.util.Log.w("SB_Radar","Cutremur monitor temporarily unavailable");}
         try{RegistaNotifier.poll(this);}catch(Exception e){android.util.Log.w("SB_Radar","Regista monitor temporarily unavailable");}
         try{Thread.sleep(25000);}catch(InterruptedException ignored){break;}
       }
@@ -156,9 +159,10 @@ public class AlertService extends Service {
   private final long monitorStarted=System.currentTimeMillis();
   private long lastCutremurPoll=0L;
   private String lastCutremurText="";
+  private Notification lastMonitorNotification;
   private Notification monitorNotification(String summary,String detail){
     String base="📡 SB Radar • Radar 3D\n📊 CUTREMUR • Grafice și statistici\n🌐 Monitorizare conexiune și notificări";
-    String body=detail==null?base+"\nAlertele depind de conexiune și de restricțiile Android.":base+"\n\n"+detail;
+    String body=detail==null?base+"\nAlertele depind de conexiune și de restricțiile Android.":detail+"\n\n"+base;
     return builder(this,CH_MONITOR).setSmallIcon(R.drawable.sbr_status_idle)
       .setContentTitle("SB Radar • LIVE INTELLIGENCE")
       .setContentText(summary==null?"Radar 3D • CUTREMUR • Simulare":summary)
@@ -170,12 +174,12 @@ public class AlertService extends Service {
       .addAction(R.drawable.sbr_status_ticket,"SLIP",open(this,FOREGROUND_ID+2,"/app?tab=slip"))
       .setOngoing(true).build();
   }
-  private void updateCutremurMonitor(String summary,String detail){
+  private synchronized void updateCutremurMonitor(String summary,String detail){
     if(!running||!notificationsAllowed())return;
     String key=summary+"\n"+detail;
     if(key.equals(lastCutremurText))return;
     NotificationManager nm=getSystemService(NotificationManager.class);
-    if(nm!=null){nm.notify(FOREGROUND_ID,monitorNotification(summary,detail));lastCutremurText=key;}
+    if(nm!=null){Notification updated=monitorNotification(summary,detail);nm.notify(FOREGROUND_ID,updated);lastMonitorNotification=updated;lastCutremurText=key;}
   }
   private void pollCutremurMonitor(){
     long now=System.currentTimeMillis();
@@ -201,14 +205,14 @@ public class AlertService extends Service {
         boolean fresh=hasScore&&observed>=kickoff&&now-observed>=0&&now-observed<300000L&&("R1".equals(period)||"R2".equals(period)||"HT".equals(period)||"1H".equals(period)||"2H".equals(period));
         if(fresh){liveCount++;active.add(fixture+" · "+p.optInt("home_score")+"–"+p.optInt("away_score")+" · "+("HT".equals(period)?"PAUZĂ":p.isNull("minute")?"LIVE":p.optInt("minute")+"′"));}
         else if(now>=kickoff){active.add(fixture+" · "+(hasScore?"ultimul scor "+p.optInt("home_score")+"–"+p.optInt("away_score")+" (neactualizat)":"așteptare scor LIVE"));}
-        else{String time=java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm",Locale.ROOT).withZone(java.time.ZoneId.of("Europe/Bucharest")).format(java.time.Instant.ofEpochMilli(kickoff));waiting.add(fixture+" · "+time);}
+        else{String time=java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm",Locale.ROOT).withZone(java.time.ZoneId.of("Europe/Bucharest")).format(java.time.Instant.ofEpochMilli(kickoff));waiting.add(fixture+" · PROGRAMAT "+time);}
       }
       java.util.ArrayList<String> ordered=new java.util.ArrayList<>();ordered.addAll(active);ordered.addAll(waiting);ordered.addAll(finished);
       StringBuilder body=new StringBuilder("SNEAK PEEK · Meciuri simulate");
       for(int idx=0;idx<Math.min(3,ordered.size());idx++)body.append("\n").append(ordered.get(idx));
       if(ordered.size()>3)body.append("\n+").append(ordered.size()-3).append(" meciuri");
       if(ordered.isEmpty())body.append("\nNiciun meci de urmărit.");
-      String summary=liveCount>0?"CUTREMUR · LIVE "+liveCount+" · "+active.get(0):!active.isEmpty()?"CUTREMUR · Așteptare date LIVE":!waiting.isEmpty()?"CUTREMUR · "+waiting.size()+" meciuri programate":"CUTREMUR · Monitorizare";
+      String summary=liveCount>0?"CUTREMUR · LIVE "+liveCount+" · "+active.get(0):!active.isEmpty()?"CUTREMUR · Așteptare date LIVE":!waiting.isEmpty()?"CUTREMUR · "+waiting.size()+(waiting.size()==1?" meci programat":" meciuri programate"):"CUTREMUR · Monitorizare";
       updateCutremurMonitor(summary,body.toString());
     }catch(Exception e){updateCutremurMonitor("CUTREMUR · Date indisponibile","SNEAK PEEK · Conexiune sau date indisponibile; scorurile nu sunt actualizate.");}
   }
