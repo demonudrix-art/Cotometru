@@ -6,12 +6,12 @@ registerHooks({resolve(specifier,context,next) {
  return next(specifier,context);
 },load(url, context, next) {
  const result=next(url,context);
- if(url===new URL('./runner.mjs',import.meta.url).href)return {...result,source:String(result.source)+'\nexport {liveFeedPolicy};'};
+ if(url===new URL('./runner.mjs',import.meta.url).href)return {...result,source:String(result.source)+'\nexport {liveFeedPolicy,resolveLiveHealth};'};
  return result;
 }});
 const at=Date.parse('2026-12-03T11:50:31.034Z'), iso=t=>new Date(t).toISOString();
 const systemClock=Date.now;Date.now=()=>at;
-const {feedPolicy,liveFeedPolicy,candidateLive,run,OrionCaptureInternal}=await import('./runner.mjs');
+const {feedPolicy,liveFeedPolicy,resolveLiveHealth,candidateLive,run,OrionCaptureInternal}=await import('./runner.mjs');
 Date.now=systemClock;
 const {LOCAL_PARTIAL,strictPartialCandidate}=await import('./live-edge.mjs');
 const feed=()=>({status:'warn',observed_utc:iso(at-4000),detail:'Cote incomplete: 6 oferte nerezolvate; scannerul și fallback-ul sunt monitorizate',metric_json:JSON.stringify({sample_age_sec:19,scan_run_age_sec:19,catalog_age_sec:21,guardian_status:'DEGRADED',guardian_unresolved:6,guardian_missing_quotes:6,guardian_age_sec:25,redundancy:{checked_utc:iso(at-23000),requested:28,primary_errors:0,primary_missing:6,unresolved:6,stale_rejected:1,notes:'PRIMARY+SINGLE_EVENT+FRESH_COLLECTOR; same Superbet upstream; provider_absent=0; offer_incomplete=6; unresolved_absent=0; unresolved_incomplete=6'}})});
@@ -36,10 +36,10 @@ test('valid pair is evaluated; reject unknown, suspended, score mismatch and sta
  for(const cur of [{...row(),source_status:'SUSPENDED'},{...row(),p2:null},{...row(),p1:1},{...row(),captured_utc:iso(at-85000)},{...row(),source_period:'R2'},{...row(),home_score:1}])assert.equal(strictPartialCandidate(candidateLive,cur,[prior()],at),null);
  assert.equal(strictPartialCandidate(candidateLive,row(),[{...prior(),source_status:null}],at),null);
 });
-function mock(f){
+function mock(f,collectorRuns=[]){
  const log={local:0,prematch:0,edge:0,writes:0,notifs:0};
  return {log,env:{ORION_CAPTURE_INTAKE:'1',ORION_FCM_RUNNER_ENABLED:'1',ORION_FCM:{async deliverOrion(){log.notifs++;}},RADAR_DB:{prepare(sql){return {params:[],bind(...p){this.params=p;return this;},
- async all(){if(sql.includes('idx_live_evt')){log.edge++;assert.match(sql,/json_valid/);const id=this.params[0];return {results:[id===11?row():{...row(12),p2:null},prior(id)]};}
+ async all(){if(sql.includes('legacy_live_paused=1')){assert.match(sql,/ORDER BY id DESC LIMIT 2/);return {results:collectorRuns};} if(sql.includes('idx_live_evt')){log.edge++;assert.match(sql,/json_valid/);const id=this.params[0];return {results:[id===11?row():{...row(12),p2:null},prior(id)]};}
  if(sql.includes('FROM live_snapshots')){log.local++;assert.match(sql,/LIMIT 48/);return {results:[row(),{...row(12),p2:null},prior(),prior(12)]};}
  if(sql.includes('FROM event_catalog'))log.prematch++;return {results:[]};},
  async first(){return sql.includes('pulse_state')?f:{sport_id:5,kickoff_utc:row().kickoff_utc};}
@@ -62,4 +62,26 @@ test('actual RPC evaluates exact archived refs; dispatch only upon actual ledger
   assert.equal((await receiver.notify([{id:11,at:row().captured_utc}])).status,'FEED_STALE');
   assert.equal(y.log.edge,0);assert.equal(y.log.writes,0);assert.equal(y.log.notifs,0);
  }finally{Date.now=original;}
+});
+
+const paused=()=>({status:'down',observed_utc:iso(at-4500),detail:'Scannerul de cote nu mai confirmă procesarea (ultima rulare 3927s)',metric_json:JSON.stringify({source:'scanner+live_snapshots+catalog',catalog_age_sec:19})});
+const completed=()=>[{pause_utc:iso(at-360000),started_utc:iso(at-1500),saved:40,successful:1},{pause_utc:iso(at-360000),started_utc:iso(at-61500),saved:38,successful:1}];
+test('explicit pause, working archive and controlled proof restore both LIVE routes but not PREMATCH',async()=>{
+ const x=mock(paused(),completed());const c=await run(x.env,at,Date.parse('2026-12-03T11:00:00Z'));
+ assert.equal(c.priority_collector_guard,true);assert.equal(c.registered,1);assert.equal(x.log.prematch,0);
+ const rpc=new OrionCaptureInternal();rpc.env=x.env;
+ assert.deepEqual(await rpc.notify([{id:11,at:row().captured_utc}]),{status:'FEED_PARTIAL',evaluated:1,registered:1});
+});
+test('inactive priority, error, empty runs, old data or wrong outage reason cannot take the alternative',async()=>{
+ for(const rs of [[],completed().slice(0,1),[{...completed()[0],successful:0},completed()[1]],[{...completed()[0],saved:0},completed()[1]],
+ [{...completed()[0],started_utc:iso(at-81000)},completed()[1]],completed().map(x=>({...x,pause_utc:iso(at-61000)}))]){
+  assert.equal((await resolveLiveHealth(paused(),at,mock(paused(),rs).env.RADAR_DB)).policy,'FEED_STALE');
+ }
+ for(const f of [{...paused(),detail:'Upstream unavailable'},{...paused(),observed_utc:iso(at-180000)},{...paused(),metric_json:'not JSON'}]){
+  assert.equal((await resolveLiveHealth(f,at,mock(f,completed()).env.RADAR_DB)).policy,'FEED_STALE');
+ }
+});
+test('in priority mode a capture older than the last successful run is not selected',()=>{
+ assert.ok(strictPartialCandidate(candidateLive,row(),[prior()],at,at-1500));
+ assert.equal(strictPartialCandidate(candidateLive,row(),[prior()],at,at-200),null);
 });
