@@ -41,11 +41,11 @@ public class MainActivity extends Activity implements SensorEventListener {
   final LinearLayout[] nativeTabCells=new LinearLayout[6];
   final TextView[] nativeTabGlyphs=new TextView[6];
   final TextView[] nativeTabLabels=new TextView[6];
-  static final String[] NATIVE_ROUTES={"live","cutremur","orion","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"RADAR","CUTREMUR","ORION","SLIP","ROI","PROFIL"};
-  static final String[] NATIVE_GLYPHS={"◎","〽","✧","▤","⌁","♙"};
+  static final String[] NATIVE_ROUTES={"cutremur","live","orion","slip","roi","profile"};
+  static final String[] NATIVE_LABELS={"CUTREMUR","RADAR","ORION","SLIP","ROI","PROFIL"};
+  static final String[] NATIVE_GLYPHS={"〽","◎","✧","▤","⌁","♙"};
   boolean nativeTabsVisible=false;
-  String nativeActiveRoute="live";
+  String nativeActiveRoute="cutremur";
   // Native gravity sensor: 3D radar moves from launch, without a screen tap.
   // Does not touch FCM, betting signals, the alert monitor, or the 2D view.
   private static volatile boolean appForeground=false;
@@ -428,16 +428,16 @@ public class MainActivity extends Activity implements SensorEventListener {
     pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
         &&"orion".equals(intent.getStringExtra("tab"));
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
-    String tab="live",id=null,bet=null;
+    String tab="cutremur",id=null,bet=null;
     Uri u=intent==null?null:intent.getData();
     if(u!=null){tab="cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))?"cutremur":"slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
     else if(intent!=null){
       // FCM notification payloads from Android's system tray have extras, not a URI.
       String stage=intent.getStringExtra("stage");
       String requestedTab=intent.getStringExtra("tab");
-      tab="CUTREMUR_PREMATCH_INFO".equals(stage)||"cutremur".equals(requestedTab)?"cutremur":"BET_WON".equals(stage)||"slip".equals(requestedTab)?"slip":"live";
       id=intent.getStringExtra("event_id");
       bet=intent.getStringExtra("bet_id");
+      if(stage!=null||requestedTab!=null||id!=null||bet!=null)tab="CUTREMUR_PREMATCH_INFO".equals(stage)||"cutremur".equals(requestedTab)?"cutremur":"BET_WON".equals(stage)||"slip".equals(requestedTab)?"slip":"live";
     }
     String path="/app?tab="+tab;
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
