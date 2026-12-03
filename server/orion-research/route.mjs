@@ -1,5 +1,42 @@
 const PATH = '/api/orion/research';
 const PAGE = 50;
+const MINUTE=60000;
+const stageLabels={
+  OK:['DATE VERIFICATE','Runnerul a avut date utilizabile pentru evaluare.'],
+  FEED_PARTIAL:['DATE PARȚIALE','Sunt evaluate numai meciurile cu capturi complete și proaspete.'],
+  FEED_STALE:['PAUZĂ DATE','Nu au fost emise simulări live din această rulare. Starea fluxului nu a trecut verificarea.'],
+  DAILY_CAP:['LIMITĂ ATINSĂ','Bugetul zilnic de simulări a fost atins.'],
+  ERROR:['VERIFICARE EȘUATĂ','Rularea nu a putut fi confirmată.']
+};
+const natural=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+export function observatorySections(pulse, now=Date.now()) {
+  const stamp=Date.parse(pulse?.checked_utc);
+  const recent=Number.isFinite(stamp)&&stamp>=now-MINUTE*16&&stamp<=now+MINUTE;
+  const [status,detail]=recent&&Object.hasOwn(stageLabels,pulse.status)
+    ? stageLabels[pulse.status] : ['NECONFIRMAT','Nu există o rulare recentă confirmată.'];
+  const date=Number.isFinite(stamp)?new Date(stamp).toISOString():undefined;
+  const rows=[{label:'Ultima rulare automată',status,date,detail}];
+  let info;
+  try {info=JSON.parse(pulse?.summary_json??'null');} catch {info=null;}
+  const activity=['OK','FEED_PARTIAL'].includes(pulse?.status)&&recent;
+  const samples=natural(info?.recent), candidates=natural(info?.candidates), writes=natural(info?.registered);
+  if(activity&&samples!==null&&candidates!==null&&writes!==null) {
+    rows.push({label:'Decizia LIVE',status:writes?'SIMULĂRI NOI':candidates?'FĂRĂ ÎNREGISTRĂRI NOI':'ABȚINERE',
+      detail:samples+' capturi consultate · '+candidates+' candidați · '+writes+' simulări noi. Doar ultima rulare.'});
+  }
+  return [
+    {id:'data-pulse',title:'Pulsul datelor',rows},
+    {id:'lab',title:'Laborator ORION',rows:[
+      {label:'Mișcarea cotelor LIVE',status:'EXPERIMENT',detail:'Compară capturi din aceeași repriză și la același scor. Cotele incomplete sau vechi nu pot genera o simulare.'},
+      {label:'Mișcarea cotelor înainte de start',status:'EXPERIMENT',detail:'Compară două capturi dinaintea meciului. Se verifică o dată pe oră, fără obligația de a produce o selecție.'}
+    ]},
+    {id:'measurement',title:'Cum măsurăm',rows:[
+      {label:'ROI din registru',status:'SIMULARE',detail:'Profitul virtual net împărțit la unitățile din WIN și LOSS. PENDING și VOID nu intră în calcul; fără decontări, ROI rămâne neafișat.'},
+      {label:'Rezultate prospective',status:'SIMULARE',detail:'Selecțiile rămân în istoric, inclusiv pierderile. Un eșantion mic nu dovedește profitabilitate.'}
+    ]}
+  ];
+}
+
 const HEADERS = {
   'Cache-Control': 'private, no-store',
   'Vary': 'Authorization',
@@ -66,6 +103,10 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
     }
     const { win, loss, void: voidCount, pending: pendingCount, profit_bp, updated_at } = metrics;
     const p = page(pending.results), h = page(history.results);
+    let pulse;
+    try {
+      pulse = await db.prepare('SELECT checked_utc,status,summary_json FROM orion_runner_state_v1 WHERE id=1').first();
+    } catch { /* Optional display: a failed pulse read must not hide the ledger. */ }
     const exposed = win + loss;
     const total = exposed + voidCount + pendingCount;
     const roi = exposed ? profit_bp / (10000 * exposed) : null;
@@ -79,8 +120,7 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
         }).format(roi) },
       pending: p.data, history: h.data,
       next_history_before: h.next, next_pending_before: p.next,
-      sections: [{ title: 'Laborator', rows: [{ label: 'ORION AI', status: 'SIMULARE',
-        detail: 'Rezultate prospectiv înregistrate. Fără bani reali sau semnale de pariere.' }] }]
+      observatory_version: 1, sections: observatorySections(pulse)
     });
   } catch {
     // Don't include SQL, exception messages or device headers in client replies.
