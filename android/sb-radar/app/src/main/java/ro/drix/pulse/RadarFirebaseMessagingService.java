@@ -29,6 +29,36 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
       .putString("fcm_last_signal",d.getOrDefault("signal_label",""))
       .putString("fcm_last_priority",message.getPriority()==RemoteMessage.PRIORITY_HIGH?"HIGH":"NORMAL")
       .apply();
+    // Informational confirmation only. Background tray uses FCM's notification payload.
+    if("CUTREMUR_CAUSE_CONFIRMED".equals(d.get("stage"))){
+      try{
+        String event=d.getOrDefault("event_id",""),body=d.getOrDefault("body","");
+        if(!"true".equals(d.get("cause_confirmed"))||!"OPERATOR_EXPLICIT".equals(d.get("proof_kind"))||
+          !event.matches("[0-9]{1,16}")||body.trim().isEmpty())return;
+        java.time.Instant verified=java.time.Instant.parse(d.getOrDefault("verified_utc",""));
+        long age=System.currentTimeMillis()-verified.toEpochMilli();
+        if(age< -30000||age>900000)return;
+        int local=java.time.ZonedDateTime.now(java.time.ZoneId.of("Europe/Bucharest")).getHour();
+        if(local>=22||local<5)return;
+        if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
+        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
+        if(nm==null||!nm.areNotificationsEnabled())return;
+        String channel="sb_radar_vibration_night_v2315";
+        android.app.NotificationChannel current=nm.getNotificationChannel(channel);
+        if(current==null){current=new android.app.NotificationChannel(channel,"Cutremur Extrem",android.app.NotificationManager.IMPORTANCE_HIGH);current.enableVibration(true);current.setSound(null,null);nm.createNotificationChannel(current);}
+        if(current.getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return;
+        android.content.SharedPreferences prefs=getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE);
+        String key="ct_confirmed_cause_seen_v1_"+event;if(prefs.getBoolean(key,false))return;
+        int nid=0x5C000000|(event.hashCode()&0x00ffffff);
+        android.content.Intent i=new android.content.Intent(this,MainActivity.class).setFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        i.putExtra("stage","CUTREMUR_CAUSE_CONFIRMED");i.putExtra("tab","cutremur");i.putExtra("event_id",event);
+        android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
+        body=body.substring(0,Math.min(body.length(),420));
+        android.app.Notification notice=new android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Motiv confirmat").setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).build();
+        nm.notify(nid,notice);prefs.edit().putBoolean(key,true).apply();
+      }catch(Exception e){android.util.Log.w("SB_Radar_FCM","Cutremur confirmed cause notification",e);}
+      return;
+    }
     if(OrionTicketNotifier.STAGE.equals(d.get("stage"))){
       // Never use FCM's automatic system-tray notification; only a validated data message.
       if(message.getNotification()==null)OrionTicketNotifier.post(this,d);
