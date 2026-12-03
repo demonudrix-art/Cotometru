@@ -6,6 +6,9 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.SystemClock;
+import android.content.SharedPreferences;
+import android.widget.Switch;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -30,7 +33,11 @@ final class OrionResearchView extends ScrollView {
   private String lastToken;
   private String state="Se pregătește observatorul.";
   private int stateColor=MUTED;
-  private boolean loading;
+  private boolean loading, polling, preferenceInFlight;
+  private long lastStarted;
+  private int failures;
+  private String preferenceStatus;
+  private final Runnable nextPoll=()->refresh(false);
 
   OrionResearchView(MainActivity host){
     super(host); this.host=host;
@@ -109,13 +116,14 @@ final class OrionResearchView extends ScrollView {
     LinearLayout.LayoutParams button=new LinearLayout.LayoutParams(-1,-2);
     button.topMargin=dp(8); box.addView(refresh,button);
     refresh.setEnabled(!loading);
-    refresh.setOnClickListener(v->refresh());
+    refresh.setOnClickListener(v->refresh(true));
+    line(box,"Reîmprospătare automată cât timp ORION este deschis.",12,MUTED,false);
   }
 
   private void render(){
     final int scroll=getScrollY();
     content.removeAllViews();
-    hero(); connection();
+    hero(); connection(); notificationSettings();
     LinearLayout today=panel();
     heading(today,"Jurnalul de cercetare",19);
     String summary=OrionDisplay.string(lastGood,"summary",1000);
@@ -211,16 +219,106 @@ final class OrionResearchView extends ScrollView {
         android.text.format.DateFormat.getTimeFormat(host).format(date);
   }
 
-  void refresh(){
-    if(loading)return;
+  private void notificationSettings(){
+    LinearLayout box=panel();
+    heading(box,"Notificări ORION",19);
+    SharedPreferences prefs=host.getSharedPreferences(MainActivity.PREF_NAME,Context.MODE_PRIVATE);
+    Switch toggle=new Switch(host);
+    toggle.setText("Simulări noi");
+    toggle.setTextColor(FG);toggle.setMinHeight(dp(48));
+    toggle.setChecked(OrionTicketNotifier.enabled(prefs));
+    toggle.setEnabled(!preferenceInFlight);
+    box.addView(toggle);
+    toggle.setOnCheckedChangeListener((b,enabled)->setNoticePreference(enabled));
+    String message=preferenceStatus;
+    if(message==null&&prefs.getBoolean(OrionTicketNotifier.PENDING_DISABLE,false))
+      message="Oprite pe telefon; sincronizarea opririi este în așteptare.";
+    if(message==null&&OrionTicketNotifier.enabled(prefs)&&!OrionTicketNotifier.canNotify(host))
+      message="Notificările ORION sunt active, dar blocate în setările Android.";
+    if(message!=null)line(box,message,12,AMBER,false);
+    line(box,"Doar simulări create după activare. Fără sunet sau alerte în timpul nopții (22:00–05:00, ora României).",12,MUTED,false);
+  }
+
+  private void setNoticePreference(boolean requested){
+    if(preferenceInFlight)return;
+    SharedPreferences prefs=host.getSharedPreferences(MainActivity.PREF_NAME,Context.MODE_PRIVATE);
+    if(!requested)prefs.edit().remove(OrionTicketNotifier.OPTED_AT).putBoolean(OrionTicketNotifier.PENDING_DISABLE,true).apply();
     String token=MainActivity.token(host);
-    if(lastToken!=null&&!lastToken.equals(token))lastGood=null;
+    if(token==null||token.isEmpty()){
+      preferenceStatus=requested?"Nu s-a activat. Conectează-te și încearcă din nou.":"Oprite pe telefon; sincronizarea opririi este în așteptare.";
+      render();return;
+    }
+    preferenceInFlight=true;preferenceStatus=requested?"Se verifică activarea…":"Se sincronizează dezactivarea…";
+    if(polling)render();
+    new Thread(()->{
+      boolean ok=false;
+      Long start=null;
+      try{
+        JSONObject req=new JSONObject().put("enabled",requested);
+        JSONObject res=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/orion/notification-preference",token,req.toString()));
+        start=OrionDisplay.timestamp(res,"enabled_at");
+        ok="ORION_AI".equals(res.opt("source"))&&Boolean.valueOf(requested).equals(res.opt("enabled"))&&(!requested||start!=null);
+      }catch(Exception ignored){}
+      final boolean confirmed=ok;
+      final long enabledAt=start==null?0L:start;
+      host.runOnUiThread(()->{
+        preferenceInFlight=false;
+        if(!token.equals(MainActivity.token(host))){
+          prefs.edit().remove(OrionTicketNotifier.OPTED_AT).remove(OrionTicketNotifier.PENDING_DISABLE).apply();
+          preferenceStatus="Contul s-a schimbat. Verifică din nou setarea.";
+        }else if(confirmed){
+          SharedPreferences.Editor change=prefs.edit().remove(OrionTicketNotifier.PENDING_DISABLE);
+          if(requested)change.putLong(OrionTicketNotifier.OPTED_AT,enabledAt);
+          else change.remove(OrionTicketNotifier.OPTED_AT);
+          change.apply();
+          preferenceStatus=null;
+        }else{
+          preferenceStatus=requested?"Nu s-a putut confirma activarea. Încearcă din nou.":"Oprite pe telefon; sincronizarea opririi este în așteptare.";
+        }
+        if(polling&&!host.isFinishing()&&!host.isDestroyed())render();
+      });
+    },"orion-preference").start();
+  }
+
+  void setPollingActive(boolean active){
+    if(polling==active)return;
+    polling=active;removeCallbacks(nextPoll);
+    if(active)refresh(false);
+  }
+
+  @Override protected void onDetachedFromWindow(){
+    setPollingActive(false);
+    super.onDetachedFromWindow();
+  }
+
+  private void schedule(long delay){
+    removeCallbacks(nextPoll);
+    if(polling)postDelayed(nextPoll,delay);
+  }
+
+  private void refresh(boolean manual){
+    if(!polling||loading)return;
+    final long nowElapsed=SystemClock.elapsedRealtime();
+    long elapsed=nowElapsed-lastStarted;
+    if(lastStarted>0&&elapsed<8000){schedule(8000-elapsed);return;}
+    lastStarted=nowElapsed;
+    removeCallbacks(nextPoll);
+    String token=MainActivity.token(host);
+    if(lastToken!=null&&!lastToken.equals(token)){
+      lastGood=null;
+      host.getSharedPreferences(MainActivity.PREF_NAME,Context.MODE_PRIVATE).edit()
+        .remove(OrionTicketNotifier.OPTED_AT).remove(OrionTicketNotifier.PENDING_DISABLE).apply();
+      preferenceStatus=null;
+    }
     lastToken=token;
     final int request=++generation;
     if(token==null||token.isEmpty()){
-      lastGood=null; state="Conectează-te pentru a vedea observatorul."; stateColor=AMBER; render(); return;
+      lastGood=null; state="Conectează-te pentru a vedea observatorul."; stateColor=AMBER; render(); schedule(30000); return;
     }
-    loading=true;state="Se actualizează datele…";stateColor=BLUE;render();
+    SharedPreferences prefs=host.getSharedPreferences(MainActivity.PREF_NAME,Context.MODE_PRIVATE);
+    if(!preferenceInFlight&&prefs.getBoolean(OrionTicketNotifier.PENDING_DISABLE,false))setNoticePreference(false);
+    loading=true;
+    if(lastGood==null||manual){state="Se actualizează datele…";stateColor=BLUE;render();}
     new Thread(()->{
       JSONObject data=null;
       try{
@@ -231,12 +329,17 @@ final class OrionResearchView extends ScrollView {
       host.runOnUiThread(()->{
         if(host.isFinishing()||host.isDestroyed()||request!=generation)return;
         loading=false;
+        if(!polling)return; // The bounded request may finish; no hidden refresh or follow-up.
+        final String oldState=state;
+        final JSONObject oldData=lastGood;
         if(!token.equals(MainActivity.token(host))){
-          lastGood=null; state="Sesiunea s-a schimbat. Actualizează din nou."; stateColor=AMBER;
+          lastGood=null; state="Sesiunea s-a schimbat. Actualizarea se reia automat."; stateColor=AMBER;
         }else if(response==null){
-          state=lastGood==null?"Observatorul nu este disponibil momentan.":"Conexiune indisponibilă. Sunt afișate ultimele date primite.";
+          failures=Math.min(3,failures+1);
+          state=lastGood==null?"Observatorul nu este disponibil momentan. Se reîncearcă automat.":"Conexiune indisponibilă. Sunt afișate ultimele date primite.";
           stateColor=AMBER;
         }else{
+          failures=0;
           lastGood=response;
           Long at=OrionDisplay.timestamp(response,"updated_at");
           long now=System.currentTimeMillis();
@@ -246,7 +349,8 @@ final class OrionResearchView extends ScrollView {
               stale?"Date primite, dar actualizarea nu este recentă.":"Date de cercetare sincronizate.";
           stateColor=unconfirmed||stale?AMBER:GREEN;
         }
-        render();
+        if(manual||!oldState.equals(state)||!java.util.Objects.equals(String.valueOf(oldData),String.valueOf(lastGood)))render();
+        schedule(30000L<<Math.max(0,failures-1));
       });
     },"orion-research").start();
   }

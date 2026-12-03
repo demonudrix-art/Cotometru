@@ -37,6 +37,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
   OrionResearchView orionResearchView;
+  private boolean pendingOrionNotice;
   final LinearLayout[] nativeTabCells=new LinearLayout[6];
   final TextView[] nativeTabGlyphs=new TextView[6];
   final TextView[] nativeTabLabels=new TextView[6];
@@ -386,9 +387,11 @@ public class MainActivity extends Activity implements SensorEventListener {
     renderNativeTabState();
     if("orion".equals(route)){
       if(orionResearchView==null){orionResearchView=new OrionResearchView(this);nativeSurface.addView(orionResearchView,new FrameLayout.LayoutParams(-1,-1));}
-      orionResearchView.setVisibility(View.VISIBLE);orionResearchView.refresh();return;
+      orionResearchView.setVisibility(View.VISIBLE);
+      orionResearchView.setPollingActive(isAppForeground());
+      return;
     }
-    if(orionResearchView!=null)orionResearchView.setVisibility(View.GONE);
+    if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
     if("cutremur".equals(route)||isCutremurPage(web.getUrl())||!isAppWebPage(web.getUrl())){
       // A real navigation restores the entire radar document and its listeners.
       web.loadUrl(BASE+"/app?tab="+route);
@@ -402,9 +405,10 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private void showNativeTabs(boolean enabled){
     nativeTabsVisible=enabled;
-    if(!enabled&&orionResearchView!=null)orionResearchView.setVisibility(View.GONE);
+    if(!enabled&&orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
     if(nativeBottomTabs!=null)
       nativeBottomTabs.setVisibility(enabled?View.VISIBLE:View.GONE);
+    if(enabled&&pendingOrionNotice){pendingOrionNotice=false;selectNativeTab("orion");}
   }
 
   private void selectNativeTabFromWeb(String route){
@@ -421,6 +425,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     web.loadDataWithBaseURL(BASE+"/app",page,"text/html","UTF-8",null);
   }
   private void openIntent(Intent intent){
+    pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
+        &&"orion".equals(intent.getStringExtra("tab"));
+    if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
     String tab="live",id=null,bet=null;
     Uri u=intent==null?null:intent.getData();
     if(u!=null){tab="cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))?"cutremur":"slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
@@ -440,12 +447,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     web.loadUrl(BASE+path);
   }
   private void acknowledgeAlert(Intent i){
+    if(i!=null&&OrionTicketNotifier.STAGE.equals(i.getStringExtra("stage")))return;
     int id=i==null?0:i.getIntExtra("sb_alert_id",0);
     if(id>0)AlertService.dismiss(this,id);
     else AlertService.silence(this);
   }
   @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);acknowledgeAlert(i);if(web!=null)openIntent(i);}
   @Override public void onBackPressed(){
+    if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){selectNativeTab("live");return;}
     if(web!=null&&web.getUrl()!=null&&web.getUrl().startsWith(BASE)&&!isAppWebPage(web.getUrl())){
       // Android back from Chrome/Admin returns to the profile in the SB Radar app.
       selectNativeTab("profile");
@@ -455,6 +464,8 @@ public class MainActivity extends Activity implements SensorEventListener {
   @Override protected void onResume(){
     super.onResume();
     appForeground=true;
+    if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE)
+      orionResearchView.setPollingActive(true);
     pulseTimer.removeCallbacks(pulseTick);
     pulseTimer.post(pulseTick);
     tiltCalSamples=0;tiltSumP=0;tiltSumW=0;
@@ -467,6 +478,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
   @Override protected void onPause(){
     appForeground=false;
+    if(orionResearchView!=null)orionResearchView.setPollingActive(false);
     pulseTimer.removeCallbacks(pulseTick);
     SystemPulse.heartbeat(this,false);
     if(tiltSensorManager!=null)tiltSensorManager.unregisterListener(this);

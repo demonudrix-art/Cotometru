@@ -29,6 +29,11 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
       .putString("fcm_last_signal",d.getOrDefault("signal_label",""))
       .putString("fcm_last_priority",message.getPriority()==RemoteMessage.PRIORITY_HIGH?"HIGH":"NORMAL")
       .apply();
+    if(OrionTicketNotifier.STAGE.equals(d.get("stage"))){
+      // Never use FCM's automatic system-tray notification; only a validated data message.
+      if(message.getNotification()==null)OrionTicketNotifier.post(this,d);
+      return;
+    }
     // Paper-only result: never acknowledges a real bet or starts any transaction.
     if("PAPER_WIN".equals(d.get("stage"))||"PAPER_LOSS".equals(d.get("stage"))){
       final boolean won="PAPER_WIN".equals(d.get("stage"));
