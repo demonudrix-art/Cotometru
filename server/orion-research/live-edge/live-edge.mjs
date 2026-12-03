@@ -1,0 +1,46 @@
+// Private LIVE capture delivery; no external HTTP API, no new odds collection.
+const iso=t=>new Date(t).toISOString();
+const valid=r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&typeof r.at==='string'&&Number.isFinite(Date.parse(r.at))&&iso(Date.parse(r.at))===r.at;
+export function edgeInputs(input,now) {
+ if(!Array.isArray(input)||input.length>6)return [];
+ const out=new Map();
+ for(const r of input){
+  if(!valid(r)||now-Date.parse(r.at)<0||now-Date.parse(r.at)>45000)continue;
+  if(!out.has(r.id)||out.get(r.id).at<r.at)out.set(r.id,{id:r.id,at:r.at});
+ }
+ return [...out.values()];
+}
+export function archivedCandidate(rows,ref,now,candidate) {
+ const latest=rows[0];if(!latest||latest.event_id!==ref.id||latest.captured_utc!==ref.at)return null;
+ return candidate(latest,rows.slice(1),now);
+}
+export function makeCaptureHandler({candidateLive,feedPolicy,save},clock=Date.now) {
+ return async function handle(env,input){
+  const at=clock(), refs=edgeInputs(input,at);
+  if(!refs.length)return {status:'NO_FRESH_CAPTURE',registered:0};
+  const slot=Math.floor(at/60000),db=env.ORION_DB,radar=env.RADAR_DB;
+  const age=Math.max(...refs.map(r=>at-Date.parse(r.at)));
+  const gate=await db.prepare("INSERT INTO orion_live_edge_state_v1(id,window_id,observed_utc,status,received,evaluated,registered,max_capture_age_ms) VALUES(1,?,?,'CHECKING',?,0,0,?) ON CONFLICT(id) DO UPDATE SET window_id=excluded.window_id,observed_utc=excluded.observed_utc,status=excluded.status,received=excluded.received,evaluated=0,registered=0,max_capture_age_ms=excluded.max_capture_age_ms WHERE excluded.window_id>orion_live_edge_state_v1.window_id").bind(slot,iso(at),refs.length,age).run();
+  if(Number(gate.meta?.changes)!==1)return {status:'ALREADY_CHECKED',registered:0};
+  let status='ERROR',evaluated=0,registered=0;
+  try {
+   const feed=await radar.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
+   const policy=feedPolicy(feed,at);status=policy;
+   if(policy==='OK'||policy==='FEED_PARTIAL'){
+    const outcomes=await Promise.all(refs.map(async ref=>{
+     const r=await radar.prepare('SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2 FROM live_snapshots INDEXED BY idx_live_evt WHERE event_id=? AND captured_utc>=? ORDER BY captured_utc DESC LIMIT 8').bind(ref.id,iso(Date.parse(ref.at)-240000)).all();
+     return {found:(r.results??[])[0]?.captured_utc===ref.at,candidate:archivedCandidate(r.results??[],ref,at,candidateLive)};
+    }));
+    evaluated=outcomes.filter(x=>x.found).length;
+    const c=outcomes.map(x=>x.candidate).filter(Boolean).sort((a,b)=>b.p.lift-a.p.lift||a.now.event_id-b.now.event_id);
+    for(const x of c){if(registered>=2)break;if(clock()-Date.parse(x.now.captured_utc)>80000)continue;if(await save(env,x,at))registered++;}
+    if(registered>0&&env.ORION_FCM_RUNNER_ENABLED==='1'&&env.ORION_FCM){try{await env.ORION_FCM.deliverOrion();}catch{}}
+   }
+   return {status,evaluated,registered};
+  } catch {
+   status='ERROR'; return {status,evaluated,registered};
+  } finally {
+   await db.prepare('UPDATE orion_live_edge_state_v1 SET status=?,evaluated=?,registered=? WHERE id=1 AND window_id=?').bind(status,evaluated,registered,slot).run();
+  }
+ };
+}
