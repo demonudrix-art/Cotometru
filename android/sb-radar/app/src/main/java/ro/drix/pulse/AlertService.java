@@ -165,30 +165,34 @@ public class AlertService extends Service {
     long m=Math.max(0L,(millis+59999L)/60000L);
     return m>=60L?(m/60L)+"h "+String.format(Locale.ROOT,"%02d",m%60L)+"m":m+" min";
   }
-  private static String matchProgress(int minute){
-    int filled=Math.max(0,Math.min(10,minute*10/90));
-    return "██████████".substring(0,filled)+"░░░░░░░░░░".substring(0,10-filled)+"  "+minute+"′ / 90′";
+  private static String stat(JSONObject p,String key){
+    if(!p.has(key)||p.isNull(key))return "—";
+    double n=p.optDouble(key,Double.NaN);
+    return Double.isFinite(n)&&n>=0&&n<=Integer.MAX_VALUE&&n==Math.floor(n)?String.valueOf((int)n):"—";
   }
+  private static String statLine(JSONObject p,String label,String home,String away){
+    return stat(p,home)+"  ·  "+label+"  ·  "+stat(p,away);
+  }
+  private long monitorEventId=0L;
   private Notification monitorNotification(String summary,String detail){
     return monitorNotification(summary,detail,MON_IDLE,-1,0L);
   }
   private Notification monitorNotification(String summary,String detail,int state,int minute,long kickoff){
     String base="📡 SB Radar • Radar 3D\n📊 CUTREMUR • Grafice și statistici\n🌐 Monitorizare conexiune și notificări";
-    String body=detail==null?base+"\nAlertele depind de conexiune și de restricțiile Android.":detail+"\n\n"+base;
+    String body=detail==null?base:detail;
     int icon=state==MON_LIVE?R.drawable.sbr_status_goalwatch:state==MON_SCHEDULED?R.drawable.sbr_status_ticket:state==MON_STALE?R.drawable.sbr_status_red:R.drawable.sbr_status_idle;
     int color=state==MON_LIVE?0xff39d98a:state==MON_SCHEDULED?0xffffc857:state==MON_STALE?0xffff9055:0xff6de7c7;
-    String label=state==MON_LIVE?"LIVE • SCOR ACTUALIZAT":state==MON_SCHEDULED?"MECI PROGRAMAT":state==MON_STALE?"DATE LIVE NEACTUALIZATE":"SERVICIU ACTIV";
+    String label=state==MON_LIVE?"LIVE":state==MON_SCHEDULED?"MECI PROGRAMAT":state==MON_STALE?"DATE LIVE NEACTUALIZATE":"SERVICIU ACTIV";
     Notification.Builder b=builder(this,CH_MONITOR).setSmallIcon(icon)
       .setContentTitle("SB Radar • "+label)
       .setContentText(summary==null?"Radar 3D • CUTREMUR • Simulare":summary)
       .setSubText("SNEAK PEEK").setStyle(new Notification.BigTextStyle().bigText(body))
       .setCategory(Notification.CATEGORY_SERVICE).setColor(color)
       .setWhen(state==MON_SCHEDULED&&kickoff>0?kickoff:monitorStarted)
-      .setUsesChronometer(true).setChronometerCountDown(state==MON_SCHEDULED&&kickoff>0)
+      .setUsesChronometer(state==MON_SCHEDULED&&kickoff>0).setChronometerCountDown(state==MON_SCHEDULED&&kickoff>0)
       .setOnlyAlertOnce(true)
-      .setContentIntent(open(this,FOREGROUND_ID,"/app?tab=cutremur"))
-      .addAction(R.drawable.sbr_status_idle,"RADAR",open(this,FOREGROUND_ID+1,"/app?tab=live"))
-      .addAction(R.drawable.sbr_status_ticket,"SLIP",open(this,FOREGROUND_ID+2,"/app?tab=slip"))
+      .setContentIntent(open(this,FOREGROUND_ID,monitorEventId>0?"/app?tab=cutremur&cutremur=1&event_id="+monitorEventId:"/app?tab=cutremur"))
+      .addAction(R.drawable.sbr_status_idle,monitorEventId>0?"FIȘĂ MECI":"CUTREMUR",open(this,FOREGROUND_ID+1,monitorEventId>0?"/app?tab=cutremur&cutremur=1&event_id="+monitorEventId:"/app?tab=cutremur"))
       .setOngoing(true);
     if(state==MON_LIVE&&minute>=0)b.setProgress(90,Math.min(90,minute),false);
     return b.build();
@@ -198,7 +202,7 @@ public class AlertService extends Service {
   }
   private synchronized void updateCutremurMonitor(String summary,String detail,int state,int minute,long kickoff){
     if(!running||!notificationsAllowed())return;
-    String key=summary+"\n"+detail+"|"+state+"|"+minute+"|"+kickoff;
+    String key=summary+"\n"+detail+"|"+state+"|"+minute+"|"+kickoff+"|"+monitorEventId;
     if(key.equals(lastCutremurText))return;
     NotificationManager nm=getSystemService(NotificationManager.class);
     if(nm!=null){Notification updated=monitorNotification(summary,detail,state,minute,kickoff);nm.notify(FOREGROUND_ID,updated);lastMonitorNotification=updated;lastCutremurText=key;}
@@ -207,6 +211,7 @@ public class AlertService extends Service {
     long now=System.currentTimeMillis();
     if(now-lastCutremurPoll<60000L)return;
     lastCutremurPoll=now;
+    monitorEventId=0L;
     String token=MainActivity.token(this);
     if(token.isEmpty()){updateCutremurMonitor("CUTREMUR • Autentificare necesară","SNEAK PEEK · Date indisponibile");return;}
     try{
@@ -215,7 +220,7 @@ public class AlertService extends Service {
       if(!result.optBoolean("ok")||rows==null)throw new IllegalStateException("Data unavailable");
       java.util.ArrayList<String> active=new java.util.ArrayList<>(),waiting=new java.util.ArrayList<>(),finished=new java.util.ArrayList<>(),stale=new java.util.ArrayList<>();
       int liveCount=0,focusMinute=-1;
-      long nextKickoff=Long.MAX_VALUE;
+      long nextKickoff=Long.MAX_VALUE,nextEventId=0L;
       String nextFixture="";
       for(int idx=0;idx<rows.length();idx++){
         JSONObject p=rows.optJSONObject(idx);if(p==null)continue;
@@ -232,23 +237,24 @@ public class AlertService extends Service {
           int minute=p.isNull("minute")?-1:p.optInt("minute",-1);
           String phase="HT".equals(period)?"PAUZĂ":minute<0?"LIVE":minute+"′";
           String score=fixture+" · "+p.optInt("home_score")+"–"+p.optInt("away_score")+" · "+phase;
-          if(active.isEmpty())focusMinute=minute;
-          active.add(score+(minute>=0?"\n"+matchProgress(minute):""));
+          if(active.isEmpty()){focusMinute=minute;monitorEventId=p.optLong("event_id",0L);}
+          active.add(score+"\n"+statLine(p,"Șuturi","shots_home","shots_away")+"\n"+statLine(p,"Pe poartă","shots_on_home","shots_on_away")+"\n"+statLine(p,"Cornere","corners_home","corners_away"));
         }else if(now>=kickoff){
           stale.add(fixture+" · "+(hasScore?"ultimul scor "+p.optInt("home_score")+"–"+p.optInt("away_score")+" (neactualizat)":"așteptare scor LIVE"));
         }else{
           String time=java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm",Locale.ROOT).withZone(java.time.ZoneId.of("Europe/Bucharest")).format(java.time.Instant.ofEpochMilli(kickoff));
           waiting.add(fixture+" · "+time+" · începe în "+eta(kickoff-now));
-          if(kickoff<nextKickoff){nextKickoff=kickoff;nextFixture=fixture;}
+          if(kickoff<nextKickoff){nextKickoff=kickoff;nextFixture=fixture;nextEventId=p.optLong("event_id",0L);}
         }
       }
       java.util.ArrayList<String> ordered=new java.util.ArrayList<>();ordered.addAll(active);ordered.addAll(stale);ordered.addAll(waiting);ordered.addAll(finished);
-      StringBuilder body=new StringBuilder("SNEAK PEEK · Meciuri simulate");
-      for(int idx=0;idx<Math.min(3,ordered.size());idx++)body.append("\n").append(ordered.get(idx));
+      StringBuilder body=new StringBuilder();
+      for(int idx=0;idx<Math.min(3,ordered.size());idx++){if(idx>0)body.append("\n\n");body.append(ordered.get(idx));}
       if(ordered.size()>3)body.append("\n+").append(ordered.size()-3).append(" meciuri");
-      if(ordered.isEmpty())body.append("\nNiciun meci de urmărit.");
+      if(ordered.isEmpty())body.append("Niciun meci simulat de urmărit.");
       int state=liveCount>0?MON_LIVE:!stale.isEmpty()?MON_STALE:!waiting.isEmpty()?MON_SCHEDULED:MON_IDLE;
       String summary=state==MON_LIVE?active.get(0).split("\\n",2)[0]:state==MON_STALE?"CUTREMUR · Așteptare date LIVE":state==MON_SCHEDULED?nextFixture+" · ETA "+eta(nextKickoff-now):"CUTREMUR · Monitorizare";
+      if(state==MON_SCHEDULED)monitorEventId=nextEventId;
       updateCutremurMonitor(summary,body.toString(),state,focusMinute,state==MON_SCHEDULED?nextKickoff:0L);
     }catch(Exception e){updateCutremurMonitor("CUTREMUR · Date indisponibile","SNEAK PEEK · Conexiune sau date indisponibile; scorurile nu sunt actualizate.");}
   }
