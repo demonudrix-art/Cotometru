@@ -81,17 +81,39 @@ export function feedPolicy(feed,at){
    &&/\bprovider_absent=0\b/.test(notes)&&/\bunresolved_absent=0\b/.test(notes)
    ? 'FEED_PARTIAL' : 'FEED_STALE';
 }
+// Pulse and Guardian count different universes. A verified LIVE fixture is not
+// blocked merely because Guardian saw an unrelated incomplete offer.
+export function liveFeedPolicy(feed,at){
+ const base=feedPolicy(feed,at);if(base!=='FEED_STALE')return base;
+ if(feed?.status!=='warn'||!/^Cote incomplete:/.test(feed?.detail??''))return 'FEED_STALE';
+ const elapsed=at-Date.parse(feed.observed_utc);
+ if(!Number.isFinite(elapsed)||elapsed< -30000||elapsed>180000)return 'FEED_STALE';
+ let m;try{m=JSON.parse(feed.metric_json)}catch{return 'FEED_STALE';}
+ const r=m?.redundancy, guardian=m?.guardian_unresolved, notes=r?.notes;
+ const redundancyAge=at-Date.parse(r?.checked_utc);
+ if(!r||typeof notes!=='string'||!Number.isInteger(guardian)||guardian<1
+    ||m.guardian_status!=='DEGRADED'||m.guardian_missing_quotes!==guardian
+    ||!Number.isFinite(m.sample_age_sec)||m.sample_age_sec<0||m.sample_age_sec>80
+    ||!Number.isFinite(m.guardian_age_sec)||m.guardian_age_sec<0||m.guardian_age_sec+Math.max(0,elapsed)/1000>180
+    ||!Number.isFinite(redundancyAge)||redundancyAge< -30000||redundancyAge>180000
+    ||!Number.isInteger(r.requested)||r.requested<1
+    ||r.primary_errors!==0||r.primary_missing!==0||r.stale_rejected!==0||r.unresolved!==0
+    ||!/\bprovider_absent=0\b/.test(notes)||!/\boffer_incomplete=0\b/.test(notes)
+    ||!/\bunresolved_absent=0\b/.test(notes)||!/\bunresolved_incomplete=0\b/.test(notes))return 'FEED_STALE';
+ return 'FEED_PARTIAL';
+}
 export async function run(env,at=Date.now(),slot=at){
  const start=new Date(at);start.setUTCHours(0,0,0,0);
  const spend=await env.ORION_DB.prepare('SELECT count(*) AS n FROM orion_predictions_v1 WHERE registered_utc>=? AND registered_utc<?').bind(start.toISOString(),timeout(start.getTime()+DAY)).first();
  const remaining=Math.max(0,12-Number(spend?.n||0));
  const feed=await env.RADAR_DB.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
  const policy=feedPolicy(feed,at), fresh=policy==='OK'||policy==='FEED_PARTIAL';
- const step=await live(env,at,fresh?Math.min(2,remaining):0);
+ const livePolicy=liveFeedPolicy(feed,at), liveFresh=livePolicy==='OK'||livePolicy==='FEED_PARTIAL';
+ const step=await live(env,at,liveFresh?Math.min(2,remaining):0);
  const isHour=new Date(slot).getUTCMinutes()===0;
  const pre=isHour&&fresh?await prematch(env,at,Math.min(2,remaining-step.registered)):0;
  const settled=isHour?await settle(env,at):0;
- return {...step,prematch:pre,settled,checked_at:timeout(at),state:!fresh?policy:remaining?policy:'DAILY_CAP'};
+ return {...step,prematch:pre,settled,checked_at:timeout(at),state:!liveFresh?livePolicy:remaining?livePolicy:'DAILY_CAP'};
 }
 const state=(db,r)=>db.prepare('INSERT INTO orion_runner_state_v1(id,checked_utc,status,summary_json) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,summary_json=excluded.summary_json').bind(r.checked_at,r.state,JSON.stringify(r)).run();
 export default {
@@ -107,7 +129,7 @@ export default {
  })());}
 };
 
-const processCapture=makeCaptureHandler({candidateLive,feedPolicy,save:(env,x,at)=>save(env,x,'LIVE',liveModel,at)});
+const processCapture=makeCaptureHandler({candidateLive,feedPolicy:liveFeedPolicy,save:(env,x,at)=>save(env,x,'LIVE',liveModel,at)});
 export class OrionCaptureInternal extends WorkerEntrypoint {
  async notify(captures){if(this.env.ORION_CAPTURE_INTAKE!=='1')return {status:'DISABLED',registered:0};return processCapture(this.env,captures);}
 }
