@@ -39,7 +39,7 @@ function preCheckpointClient(){
    card.append(dt);out.append(card);
   }
  }
- async function refresh(){if(busy||document.hidden)return;busy=true;try{const token=window.DrixNative?.getToken?.()||"";if(!token)throw Error("Autorizare necesară");const r=await fetch("/api/mobile/pre-cutremur-live",{headers:{authorization:"Bearer "+token},cache:"no-store"});const d=await r.json();if(!r.ok)throw Error("HTTP "+r.status);last=d;if(!d.counts){status.textContent="Așteptare scanare";}else{status.textContent=d.counts.slice(1).join(" / ")+(d.status==="OK"?"":" · EXPIRAT");}render();}catch(e){status.textContent="Indisponibil";last=null;map.replaceChildren();out.replaceChildren();meta.textContent="Date indisponibile";}finally{busy=false;}}
+ async function refresh(){if(busy||document.hidden)return;busy=true;try{const token=window.DrixNative?.getToken?.()||"";if(!token)throw Error("Autorizare necesară");const r=await fetch("/api/mobile/pre-cutremur-live",{headers:{authorization:"Bearer "+token},cache:"no-store"});const d=await r.json();if(!r.ok)throw Error("HTTP "+r.status);last=d;if(!d.counts){status.textContent="Așteptare scanare";}else{status.textContent=["A "+d.counts[1],"P "+d.counts[2],"⚡ "+d.counts[3],"E "+d.counts[4]].join(" · ")+(d.status==="OK"?"":" · EXPIRAT");}render();}catch(e){status.textContent="Indisponibil";last=null;map.replaceChildren();out.replaceChildren();meta.textContent="Date indisponibile";}finally{busy=false;}}
  box.addEventListener("toggle",()=>{if(box.open){render();refresh()}});refresh();setInterval(refresh,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 }
 
