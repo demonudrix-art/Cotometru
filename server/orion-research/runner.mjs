@@ -63,17 +63,32 @@ async function settle(env,at){
    await recordVerifiedOutcome(env.ORION_DB,{prediction_id:p.id,outcome:v.winner_1x2,verified:true,evidence_ref:'Verified match_results and settlements; event '+p.event_id+'; '+v.checked_utc});n++;}
  return n;
 }
+export function feedPolicy(feed,at){
+ const t=at-Date.parse(feed?.observed_utc);
+ if(!Number.isFinite(t)||t< -30000||t>360000)return 'FEED_STALE';
+ if(feed.status==='ok')return 'OK';
+ if(feed.status!=='warn'||!/^Cote incomplete:/.test(feed.detail??''))return 'FEED_STALE';
+ let m;try{m=JSON.parse(feed.metric_json)}catch{return 'FEED_STALE';}
+ const r=m?.redundancy, notes=r?.notes??'';
+ const n=Number(notes.match(/\bunresolved_incomplete=(\d+)\b/)?.[1]);
+ return Number.isInteger(n)&&n>0&&r.unresolved===n&&r.primary_errors===0&&r.stale_rejected===0
+   &&m.guardian_status==='DEGRADED'&&m.guardian_unresolved===n&&m.guardian_missing_quotes===n
+   &&Number.isFinite(m.sample_age_sec)&&m.sample_age_sec>=0&&m.sample_age_sec<=80
+   &&Number.isFinite(m.guardian_age_sec)&&m.guardian_age_sec>=0&&m.guardian_age_sec<=180
+   &&/\bprovider_absent=0\b/.test(notes)&&/\bunresolved_absent=0\b/.test(notes)
+   ? 'FEED_PARTIAL' : 'FEED_STALE';
+}
 export async function run(env,at=Date.now(),slot=at){
  const start=new Date(at);start.setUTCHours(0,0,0,0);
  const spend=await env.ORION_DB.prepare('SELECT count(*) AS n FROM orion_predictions_v1 WHERE registered_utc>=? AND registered_utc<?').bind(start.toISOString(),timeout(start.getTime()+DAY)).first();
  const remaining=Math.max(0,12-Number(spend?.n||0));
- const feed=await env.RADAR_DB.prepare("SELECT status,observed_utc FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
- const fresh=feed?.status==='ok'&&at-Date.parse(feed.observed_utc)>=-30000&&at-Date.parse(feed.observed_utc)<=360000;
+ const feed=await env.RADAR_DB.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
+ const policy=feedPolicy(feed,at), fresh=policy==='OK'||policy==='FEED_PARTIAL';
  const step=await live(env,at,fresh?Math.min(2,remaining):0);
  const isHour=new Date(slot).getUTCMinutes()===0;
  const pre=isHour&&fresh?await prematch(env,at,Math.min(2,remaining-step.registered)):0;
  const settled=isHour?await settle(env,at):0;
- return {...step,prematch:pre,settled,checked_at:timeout(at),state:!fresh?'FEED_STALE':remaining?'OK':'DAILY_CAP'};
+ return {...step,prematch:pre,settled,checked_at:timeout(at),state:!fresh?policy:remaining?policy:'DAILY_CAP'};
 }
 const state=(db,r)=>db.prepare('INSERT INTO orion_runner_state_v1(id,checked_utc,status,summary_json) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,summary_json=excluded.summary_json').bind(r.checked_at,r.state,JSON.stringify(r)).run();
 export default {
