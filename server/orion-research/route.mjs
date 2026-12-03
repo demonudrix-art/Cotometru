@@ -57,7 +57,7 @@ const HEADERS = {
 const response = (body, status = 200, extra = {}) => Response.json(body, {
   status, headers: { ...HEADERS, ...extra }
 });
-const ROWS = `SELECT p.id,p.fixture,p.model_version,p.phase,p.choice,p.odds_bp,p.kickoff_utc,p.registered_utc,x.status,x.settled_utc
+const ROWS = `SELECT p.id,p.event_id,p.fixture,p.model_version,p.phase,p.choice,p.odds_bp,p.kickoff_utc,p.registered_utc,x.status,x.settled_utc
   FROM orion_projection_v1 x JOIN orion_predictions_v1 p ON p.id=x.prediction_id`;
 const row = x => ({
   label: x.fixture, status: x.status, date: x.settled_utc || x.kickoff_utc,
@@ -65,6 +65,27 @@ const row = x => ({
   phase: x.phase, selection: x.choice, archived_odds: x.odds_bp / 10000, virtual_units: 1,
   registered_at: x.registered_utc
 });
+const contextFields=[
+ ['form_home','Formă gazde'],['form_away','Formă oaspeți'],['h2h','H2H'],
+ ['lineups','Echipe'],['news','Golden News'],['conditions','Stadion, vreme, arbitru']
+];
+function renderDossier(row,prediction){
+ if(!row||row.event_id!==prediction.event_id||!Number.isFinite(Date.parse(row.checked_utc))||
+    Date.parse(row.kickoff_utc)!==Date.parse(prediction.kickoff_utc))return null;
+ let fields;try{fields=JSON.parse(row.dossier_json);}catch{return null;}
+ const detail=contextFields.filter(([k])=>typeof fields?.[k]==='string'&&fields[k].trim()).map(([k,label])=>label+': '+fields[k].trim().slice(0,320)).join('\n');
+ if(!detail)return null;
+ const timing=Date.parse(row.checked_utc)<=Date.parse(prediction.registered_utc)?'VERIFICAT ÎNAINTE DE SIMULARE':'ACTUALIZAT DUPĂ ÎNREGISTRARE';
+ return {label:prediction.fixture,status:timing,date:row.checked_utc,detail};
+}
+async function matchContext(db,items) {
+ const selected=[...new Map(items.filter(x=>Number.isSafeInteger(x.event_id)&&x.event_id>0).map(x=>[x.event_id,x])).values()].slice(0,3);
+ if(!selected.length)return [];
+ const res=await db.prepare('SELECT event_id,kickoff_utc,checked_utc,dossier_json FROM orion_match_context_v1 WHERE event_id IN ('+selected.map(()=>'?').join(',')+')').bind(...selected.map(x=>x.event_id)).all();
+ const byEvent=new Map((res.results??[]).map(x=>[x.event_id,x]));
+ const rows=selected.map(x=>renderDossier(byEvent.get(x.event_id),x)).filter(Boolean);
+ return rows.length?[{id:'match-context-v1',title:'Dosarul meciurilor ORION',rows}]:[];
+}
 function cursor(params, name) {
   const values = params.getAll(name);
   if (!values.length) return Number.MAX_SAFE_INTEGER;
@@ -126,6 +147,8 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
     try {
       benchmark=await db.prepare('SELECT c.starts_utc,c.capture_ends_utc,t.observed,t.eligible,t.final,t.market,t.continuation,t.reversal FROM orion_market_shadow_control_v1 c JOIN orion_market_shadow_totals_v1 t ON t.id=c.id WHERE c.id=1').first();
     } catch { /* Optional display: safe fallback to historical pilot only. */ }
+    let matchSections=[];
+    try {matchSections=await matchContext(db,pending.results);}catch{ /* Optional context must not hide the ledger. */ }
     return response({
       source: 'ORION_AI', simulation_only: true, updated_at,
       state: total ? 'ready' : 'empty',
@@ -136,7 +159,7 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
         }).format(roi) },
       pending: p.data, history: h.data,
       next_history_before: h.next, next_pending_before: p.next,
-      observatory_version: 1, sections: observatorySections(pulse,Date.now(),benchmark)
+      observatory_version: 1, sections: [...observatorySections(pulse,Date.now(),benchmark),...matchSections]
     });
   } catch {
     // Don't include SQL, exception messages or device headers in client replies.
