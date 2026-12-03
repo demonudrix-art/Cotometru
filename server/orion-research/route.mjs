@@ -26,6 +26,7 @@ export function observatorySections(pulse, now=Date.now()) {
   }
   return [
     {id:'data-pulse',title:'Pulsul datelor',rows},
+    {"id":"market-benchmark-v1","title":"Reperul pieței","rows":[{"label":"Acoperirea arhivei","status":"PILOT ISTORIC","detail":"57 din 256 de meciuri au avut ambele capturi în ferestrele cerute. Restul nu au fost completate cu date ulterioare."},{"label":"Piață versus mișcarea cotelor","status":"PILOT ISTORIC","detail":"Brier (mai mic e mai bine): piață 0,5440 · continuare 0,5471 · revenire 0,5416. Aceleași 57 de meciuri. Nu e dovadă de profit."},{"label":"Regula de promovare","status":"ÎN CERCETARE","detail":"Comparație prospectivă pe date înregistrate înainte de meci, fără schimbarea regulilor pe lotul de test. Niciun bilet nou din acest pilot."}]},
     {id:'lab',title:'Laborator ORION',rows:[
       {label:'Mișcarea cotelor LIVE',status:'EXPERIMENT',detail:'Compară capturi din aceeași repriză și la același scor. Cotele incomplete sau vechi nu pot genera o simulare.'},
       {label:'Mișcarea cotelor înainte de start',status:'EXPERIMENT',detail:'Compară două capturi dinaintea meciului. Se verifică o dată pe oră, fără obligația de a produce o selecție.'}
