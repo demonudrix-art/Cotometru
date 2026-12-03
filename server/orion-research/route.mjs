@@ -8,12 +8,12 @@ const HEADERS = {
 const response = (body, status = 200, extra = {}) => Response.json(body, {
   status, headers: { ...HEADERS, ...extra }
 });
-const ROWS = `SELECT p.id,p.fixture,p.model_version,p.choice,p.odds_bp,p.kickoff_utc,p.registered_utc,x.status,x.settled_utc
+const ROWS = `SELECT p.id,p.fixture,p.model_version,p.phase,p.choice,p.odds_bp,p.kickoff_utc,p.registered_utc,x.status,x.settled_utc
   FROM orion_projection_v1 x JOIN orion_predictions_v1 p ON p.id=x.prediction_id`;
 const row = x => ({
   label: x.fixture, status: x.status, date: x.settled_utc || x.kickoff_utc,
-  detail: `Simulare ${x.choice} · cotă arhivată ${new Intl.NumberFormat('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 4}).format(x.odds_bp / 10000)} · 1 u virtuală · ${x.model_version}`,
-  selection: x.choice, archived_odds: x.odds_bp / 10000, virtual_units: 1,
+  detail: `Simulare${x.phase==='LIVE'?' LIVE':''} ${x.choice} · cotă arhivată ${new Intl.NumberFormat('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 4}).format(x.odds_bp / 10000)} · 1 u virtuală · ${x.model_version}`,
+  phase: x.phase, selection: x.choice, archived_odds: x.odds_bp / 10000, virtual_units: 1,
   registered_at: x.registered_utc
 });
 function cursor(params, name) {

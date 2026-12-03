@@ -9,12 +9,14 @@ CREATE TABLE IF NOT EXISTS orion_predictions_v1 (
   cutoff_utc TEXT NOT NULL CHECK (strftime('%Y-%m-%dT%H:%M:%fZ',cutoff_utc) IS cutoff_utc),
   registered_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     CHECK (strftime('%Y-%m-%dT%H:%M:%fZ',registered_utc) IS registered_utc),
+  phase TEXT NOT NULL DEFAULT 'PREMATCH' CHECK (phase IN ('PREMATCH','LIVE')),
   choice TEXT NOT NULL CHECK (choice IN ('1','X','2')),
   odds_bp INTEGER NOT NULL CHECK (odds_bp BETWEEN 10001 AND 100000000),
   evidence_json TEXT NOT NULL CHECK (json_valid(evidence_json) AND json_type(evidence_json) = 'object'),
   rationale TEXT NOT NULL CHECK (length(rationale) BETWEEN 1 AND 1000),
   UNIQUE(event_id,model_version),
-  CHECK (cutoff_utc <= registered_utc AND registered_utc < kickoff_utc)
+  CHECK (cutoff_utc <= registered_utc AND ((phase='PREMATCH' AND registered_utc < kickoff_utc)
+    OR (phase='LIVE' AND kickoff_utc <= cutoff_utc AND julianday(registered_utc)-julianday(cutoff_utc) <= 90.01/86400)))
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS orion_settlements_v1 (

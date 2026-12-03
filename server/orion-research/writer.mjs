@@ -5,7 +5,8 @@ const text = (value, max) => typeof value === 'string' && !!value.trim() && valu
 const outcomes = ['1','X','2','VOID'];
 
 export async function registerSimulation(db, p) {
-  if (!p || !Number.isSafeInteger(p.event_id) || p.event_id < 1
+  const phase=p?.phase ?? 'PREMATCH';
+  if (!['PREMATCH','LIVE'].includes(phase) || !p || !Number.isSafeInteger(p.event_id) || p.event_id < 1
       || !text(p.fixture,240) || !text(p.model_version,100) || !text(p.rationale,1000)
       || !canonical(p.kickoff_utc) || !canonical(p.cutoff_utc)
       || !outcomes.slice(0,3).includes(p.choice)
@@ -18,9 +19,9 @@ export async function registerSimulation(db, p) {
   const evidence = JSON.stringify(p.evidence);
   if (new TextEncoder().encode(evidence).length > 16384) throw new RangeError('Evidence exceeds 16 KiB');
   return db.prepare(`INSERT INTO orion_predictions_v1
-    (event_id,model_version,fixture,kickoff_utc,cutoff_utc,choice,odds_bp,evidence_json,rationale)
-    VALUES(?,?,?,?,?,?,?,?,?) RETURNING id,registered_utc`)
-    .bind(p.event_id,p.model_version,p.fixture,p.kickoff_utc,p.cutoff_utc,p.choice,p.odds_bp,
+    (event_id,model_version,fixture,kickoff_utc,cutoff_utc,phase,choice,odds_bp,evidence_json,rationale)
+    VALUES(?,?,?,?,?,?,?,?,?,?) RETURNING id,registered_utc`)
+    .bind(p.event_id,p.model_version,p.fixture,p.kickoff_utc,p.cutoff_utc,phase,p.choice,p.odds_bp,
       evidence,p.rationale).first();
 }
 

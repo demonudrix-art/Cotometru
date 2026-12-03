@@ -1,0 +1,85 @@
+import {registerSimulation,recordVerifiedOutcome} from './writer.mjs';
+const DAY=86400000, M=60000, liveModel='live-persistence-v0.1.0', preModel='prematch-persistence-v0.1.0';
+const timeout=(n)=>new Date(n).toISOString();
+const outcome=['1','X','2'];
+export function rates(row){const a=[row.p1,row.px,row.p2];if(!a.every(v=>Number.isFinite(v)&&v>1&&v<=300))return null;const t=a.reduce((s,v)=>s+1/v,0);if(t<0.98||t>1.3)return null;return a.map(v=>1/v/t);}
+export function pick(now,old,minMove){
+ const q=rates(now),prev=rates(old);if(!q||!prev)return null;
+ const w=q.map((v,i)=>v*Math.sqrt(v/prev[i])),norm=w.reduce((x,y)=>x+y,0),model=w.map(v=>v/norm);
+ const i=model.indexOf(Math.max(...model)),odds=[now.p1,now.px,now.p2][i],lift=model[i]-q[i];
+ return lift>=minMove&&odds>=1.55&&odds<=3.75?{choice:outcome[i],odds,lift,model,q}:null;
+}
+const age=(r,at)=>at-Date.parse(r.captured_utc);
+export function candidateLive(now,older,at){
+ if(age(now,at)<0||age(now,at)>80000||!['R1','R2'].includes(now.period)||!Number.isInteger(now.minute)||now.minute<15||now.minute>70||!now.fixture||!Number.isFinite(Date.parse(now.kickoff_utc))||!Number.isInteger(now.home_score)||!Number.isInteger(now.away_score))return null;
+ const old=older.find(r=>r.event_id===now.event_id&&r.period===now.period&&r.home_score===now.home_score&&r.away_score===now.away_score&&now.minute-r.minute>=1&&now.minute-r.minute<=4&&Date.parse(now.captured_utc)-Date.parse(r.captured_utc)>=45000&&Date.parse(now.captured_utc)-Date.parse(r.captured_utc)<=240000);
+ const p=old&&pick(now,old,0.015);return p?{now,old,p}:null;
+}
+const selected=(x,phase,version,at)=>({phase,event_id:x.now.event_id,fixture:x.now.fixture,model_version:version,kickoff_utc:timeout(Date.parse(x.now.kickoff_utc)),cutoff_utc:phase==='LIVE'?timeout(Date.parse(x.now.captured_utc)):timeout(at),choice:x.p.choice,odds_bp:Math.round(x.p.odds*10000),rationale:phase==='LIVE'?'Persistență experimentală între două capturi cu același scor și aceeași repriză.':'Persistență experimentală între două capturi înainte de start.',evidence:{captures:[x.old,x.now],baseline_1X2:x.p.q,model_1X2:x.p.model}});
+const rows=async(db,sql,...params)=>(await db.prepare(sql).bind(...params).all()).results;
+async function save(env,x,phase,version,at){
+ if(phase==='LIVE'){
+  const known=await env.RADAR_DB.prepare('SELECT sport_id,kickoff_utc FROM event_catalog WHERE event_id=?').bind(x.now.event_id).first();
+  if(known?.sport_id!==5||Date.parse(known.kickoff_utc)!==Date.parse(x.now.kickoff_utc))return false;
+ }
+ const already=await env.ORION_DB.prepare('SELECT id FROM orion_predictions_v1 WHERE event_id=? AND model_version=?').bind(x.now.event_id,version).first();if(already)return false;
+ await registerSimulation(env.ORION_DB,selected(x,phase,version,at));return true;
+}
+async function live(env,at,limit){
+ if(!limit)return {recent:0,candidates:0,registered:0};
+ const sql='SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2 FROM live_snapshots WHERE captured_utc>=? ORDER BY captured_utc DESC LIMIT 48';
+ const r=await rows(env.RADAR_DB,sql,timeout(at-240000));
+ const seen=new Set(), candidates=[];
+ for(const a of r){if(seen.has(a.event_id))continue;seen.add(a.event_id);const c=candidateLive(a,r,at);if(c)candidates.push(c);}
+ candidates.sort((a,b)=>b.p.lift-a.p.lift||a.now.event_id-b.now.event_id);
+ let registered=0;for(const c of candidates.slice(0,8)){if(registered>=limit)break;if(await save(env,c,'LIVE',liveModel,at))registered++;}
+ return {recent:r.length,candidates:candidates.length,registered};
+}
+async function prematch(env,at,limit){
+ if(!limit)return 0;
+ const r=await rows(env.RADAR_DB,'SELECT event_id,fixture,kickoff_utc FROM event_catalog WHERE kickoff_utc>=? AND kickoff_utc<? AND sport_id=5 ORDER BY kickoff_utc LIMIT 12',timeout(at+45*M),timeout(at+120*M));
+ let registered=0;
+ for(const f of r){
+   if(registered>=limit)break;
+   const now=await env.RADAR_DB.prepare('SELECT captured_utc,p1,px,p2,event_offer_status FROM quote_snapshots WHERE event_id=? AND captured_utc<=? ORDER BY captured_utc DESC LIMIT 1').bind(f.event_id,timeout(at)).first();
+   if(!now||age(now,at)>15*M)continue;
+   const earlier=await env.RADAR_DB.prepare('SELECT captured_utc,p1,px,p2,event_offer_status FROM quote_snapshots WHERE event_id=? AND captured_utc<=? ORDER BY captured_utc DESC LIMIT 1').bind(f.event_id,timeout(Date.parse(now.captured_utc)-15*M)).first();
+   if(!earlier||earlier.event_offer_status!==now.event_offer_status||Date.parse(now.captured_utc)-Date.parse(earlier.captured_utc)>90*M)continue;
+   const p=pick(now,earlier,0.003);
+   if(p&&await save(env,{now:{...f,...now},old:earlier,p},'PREMATCH',preModel,at))registered++;
+ }
+ return registered;
+}
+async function settle(env,at){
+ // Read only exact event IDs from the existing result feed. No guesses/final scores
+ // inferred from LIVE; conflicting/missing verification remains PENDING.
+ const pending=await rows(env.ORION_DB,'SELECT p.id,p.event_id,p.kickoff_utc FROM orion_projection_v1 x JOIN orion_predictions_v1 p ON p.id=x.prediction_id WHERE x.status=? ORDER BY x.prediction_id DESC LIMIT 60','PENDING');
+ const due=pending.filter(p=>Date.parse(p.kickoff_utc)<=at-95*M).slice(0,24);
+ if(!due.length)return 0;
+ const ids=[...new Set(due.map(x=>x.event_id))],q=ids.map(()=>'?').join(',');
+ const finals=await rows(env.RADAR_DB,'SELECT m.event_id,m.checked_utc,m.winner_1x2,s.winner FROM match_results m JOIN settlements s ON s.event_id=m.event_id WHERE m.event_id IN ('+q+') AND m.verified=1 AND m.event_status=? AND m.period_status=?',...ids,'FINISHED','FIN');
+ let n=0;
+ for(const p of due){const v=finals.find(x=>x.event_id===p.event_id);if(!v||!outcome.includes(v.winner_1x2)||v.winner!==v.winner_1x2)continue;
+   await recordVerifiedOutcome(env.ORION_DB,{prediction_id:p.id,outcome:v.winner_1x2,verified:true,evidence_ref:'Verified match_results and settlements; event '+p.event_id+'; '+v.checked_utc});n++;}
+ return n;
+}
+export async function run(env,at=Date.now(),slot=at){
+ const start=new Date(at);start.setUTCHours(0,0,0,0);
+ const spend=await env.ORION_DB.prepare('SELECT count(*) AS n FROM orion_predictions_v1 WHERE registered_utc>=? AND registered_utc<?').bind(start.toISOString(),timeout(start.getTime()+DAY)).first();
+ const remaining=Math.max(0,12-Number(spend?.n||0));
+ const feed=await env.RADAR_DB.prepare("SELECT status,observed_utc FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
+ const fresh=feed?.status==='ok'&&at-Date.parse(feed.observed_utc)>=-30000&&at-Date.parse(feed.observed_utc)<=360000;
+ const step=await live(env,at,fresh?Math.min(2,remaining):0);
+ const isHour=new Date(slot).getUTCMinutes()===0;
+ const pre=isHour&&fresh?await prematch(env,at,Math.min(2,remaining-step.registered)):0;
+ const settled=isHour?await settle(env,at):0;
+ return {...step,prematch:pre,settled,checked_at:timeout(at),state:!fresh?'FEED_STALE':remaining?'OK':'DAILY_CAP'};
+}
+const state=(db,r)=>db.prepare('INSERT INTO orion_runner_state_v1(id,checked_utc,status,summary_json) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,summary_json=excluded.summary_json').bind(r.checked_at,r.state,JSON.stringify(r)).run();
+export default {
+ fetch(){return new Response('Not found',{status:404});},
+ async scheduled(event,env,ctx){ctx.waitUntil((async()=>{
+  try{const r=await run(env,Date.now(),event.scheduledTime);await state(env.ORION_DB,r);}
+  catch(e){await state(env.ORION_DB,{checked_at:timeout(Date.now()),state:'ERROR'}).catch(()=>{});throw new Error('ORION runner unavailable');}
+ })());}
+};
