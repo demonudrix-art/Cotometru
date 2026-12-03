@@ -55,3 +55,10 @@ Dovada are minimum sursă, nivel (competiție, club, serviciu meteo, arhivă D1,
 ## Ordinea implementării
 
 Mai întâi afișaj doar citire cu proveniență și stări; apoi un pilot cu limită de acoperire; abia după ce datele sunt urmărite reproductibil, testează dacă contextul adaugă informație la referința existentă. Nicio schimbare retrospectivă a biletelor ori a filtrelor, nicio modificare live în acest branch.
+
+## Două exemple concrete (scor gazde–oaspeți)
+
+- **Ispe–Shan, 09:00 UTC:** Ispe: 29 nov Ispe–Chinland 2–1; 21 nov Yangon–Ispe 4–3; 30 oct Ispe–Yadanarbon 2–1. Shan: 28 nov Shan–Mahar Sagaing 4–0; 25 nov Shan–Thitsar Arman 4–3; 19 nov Persib–Shan 6–0. H2H, stadion, XI, arbitru și vreme la start nu au fost confirmate din surse primare pentru exemplu.
+- **Kitchee–Kuching, 12:15 UTC:** Kitchee: 26 nov Gangwon–Kitchee 3–2; 21 nov Tai Po–Kitchee 1–2; 14 nov Kowloon–Kitchee 1–5. Kuching: 26 nov Kuching–Phnom Penh 3–0; 20 nov Negeri Sembilan–Kuching 0–2; 5 nov Kuching–Gangwon 2–0. H2H AFC 15 oct: Kuching–Kitchee 1–1. Stadionul: Mong Kok. [Prognoza oficială HKO](https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=flw&lang=en) emisă la 14:45 HKT (06:45 UTC), pentru seara de 3 decembrie: predominant noros, vânt slab în zona Hong Kong; nu este o observație pe stadion. XI și arbitru nu sunt verificate aici.
+
+Rezultatele echipelor au fost verificate prin arhiva locală D1 înainte de start, la nivel de rezultat, nu de formulă. În ambele fișe, zero știri Golden News pentru ID-ul exact în acea fereastră nu stabilește absența informației din alte surse.
