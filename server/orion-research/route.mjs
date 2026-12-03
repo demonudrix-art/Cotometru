@@ -9,7 +9,7 @@ const stageLabels={
   ERROR:['VERIFICARE EȘUATĂ','Rularea nu a putut fi confirmată.']
 };
 const natural=n=>Number.isSafeInteger(n)&&n>=0?n:null;
-export function observatorySections(pulse, now=Date.now()) {
+export function observatorySections(pulse, now=Date.now(), benchmark=null) {
   const stamp=Date.parse(pulse?.checked_utc);
   const recent=Number.isFinite(stamp)&&stamp>=now-MINUTE*16&&stamp<=now+MINUTE;
   const [status,detail]=recent&&Object.hasOwn(stageLabels,pulse.status)
@@ -24,9 +24,20 @@ export function observatorySections(pulse, now=Date.now()) {
     rows.push({label:'Decizia LIVE',status:writes?'SIMULĂRI NOI':candidates?'FĂRĂ ÎNREGISTRĂRI NOI':'ABȚINERE',
       detail:samples+' capturi consultate · '+candidates+' candidați · '+writes+' simulări noi. Doar ultima rulare.'});
   }
+  const marketProgress=[];
+  const from=Date.parse(benchmark?.starts_utc), stop=Date.parse(benchmark?.capture_ends_utc);
+  const observed=natural(benchmark?.observed), eligible=natural(benchmark?.eligible), final=natural(benchmark?.final);
+  if(Number.isFinite(from)&&Number.isFinite(stop)&&now>=from&&observed!==null&&eligible!==null&&final!==null&&observed>=eligible&&eligible>=final){
+    marketProgress.push({label:'Test pe meciuri viitoare',status:now<stop?'ÎN RULARE':'COLECTARE ÎNCHEIATĂ',
+      detail:observed+' meciuri verificate · '+eligible+' prognoze înregistrate înainte de start · '+final+' cu rezultat confirmat. Fără bilete sau alerte din acest test.'});
+    if(final>=500&&now>=from+30*1440*MINUTE&&['market','continuation','reversal'].every(k=>Number.isFinite(benchmark[k]))){
+      const fmt=k=>new Intl.NumberFormat('ro-RO',{minimumFractionDigits:4,maximumFractionDigits:4}).format(benchmark[k]/final);
+      marketProgress.push({label:'Rezultate prospective brute',status:'DE AUDITAT',detail:'Brier: piață '+fmt('market')+' · continuare '+fmt('continuation')+' · revenire '+fmt('reversal')+'. Scor mai mic e mai bun. Nu este ROI.'});
+    }
+  }
   return [
     {id:'data-pulse',title:'Pulsul datelor',rows},
-    {"id":"market-benchmark-v1","title":"Reperul pieței","rows":[{"label":"Acoperirea arhivei","status":"PILOT ISTORIC","detail":"57 din 256 de meciuri au avut ambele capturi în ferestrele cerute. Restul nu au fost completate cu date ulterioare."},{"label":"Piață versus mișcarea cotelor","status":"PILOT ISTORIC","detail":"Brier (mai mic e mai bine): piață 0,5440 · continuare 0,5471 · revenire 0,5416. Aceleași 57 de meciuri. Nu e dovadă de profit."},{"label":"Regula de promovare","status":"ÎN CERCETARE","detail":"Comparație prospectivă pe date înregistrate înainte de meci, fără schimbarea regulilor pe lotul de test. Niciun bilet nou din acest pilot."}]},
+    {id:'market-benchmark-v1',title:'Reperul pieței',rows:[...marketProgress,...[{"label":"Acoperirea arhivei","status":"PILOT ISTORIC","detail":"57 din 256 de meciuri au avut ambele capturi în ferestrele cerute. Restul nu au fost completate cu date ulterioare."},{"label":"Piață versus mișcarea cotelor","status":"PILOT ISTORIC","detail":"Brier (mai mic e mai bine): piață 0,5440 · continuare 0,5471 · revenire 0,5416. Aceleași 57 de meciuri. Nu e dovadă de profit."},{"label":"Regula de promovare","status":"ÎN CERCETARE","detail":"Comparație prospectivă pe date înregistrate înainte de meci, fără schimbarea regulilor pe lotul de test. Niciun bilet nou din acest pilot."}]]},
     {id:'lab',title:'Laborator ORION',rows:[
       {label:'Mișcarea cotelor LIVE',status:'EXPERIMENT',detail:'Compară capturi din aceeași repriză și la același scor. Cotele incomplete sau vechi nu pot genera o simulare.'},
       {label:'Mișcarea cotelor înainte de start',status:'EXPERIMENT',detail:'Compară două capturi dinaintea meciului. Se verifică o dată pe oră, fără obligația de a produce o selecție.'}
@@ -111,6 +122,10 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
     const exposed = win + loss;
     const total = exposed + voidCount + pendingCount;
     const roi = exposed ? profit_bp / (10000 * exposed) : null;
+    let benchmark;
+    try {
+      benchmark=await db.prepare('SELECT c.starts_utc,c.capture_ends_utc,t.observed,t.eligible,t.final,t.market,t.continuation,t.reversal FROM orion_market_shadow_control_v1 c JOIN orion_market_shadow_totals_v1 t ON t.id=c.id WHERE c.id=1').first();
+    } catch { /* Optional display: safe fallback to historical pilot only. */ }
     return response({
       source: 'ORION_AI', simulation_only: true, updated_at,
       state: total ? 'ready' : 'empty',
@@ -121,7 +136,7 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
         }).format(roi) },
       pending: p.data, history: h.data,
       next_history_before: h.next, next_pending_before: p.next,
-      observatory_version: 1, sections: observatorySections(pulse)
+      observatory_version: 1, sections: observatorySections(pulse,Date.now(),benchmark)
     });
   } catch {
     // Don't include SQL, exception messages or device headers in client replies.
