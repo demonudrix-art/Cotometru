@@ -36,12 +36,13 @@ public class MainActivity extends Activity implements SensorEventListener {
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
-  final LinearLayout[] nativeTabCells=new LinearLayout[4];
-  final TextView[] nativeTabGlyphs=new TextView[4];
-  final TextView[] nativeTabLabels=new TextView[4];
-  static final String[] NATIVE_ROUTES={"live","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"RADAR","SLIP","ROI","PROFIL"};
-  static final String[] NATIVE_GLYPHS={"◎","▤","⌁","♙"};
+  OrionResearchView orionResearchView;
+  final LinearLayout[] nativeTabCells=new LinearLayout[5];
+  final TextView[] nativeTabGlyphs=new TextView[5];
+  final TextView[] nativeTabLabels=new TextView[5];
+  static final String[] NATIVE_ROUTES={"live","orion","slip","roi","profile"};
+  static final String[] NATIVE_LABELS={"RADAR","ORION","SLIP","ROI","PROFIL"};
+  static final String[] NATIVE_GLYPHS={"◎","✧","▤","⌁","♙"};
   boolean nativeTabsVisible=false;
   String nativeActiveRoute="live";
   // Native gravity sensor: 3D radar moves from launch, without a screen tap.
@@ -377,6 +378,16 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(!valid||web==null)return;
     nativeActiveRoute=route;
     renderNativeTabState();
+    if("orion".equals(route)){
+      if(orionResearchView==null){
+        orionResearchView=new OrionResearchView(this);
+        nativeSurface.addView(orionResearchView,new FrameLayout.LayoutParams(-1,-1));
+      }
+      orionResearchView.setVisibility(View.VISIBLE);
+      orionResearchView.refresh();
+      return;
+    }
+    if(orionResearchView!=null)orionResearchView.setVisibility(View.GONE);
     if(!isAppWebPage(web.getUrl())){
       // A real navigation restores the entire radar document and its listeners.
       web.loadUrl(BASE+"/app?tab="+route);
@@ -390,11 +401,13 @@ public class MainActivity extends Activity implements SensorEventListener {
 
   private void showNativeTabs(boolean enabled){
     nativeTabsVisible=enabled;
+    if(!enabled&&orionResearchView!=null)orionResearchView.setVisibility(View.GONE);
     if(nativeBottomTabs!=null)
       nativeBottomTabs.setVisibility(enabled?View.VISIBLE:View.GONE);
   }
 
   private void selectNativeTabFromWeb(String route){
+    if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE)return;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){
       nativeActiveRoute=route;renderNativeTabState();return;
     }
