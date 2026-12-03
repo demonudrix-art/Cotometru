@@ -171,7 +171,11 @@ public class AlertService extends Service {
     return Double.isFinite(n)&&n>=0&&n<=Integer.MAX_VALUE&&n==Math.floor(n)?String.valueOf((int)n):"—";
   }
   private static String statLine(JSONObject p,String label,String home,String away){
-    return stat(p,home)+"  ·  "+label+"  ·  "+stat(p,away);
+    String h=stat(p,home),a=stat(p,away);
+    if("—".equals(h)&&"—".equals(a))return "";
+    if("—".equals(h))return "\n"+label+" · Oaspeți "+a;
+    if("—".equals(a))return "\n"+label+" · Gazde "+h;
+    return "\n"+label+" · "+h+"–"+a;
   }
   private long monitorEventId=0L;
   private Notification monitorNotification(String summary,String detail){
@@ -179,20 +183,21 @@ public class AlertService extends Service {
   }
   private Notification monitorNotification(String summary,String detail,int state,int minute,long kickoff){
     String base="📡 SB Radar • Radar 3D\n📊 CUTREMUR • Grafice și statistici\n🌐 Monitorizare conexiune și notificări";
-    String body=detail==null?base:detail;
+    String body=detail==null?base+"\nAlertele depind de conexiune și de restricțiile Android.":detail+"\n\n"+base;
     int icon=state==MON_LIVE?R.drawable.sbr_status_goalwatch:state==MON_SCHEDULED?R.drawable.sbr_status_ticket:state==MON_STALE?R.drawable.sbr_status_red:R.drawable.sbr_status_idle;
     int color=state==MON_LIVE?0xff39d98a:state==MON_SCHEDULED?0xffffc857:state==MON_STALE?0xffff9055:0xff6de7c7;
-    String label=state==MON_LIVE?"LIVE":state==MON_SCHEDULED?"MECI PROGRAMAT":state==MON_STALE?"DATE LIVE NEACTUALIZATE":"SERVICIU ACTIV";
+    String label=state==MON_LIVE?"LIVE • SCOR ACTUALIZAT":state==MON_SCHEDULED?"MECI PROGRAMAT":state==MON_STALE?"DATE LIVE NEACTUALIZATE":"SERVICIU ACTIV";
     Notification.Builder b=builder(this,CH_MONITOR).setSmallIcon(icon)
       .setContentTitle("SB Radar • "+label)
       .setContentText(summary==null?"Radar 3D • CUTREMUR • Simulare":summary)
       .setSubText("SNEAK PEEK").setStyle(new Notification.BigTextStyle().bigText(body))
       .setCategory(Notification.CATEGORY_SERVICE).setColor(color)
       .setWhen(state==MON_SCHEDULED&&kickoff>0?kickoff:monitorStarted)
-      .setUsesChronometer(state==MON_SCHEDULED&&kickoff>0).setChronometerCountDown(state==MON_SCHEDULED&&kickoff>0)
+      .setUsesChronometer(true).setChronometerCountDown(state==MON_SCHEDULED&&kickoff>0)
       .setOnlyAlertOnce(true)
       .setContentIntent(open(this,FOREGROUND_ID,monitorEventId>0?"/app?tab=cutremur&cutremur=1&event_id="+monitorEventId:"/app?tab=cutremur"))
-      .addAction(R.drawable.sbr_status_idle,monitorEventId>0?"FIȘĂ MECI":"CUTREMUR",open(this,FOREGROUND_ID+1,monitorEventId>0?"/app?tab=cutremur&cutremur=1&event_id="+monitorEventId:"/app?tab=cutremur"))
+      .addAction(R.drawable.sbr_status_idle,"RADAR",open(this,FOREGROUND_ID+1,"/app?tab=live"))
+      .addAction(R.drawable.sbr_status_ticket,"SLIP",open(this,FOREGROUND_ID+2,"/app?tab=slip"))
       .setOngoing(true);
     if(state==MON_LIVE&&minute>=0)b.setProgress(90,Math.min(90,minute),false);
     return b.build();
@@ -238,7 +243,7 @@ public class AlertService extends Service {
           String phase="HT".equals(period)?"PAUZĂ":minute<0?"LIVE":minute+"′";
           String score=fixture+" · "+p.optInt("home_score")+"–"+p.optInt("away_score")+" · "+phase;
           if(active.isEmpty()){focusMinute=minute;monitorEventId=p.optLong("event_id",0L);}
-          active.add(score+"\n"+statLine(p,"Șuturi","shots_home","shots_away")+"\n"+statLine(p,"Pe poartă","shots_on_home","shots_on_away")+"\n"+statLine(p,"Cornere","corners_home","corners_away"));
+          active.add(score+statLine(p,"Șuturi","shots_home","shots_away")+statLine(p,"Șuturi pe poartă","shots_on_home","shots_on_away")+statLine(p,"Cornere","corners_home","corners_away"));
         }else if(now>=kickoff){
           stale.add(fixture+" · "+(hasScore?"ultimul scor "+p.optInt("home_score")+"–"+p.optInt("away_score")+" (neactualizat)":"așteptare scor LIVE"));
         }else{
@@ -248,10 +253,10 @@ public class AlertService extends Service {
         }
       }
       java.util.ArrayList<String> ordered=new java.util.ArrayList<>();ordered.addAll(active);ordered.addAll(stale);ordered.addAll(waiting);ordered.addAll(finished);
-      StringBuilder body=new StringBuilder();
-      for(int idx=0;idx<Math.min(3,ordered.size());idx++){if(idx>0)body.append("\n\n");body.append(ordered.get(idx));}
+      StringBuilder body=new StringBuilder("SNEAK PEEK · Meciuri simulate");
+      for(int idx=0;idx<Math.min(3,ordered.size());idx++)body.append("\n").append(ordered.get(idx));
       if(ordered.size()>3)body.append("\n+").append(ordered.size()-3).append(" meciuri");
-      if(ordered.isEmpty())body.append("Niciun meci simulat de urmărit.");
+      if(ordered.isEmpty())body.append("\nNiciun meci de urmărit.");
       int state=liveCount>0?MON_LIVE:!stale.isEmpty()?MON_STALE:!waiting.isEmpty()?MON_SCHEDULED:MON_IDLE;
       String summary=state==MON_LIVE?active.get(0).split("\\n",2)[0]:state==MON_STALE?"CUTREMUR · Așteptare date LIVE":state==MON_SCHEDULED?nextFixture+" · ETA "+eta(nextKickoff-now):"CUTREMUR · Monitorizare";
       if(state==MON_SCHEDULED)monitorEventId=nextEventId;
