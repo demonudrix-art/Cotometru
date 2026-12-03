@@ -1,0 +1,11 @@
+# ORION · Generosity LIVE: verificare de date, nu semnal
+
+Captura disponibilă în arhiva SB Radar pentru câmpurile Generosity Home/Away. Colectorul le citește din metadata 1X2 existente; denumirea producătorului nu documentează semantica sau calibrarea în datele consultate. Nu deducem că sunt probabilități reale, volum de pariuri, indicator de insider sau două valori care trebuie să însumeze 1.
+
+Audit 2026-12-03 UTC: ultimele max. 512 în 90 minute, au existat 178 cadre/4 evenimente; 177 cu ambele valori, în 3 evenimente. 76 cadre au avut cel puțin o valoare 1. Analiză de robustețe excluzând 0/1 la oricare dintre cele două capturi: 93 tranziții consecutive comparabile, maximum 90 s, repriză și scor identice, cote 1X2 complete. În 16 nu s-a modificat vectorul de cote; în 6 dintre 16 s-a schimbat cel puțin un câmp Generosity, în două meciuri. Nu e dovadă de independență sau predictibilitate. Cadrele aceluiași meci sunt corelate. Captura rămâne un diagnostic, nu lot de test.
+
+Rezultate existente în registrul SB Radar: scenariul istoric 49–50 pentru X a fost ales retrospectiv (25 cazuri). Randamentul simulat în jur de 55, pentru o altă cohortă de 45, a fost negativ. Nu deducem avantaj stabil, replicabil sau executabil din acestea.
+
+## Următorul test, separat de Reperul pieței
+1. Mai întâi monitorizează acoperirea și extrema 0/1 pe meciuri distincte, nu pe volume de capturi. Nu completa lipsurile cu 0. Marchează simultaneitatea prin timp și identitatea capturii; fluctuația cu cote neschimbate poate veni și din actualizare asincronă.
+2. Pe viitor fixează o singură fereastră LIVE și cel mult o observație pe meci înainte de rezultat. Compară modele gemene A (cote 1X2 fără marjă + minut, repriză, scor), B (aceleași intrări + Generosity Home/Away și schimbarea lor din captura anterioară comparabilă). Validează doar în afara eșantionului, pe exact aceleași meciuri, cu scoruri probabilistice și incertitudine pe blocuri de zile. Variantele fără 0/1 sunt principalul diagnostic; capetele se raportează separat ca sensibilitate, nu se etichetează din oficiu drept erori. Nu porni bilete din acest test; nu modifica experimentul pre-meci activ și nu publica date brute în zona publică.
