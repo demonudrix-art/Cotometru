@@ -1,5 +1,5 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
-import {makeCaptureHandler} from './live-edge.mjs';
+import {makeCaptureHandler,liveProofColumns,strictPartialCandidate,LOCAL_PARTIAL} from './live-edge.mjs';
 import {runMarketShadow} from '../market-shadow.mjs';
 import {registerSimulation,recordVerifiedOutcome} from './writer.mjs';
 const DAY=86400000, M=60000, liveModel='live-persistence-v0.1.0', preModel='prematch-persistence-v0.1.0';
@@ -28,12 +28,12 @@ async function save(env,x,phase,version,at){
  const already=await env.ORION_DB.prepare('SELECT id FROM orion_predictions_v1 WHERE event_id=? AND model_version=?').bind(x.now.event_id,version).first();if(already)return false;
  return !!await registerSimulation(env.ORION_DB,selected(x,phase,version,at),{enforceCaps:true});
 }
-async function live(env,at,limit){
+async function live(env,at,limit,strict=false){
  if(!limit)return {recent:0,candidates:0,registered:0};
- const sql='SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2 FROM live_snapshots WHERE captured_utc>=? ORDER BY captured_utc DESC LIMIT 48';
+ const sql='SELECT event_id,fixture,kickoff_utc,captured_utc,period,minute,home_score,away_score,p1,px,p2'+(strict?liveProofColumns:'')+' FROM live_snapshots WHERE captured_utc>=? ORDER BY captured_utc DESC LIMIT 48';
  const r=await rows(env.RADAR_DB,sql,timeout(at-240000));
  const seen=new Set(), candidates=[];
- for(const a of r){if(seen.has(a.event_id))continue;seen.add(a.event_id);const c=candidateLive(a,r,at);if(c)candidates.push(c);}
+ for(const a of r){if(seen.has(a.event_id))continue;seen.add(a.event_id);const c=strict?strictPartialCandidate(candidateLive,a,r,at):candidateLive(a,r,at);if(c)candidates.push(c);}
  candidates.sort((a,b)=>b.p.lift-a.p.lift||a.now.event_id-b.now.event_id);
  let registered=0;for(const c of candidates.slice(0,8)){if(registered>=limit)break;if(await save(env,c,'LIVE',liveModel,at))registered++;}
  return {recent:r.length,candidates:candidates.length,registered};
@@ -90,6 +90,26 @@ function liveFeedPolicy(feed,at){
  if(!Number.isFinite(elapsed)||elapsed< -30000||elapsed>180000)return 'FEED_STALE';
  let m;try{m=JSON.parse(feed.metric_json)}catch{return 'FEED_STALE';}
  const r=m?.redundancy, guardian=m?.guardian_unresolved, notes=r?.notes;
+ // Only use local evidence when both monitors explicitly delimit the issue
+ // to incomplete offers, most queried events remain healthy, and telemetry is current.
+ const n=guardian,t=Math.max(0,elapsed)/1000;
+ const counts=typeof notes==='string'&&Object.fromEntries(
+   ['provider_absent','offer_incomplete','unresolved_absent','unresolved_incomplete'].map(k=>{
+     const x=[...notes.matchAll(new RegExp('(?:^|[; ])'+k+'=(\\d+)(?=;| |$)','g'))];
+     return [k,x.length===1?Number(x[0][1]):null];
+   }));
+ const fresh=(v,max)=>Number.isFinite(v)&&v>=0&&v+t<=max;
+ const rAge=at-Date.parse(r?.checked_utc);
+ if(elapsed>=-5000&&elapsed<=75000&&Number.isFinite(rAge)&&rAge>=-5000&&rAge<=90000
+    &&Number.isInteger(n)&&n>=1&&m.guardian_status==='DEGRADED'&&m.guardian_missing_quotes===n
+    &&Number.isInteger(r?.requested)&&r.requested>=Math.max(n*2,n+2)
+    &&r.primary_errors===0&&Number.isInteger(r.primary_missing)&&r.primary_missing>=n&&r.primary_missing<=r.requested
+    &&r.unresolved===n&&Number.isInteger(r.stale_rejected)&&r.stale_rejected>=1&&r.stale_rejected<=n
+    &&counts?.provider_absent===0&&counts.unresolved_absent===0&&counts.unresolved_incomplete===n
+    &&counts.offer_incomplete===r.primary_missing
+    &&fresh(m.sample_age_sec,80)&&fresh(m.scan_run_age_sec,90)&&fresh(m.catalog_age_sec,150)
+    &&fresh(m.guardian_age_sec,150))return LOCAL_PARTIAL;
+
  const redundancyAge=at-Date.parse(r?.checked_utc);
  if(!r||typeof notes!=='string'||!Number.isInteger(guardian)||guardian<1
     ||m.guardian_status!=='DEGRADED'||m.guardian_missing_quotes!==guardian
@@ -108,12 +128,12 @@ export async function run(env,at=Date.now(),slot=at){
  const remaining=Math.max(0,12-Number(spend?.n||0));
  const feed=await env.RADAR_DB.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
  const policy=feedPolicy(feed,at), fresh=policy==='OK'||policy==='FEED_PARTIAL';
- const livePolicy=liveFeedPolicy(feed,at), liveFresh=livePolicy==='OK'||livePolicy==='FEED_PARTIAL';
- const step=await live(env,at,liveFresh?Math.min(2,remaining):0);
+ const livePolicy=liveFeedPolicy(feed,at), liveFresh=livePolicy==='OK'||livePolicy==='FEED_PARTIAL'||livePolicy===LOCAL_PARTIAL;
+ const step=await live(env,at,liveFresh?Math.min(2,remaining):0,livePolicy===LOCAL_PARTIAL);
  const isHour=new Date(slot).getUTCMinutes()===0;
  const pre=isHour&&fresh?await prematch(env,at,Math.min(2,remaining-step.registered)):0;
  const settled=isHour?await settle(env,at):0;
- return {...step,prematch:pre,settled,checked_at:timeout(at),state:!liveFresh?livePolicy:remaining?livePolicy:'DAILY_CAP'};
+ return {...step,prematch:pre,settled,checked_at:timeout(at),state:!liveFresh?livePolicy:remaining?(livePolicy===LOCAL_PARTIAL?'FEED_PARTIAL':livePolicy):'DAILY_CAP',...(livePolicy===LOCAL_PARTIAL?{match_level_guard:true}:{})};
 }
 const state=(db,r)=>db.prepare('INSERT INTO orion_runner_state_v1(id,checked_utc,status,summary_json) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,summary_json=excluded.summary_json').bind(r.checked_at,r.state,JSON.stringify(r)).run();
 export default {
