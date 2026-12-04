@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
@@ -14,6 +15,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import org.json.JSONArray;
@@ -37,6 +39,7 @@ final class OrionResearchView extends ScrollView {
   private long lastStarted;
   private int failures;
   private String preferenceStatus;
+  private String renderedCardPhases="";
   private final Runnable nextPoll=()->refresh(false);
 
   OrionResearchView(MainActivity host){
@@ -123,7 +126,11 @@ final class OrionResearchView extends ScrollView {
   private void render(){
     final int scroll=getScrollY();
     content.removeAllViews();
-    hero(); connection(); notificationSettings();
+    hero();
+    JSONArray active=lastGood==null?null:lastGood.optJSONArray("pending");
+    renderedCardPhases=cardPhases(active,System.currentTimeMillis());
+    activeSimulations(active);
+    connection(); notificationSettings();
     LinearLayout today=panel();
     heading(today,"Jurnalul de cercetare",19);
     String summary=OrionDisplay.string(lastGood,"summary",1000);
@@ -138,14 +145,117 @@ final class OrionResearchView extends ScrollView {
       rowsSection(title==null?"Cercetare ORION":title,section.optJSONArray("rows"),"Nu sunt încă înregistrări în această secțiune.");
     }
     portfolio();
-    JSONArray pending=lastGood==null?null:lastGood.optJSONArray("pending");
-    rowsSection("Simulări în curs",pending,pending==null
-        ?"Starea simulărilor nu este disponibilă.":"Nu există simulări în curs.");
-    JSONArray history=lastGood==null?null:lastGood.optJSONArray("history");
+     JSONArray history=lastGood==null?null:lastGood.optJSONArray("history");
     rowsSection("Istoric simulat",history,history==null
         ?"Istoricul nu este disponibil.":"Nu există simulări în istoric.");
     line(content,"Registrul simulat ORION_AI nu plasează pariuri și nu folosește bani reali.",12,MUTED,false).setPadding(dp(8),dp(14),dp(8),0);
     if(scroll>0)post(()->scrollTo(0,scroll));
+  }
+
+  private void activeSimulations(JSONArray rows){
+    LinearLayout box=panel();
+    heading(box,"Bilete simulate active",20);
+    line(box,"Portofoliu ORION AI · fără miză reală",12,MUTED,false);
+    boolean showed=false;
+    if(rows!=null)for(int i=0;i<Math.min(MAX_ROWS,rows.length());i++){
+      JSONObject row=rows.optJSONObject(i);
+      if(row==null||OrionDisplay.string(row,"label",240)==null)continue;
+      activeCard(box,row);
+      showed=true;
+    }
+    if(!showed)line(box,rows==null?"Starea simulărilor nu este disponibilă.":"Nu există bilete simulate active.",14,MUTED,false);
+  }
+
+  private OrionMatchState matchState(JSONObject row,long now){
+    JSONObject live=row.optJSONObject("live");
+    String status=OrionDisplay.string(live,"status",40);
+    String period=OrionDisplay.string(live,"period",40);
+    if("LIVE".equalsIgnoreCase(status)&&"HALFTIME".equalsIgnoreCase(period))status="HALFTIME";
+    return OrionMatchState.of(status,OrionDisplay.timestamp(live,"updated_at"),
+        OrionDisplay.timestamp(row,"kickoff_utc"),now,
+        live==null?null:live.opt("minute"),live==null?null:live.opt("home_score"),
+        live==null?null:live.opt("away_score"));
+  }
+
+  private String cardPhases(JSONArray rows,long now){
+    StringBuilder result=new StringBuilder();
+    if(rows!=null)for(int i=0;i<Math.min(MAX_ROWS,rows.length());i++){
+      JSONObject row=rows.optJSONObject(i);
+      if(row!=null)result.append(matchState(row,now).phase.ordinal()).append(',');
+    }
+    return result.toString();
+  }
+
+  private void activeCard(LinearLayout parent,JSONObject row){
+    Long kickoff=OrionDisplay.timestamp(row,"kickoff_utc");
+    Long updated=OrionDisplay.timestamp(row.optJSONObject("live"),"updated_at");
+    OrionMatchState match=matchState(row,System.currentTimeMillis());
+    String badge;
+    int accent;
+    switch(match.phase){
+      case LIVE:badge="LIVE";accent=GREEN;break;
+      case LAST_KNOWN:badge="ACTUALIZARE LIVE ÎN AȘTEPTARE";accent=AMBER;break;
+      case FINISHED:badge="MECI ÎNCHEIAT";accent=VIOLET;break;
+      case SCHEDULED:badge="PROGRAMAT";accent=BLUE;break;
+      case WAITING:badge="AȘTEAPTĂ STAREA MECIULUI";accent=AMBER;break;
+      default:badge="STARE NECONFIRMATĂ";accent=MUTED;
+    }
+    GradientDrawable ticket=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        new int[]{0xff26284c,0xff171e34,0xff12182b});
+    ticket.setCornerRadius(dp(15));ticket.setStroke(dp(1),accent);
+    LinearLayout card=new LinearLayout(host);
+    card.setOrientation(LinearLayout.VERTICAL);card.setBackground(ticket);
+    card.setPadding(dp(13),dp(10),dp(13),dp(12));
+    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(10);
+    parent.addView(card,lp);
+    line(card,"ORION AI  ·  SIMULAT  ·  "+badge,12,accent,true);
+    heading(card,OrionDisplay.string(row,"label",240),18);
+    if(kickoff!=null&&match.phase==OrionMatchState.Phase.SCHEDULED)
+      line(card,"Start: "+localTime(kickoff),13,BLUE,false);
+    if(match.score!=null){
+      String prefix=match.phase==OrionMatchState.Phase.LAST_KNOWN?"Ultimul scor: ":
+          match.phase==OrionMatchState.Phase.FINISHED?"Scor final: ":"Scor: ";
+      line(card,prefix+match.score+(match.minuteLabel==null?"":"   ·   "+match.minuteLabel),20,accent,true);
+    }else if(match.phase==OrionMatchState.Phase.LIVE){
+      line(card,(match.minuteLabel==null?"":"Minut "+match.minuteLabel+" · ")+"Scor în verificare",14,accent,true);
+    }
+    if(match.phase==OrionMatchState.Phase.LIVE&&match.progress>=0){
+      ProgressBar bar=new ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal);
+      bar.setMax(90);bar.setProgress(match.progress);
+      bar.setProgressTintList(ColorStateList.valueOf(accent));
+      bar.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
+      bar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+      LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,dp(9));blp.topMargin=dp(7);
+      card.addView(bar,blp);
+    }
+    String selection=OrionDisplay.string(row,"selection",120);
+    if(selection!=null)line(card,"Selecție simulată: "+selection,14,VIOLET,true);
+    String odds=positiveNumber(row,"archived_odds",1,1000);
+    String units=positiveNumber(row,"virtual_units",0,100000);
+    if(odds!=null||units!=null)line(card,(odds==null?"":"Cotă arhivată "+odds)
+        +(odds!=null&&units!=null?"  ·  ":"")+(units==null?"":units+" u. virtuale"),13,MUTED,false);
+    Long recorded=OrionDisplay.timestamp(row,"registered_at");
+    if(recorded!=null)line(card,"Înregistrat: "+localTime(recorded),12,MUTED,false);
+    String rationale=OrionDisplay.string(row,"rationale",1400);
+    if(rationale!=null){
+      line(card,"De ce a intrat în simulare",12,VIOLET,true);
+      line(card,rationale,14,FG,false);
+    }else{
+      line(card,"Motivarea nu a fost publicată pentru această simulare.",13,MUTED,false);
+    }
+    String detail=OrionDisplay.string(row,"detail",1000);
+    if(detail!=null&&!detail.equals(rationale))
+      line(card,detail,12,MUTED,false);
+    if(updated!=null&&(match.phase==OrionMatchState.Phase.LIVE||match.phase==OrionMatchState.Phase.LAST_KNOWN))
+      line(card,"Date de meci: "+localTime(updated),12,MUTED,false);
+  }
+
+  private String positiveNumber(JSONObject row,String key,double min,double max){
+    Object value=row.opt(key);
+    if(!(value instanceof Number))return null;
+    double n=((Number)value).doubleValue();
+    if(!Double.isFinite(n)||n<=min||n>max)return null;
+    return java.text.NumberFormat.getNumberInstance().format(n);
   }
 
   private void portfolio(){
@@ -195,7 +305,9 @@ final class OrionResearchView extends ScrollView {
       if(dateMs!=null)date=localTime(dateMs);
       if(status!=null||date!=null)line(item,(status==null?"":status)+(status!=null&&date!=null?"  ·  ":"")+(date==null?"":date),12,statusTint(status),true);
       String detail=OrionDisplay.string(row,"detail",1000);
-      if(detail!=null)line(item,detail,14,MUTED,false);
+      String rationale=OrionDisplay.string(row,"rationale",1400);
+      if(rationale!=null){line(item,"Motivare",12,VIOLET,true);line(item,rationale,14,FG,false);}
+      if(detail!=null&&!detail.equals(rationale))line(item,detail,14,MUTED,false);
     }
     if(!showed)line(card,empty,14,MUTED,false);
     if(rows!=null&&rows.length()>MAX_ROWS)line(card,"Sunt afișate cel mult "+MAX_ROWS+" de înregistrări în această secțiune.",12,MUTED,false);
@@ -349,8 +461,11 @@ final class OrionResearchView extends ScrollView {
               stale?"Date primite, dar actualizarea nu este recentă.":"Date de cercetare sincronizate.";
           stateColor=unconfirmed||stale?AMBER:GREEN;
         }
-        if(manual||!oldState.equals(state)||!java.util.Objects.equals(String.valueOf(oldData),String.valueOf(lastGood)))render();
-        schedule(30000L<<Math.max(0,failures-1));
+        JSONArray active=lastGood==null?null:lastGood.optJSONArray("pending");
+        boolean phaseChanged=!renderedCardPhases.equals(cardPhases(active,System.currentTimeMillis()));
+        if(manual||phaseChanged||!oldState.equals(state)||!java.util.Objects.equals(String.valueOf(oldData),String.valueOf(lastGood)))render();
+        schedule(failures>0?30000L<<Math.max(0,failures-1):
+            active!=null&&active.length()>0?30000L:90000L);
       });
     },"orion-research").start();
   }
