@@ -57,14 +57,83 @@ const HEADERS = {
 const response = (body, status = 200, extra = {}) => Response.json(body, {
   status, headers: { ...HEADERS, ...extra }
 });
-const ROWS = `SELECT p.id,p.event_id,p.fixture,p.model_version,p.phase,p.choice,p.odds_bp,p.kickoff_utc,p.registered_utc,x.status,x.settled_utc
+const ROWS = `SELECT p.id,p.event_id,p.fixture,p.model_version,p.phase,p.choice,p.odds_bp,p.kickoff_utc,p.registered_utc,p.cutoff_utc,p.rationale,p.evidence_json,x.status,x.settled_utc
   FROM orion_projection_v1 x JOIN orion_predictions_v1 p ON p.id=x.prediction_id`;
 const row = x => ({
   label: x.fixture, status: x.status, date: x.settled_utc || x.kickoff_utc,
   detail: `Simulare${x.phase==='LIVE'?' LIVE':''} ${x.choice} · cotă arhivată ${new Intl.NumberFormat('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 4}).format(x.odds_bp / 10000)} · 1 u virtuală · ${x.model_version}`,
   phase: x.phase, selection: x.choice, archived_odds: x.odds_bp / 10000, virtual_units: 1,
-  registered_at: x.registered_utc
+  registered_at: x.registered_utc, event_id:x.event_id, kickoff_utc:x.kickoff_utc,
+  rationale:explainTicket(x)
 });
+const DECIMAL = new Intl.NumberFormat('ro-RO',{minimumFractionDigits:2,maximumFractionDigits:2});
+const PERCENT = new Intl.NumberFormat('ro-RO',{style:'percent',maximumFractionDigits:1});
+const isScore = n => Number.isInteger(n) && n>=0 && n<=50;
+const time = Date.parse;
+const choices = ['1','X','2'];
+export function explainTicket(x) {
+ const fallback=typeof x.rationale==='string'?x.rationale.slice(0,320):null;
+ const i=choices.indexOf(x.choice);
+ if(i<0||!/^((live|prematch)-persistence)-v0[.]1[.]0$/.test(x.model_version??''))return fallback;
+ let e;try{e=JSON.parse(x.evidence_json);}catch{return fallback;}
+ if(e?.captures?.length!==2)return fallback;
+ const [a,b]=e.captures, aAt=time(a?.captured_utc), bAt=time(b?.captured_utc), cutoff=time(x.cutoff_utc), registered=time(x.registered_utc);
+ const key=['p1','px','p2'][i], before=a?.[key], after=b?.[key];
+ if(!(Number.isFinite(before)&&before>1&&Number.isFinite(after)&&after>1
+     &&Math.round(after*10000)===x.odds_bp&&aAt<bAt&&bAt<=cutoff&&cutoff<=registered))return fallback;
+ if([a,b].some(r=>r?.event_id!==undefined&&r.event_id!==x.event_id))return fallback;
+ const baseline=e?.baseline_1X2?.[i], model=e?.model_1X2?.[i];
+ const movement='Cota '+x.choice+' a trecut de la '+DECIMAL.format(before)+' la '+DECIMAL.format(after)+' în două capturi arhivate';
+ const probabilities=Number.isFinite(baseline)&&Number.isFinite(model)&&baseline>=0&&model<=1&&model>baseline
+   ? ' Modelul a estimat '+PERCENT.format(model)+', față de '+PERCENT.format(baseline)+' pentru piața fără marjă.' : '';
+ if(x.phase==='LIVE'){
+  if(!['R1','R2'].includes(a?.period)||a.period!==b?.period||!isScore(a.home_score)||!isScore(a.away_score)
+     ||a.home_score!==b.home_score||a.away_score!==b.away_score||!Number.isInteger(b.minute)||b.minute<1||b.minute>130)return fallback;
+  return movement+', la același scor ('+b.home_score+'–'+b.away_score+') și în aceeași repriză. Înregistrat în minutul '+b.minute+'.'+probabilities;
+ }
+ if(x.phase==='PREMATCH'&&bAt<time(x.kickoff_utc))return movement+' de dinaintea meciului.'+probabilities;
+ return fallback;
+}
+const currentScore = `SELECT kickoff_utc,captured_utc,period,minute,home_score,away_score FROM live_snapshots
+ WHERE event_id=? AND captured_utc>=? ORDER BY captured_utc DESC LIMIT 1`;
+const finalScore = `SELECT kickoff_utc,checked_utc,event_status,period_status,home_score,away_score,winner_1x2,verified
+ FROM match_results WHERE event_id=? LIMIT 1`;
+const unknown = status => ({status,minute:null,home_score:null,away_score:null,updated_at:null,period:null});
+export function projectScore(ticket, live, final, now) {
+ const kick=time(ticket.kickoff_utc);
+ if(!Number.isFinite(kick))return unknown('UNKNOWN');
+ if(kick>now)return unknown('SCHEDULED');
+ const same=row=>time(row?.kickoff_utc)===kick;
+ const scoreValid=row=>isScore(row?.home_score)&&isScore(row?.away_score);
+ const checked=time(final?.checked_utc);
+ const h=final?.home_score,a=final?.away_score;
+ if(same(final)&&final.verified===1&&final.event_status==='FINISHED'&&final.period_status==='FIN'&&scoreValid(final)
+    &&checked>=kick&&checked<=now+5000&&final.winner_1x2===(h===a?'X':h>a?'1':'2'))
+  return {...unknown('FINISHED'),home_score:h,away_score:a,updated_at:final.checked_utc};
+ const observed=time(live?.captured_utc);
+ if(!same(live)||!scoreValid(live)||!['R1','HT','R2'].includes(live.period)||!(observed>=kick&&observed>=now-150000&&observed<=now+5000))
+  return unknown('UNKNOWN');
+ return {status:'LIVE',minute:Number.isInteger(live.minute)&&live.minute>=0&&live.minute<=130?live.minute:null,
+   home_score:live.home_score,away_score:live.away_score,updated_at:live.captured_utc,period:live.period};
+}
+async function scoreCards(radar, rows, cards, now) {
+ const selected=new Map();
+ for(const x of rows.slice(0,cards.length)){
+   const t=time(x.kickoff_utc);
+   if(Number.isSafeInteger(x.event_id)&&t<=now&&t>=now-8*60*MINUTE&&!selected.has(x.event_id)&&selected.size<12)selected.set(x.event_id,x);
+ }
+ let results=[];
+ if(radar&&selected.size)try{
+   results=await radar.batch([...selected.keys()].flatMap(id=>[
+    radar.prepare(currentScore).bind(id,new Date(now-150000).toISOString()),radar.prepare(finalScore).bind(id)
+   ]));
+ }catch { /* Score is optional; the ledger remains available. */ }
+ const snapshots=new Map([...selected.keys()].map((id,i)=>[id,[results?.[2*i]?.results?.[0],results?.[2*i+1]?.results?.[0]]]));
+ return cards.map((card,i)=>{
+  const x=rows[i], [live,final]=snapshots.get(x.event_id)??[];
+  return {...card,live:projectScore(x,live,final,now)};
+ });
+}
 const contextFields=[
  ['form_home','Formă gazde'],['form_away','Formă oaspeți'],['h2h','H2H'],
  ['lineups','Echipe'],['news','Golden News'],['conditions','Stadion, vreme, arbitru']
@@ -157,7 +226,7 @@ export async function maybeOrionResearch(request, env, verifyOwnerDevice) {
         roi_display: roi === null ? '—' : new Intl.NumberFormat('ro-RO', {
           style: 'percent', maximumFractionDigits: 2
         }).format(roi) },
-      pending: p.data, history: h.data,
+      pending: await scoreCards(env.RADAR_DB ?? env.DB,pending.results,p.data,Date.now()), history: h.data,
       next_history_before: h.next, next_pending_before: p.next,
       observatory_version: 1, sections: [...observatorySections(pulse,Date.now(),benchmark),...matchSections]
     });
