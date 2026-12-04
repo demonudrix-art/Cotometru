@@ -39,7 +39,7 @@ test('valid pair is evaluated; reject unknown, suspended, score mismatch and sta
 function mock(f,collectorRuns=[]){
  const log={local:0,prematch:0,edge:0,writes:0,notifs:0};
  return {log,env:{ORION_CAPTURE_INTAKE:'1',ORION_FCM_RUNNER_ENABLED:'1',ORION_FCM:{async deliverOrion(){log.notifs++;}},RADAR_DB:{prepare(sql){return {params:[],bind(...p){this.params=p;return this;},
- async all(){if(sql.includes('legacy_live_paused=1')){assert.match(sql,/ORDER BY id DESC LIMIT 2/);return {results:collectorRuns};} if(sql.includes('idx_live_evt')){log.edge++;assert.match(sql,/json_valid/);const id=this.params[0];return {results:[id===11?row():{...row(12),p2:null},prior(id)]};}
+ async all(){if(sql.includes('legacy_live_paused=1')){log.collector=(log.collector??0)+1;assert.match(sql,/ORDER BY id DESC LIMIT 2/);return {results:collectorRuns};} if(sql.includes('idx_live_evt')){log.edge++;assert.match(sql,/json_valid/);const id=this.params[0];return {results:[id===11?row():{...row(12),p2:null},prior(id)]};}
  if(sql.includes('FROM live_snapshots')){log.local++;assert.match(sql,/LIMIT 48/);return {results:[row(),{...row(12),p2:null},prior(),prior(12)]};}
  if(sql.includes('FROM event_catalog'))log.prematch++;return {results:[]};},
  async first(){return sql.includes('pulse_state')?f:{sport_id:5,kickoff_utc:row().kickoff_utc};}
@@ -84,4 +84,44 @@ test('inactive priority, error, empty runs, old data or wrong outage reason cann
 test('in priority mode a capture older than the last successful run is not selected',()=>{
  assert.ok(strictPartialCandidate(candidateLive,row(),[prior()],at,at-1500));
  assert.equal(strictPartialCandidate(candidateLive,row(),[prior()],at,at-200),null);
+});
+
+const coverage=(patch={})=>({status:'warn',observed_utc:iso(at-56000),detail:'Superbet online: 823 valide, 12 absente din ofertă',metric_json:JSON.stringify({age_sec:19,received:823,valid:823,missing:12,invalid:0,archive_verified:1,...patch})});
+test('new warning leaves PREMATCH closed and both LIVE routes use only proven archived rows',async()=>{
+ const f=coverage();assert.equal(feedPolicy(f,at),'FEED_STALE');
+ const x=mock(f,completed()), c=await run(x.env,at,Date.parse('2026-12-03T11:00:00Z'));
+ assert.equal(c.priority_collector_guard,true);
+ assert.equal(c.candidates,1);assert.equal(c.registered,1);
+ assert.deepEqual(x.log,{local:1,prematch:0,edge:0,writes:1,notifs:0,collector:1});
+ const priorClock=Date.now;Date.now=()=>at;
+ try{
+   const y=mock(f,completed()), rpc=new OrionCaptureInternal();rpc.env=y.env;
+   assert.deepEqual(await rpc.notify([{id:11,at:row().captured_utc},{id:12,at:row(12).captured_utc},{id:13,at:iso(at-401)}]),{status:'FEED_PARTIAL',evaluated:2,registered:1});
+   assert.deepEqual(y.log,{local:0,prematch:0,edge:3,writes:1,notifs:1,collector:1});
+ }finally{Date.now=priorClock;}
+});
+test('only fresh verified coverage with a small missing-only cohort qualifies',async()=>{
+ for(const f of [
+   coverage({archive_verified:0}),coverage({archive_verified:'1'}),coverage({received:830}),coverage({invalid:1}),
+   coverage({valid:0}),coverage({missing:0}),coverage({age_sec:25}),coverage({age_sec:-1}),coverage({age_sec:'19'}),
+   {...coverage({missing:80}),detail:'Superbet online: 823 valide, 80 absente din ofertă'},
+   {...coverage(),detail:'Superbet online: 823 valide, 11 absente din ofertă'},
+   {...coverage(),detail:'Generic warning'}, {...coverage(),metric_json:'{'},{...coverage(),metric_json:'null'},
+   {...coverage(),observed_utc:iso(at+6000)},{...coverage(),observed_utc:iso(at-90000)},
+   {...coverage(),status:'down'}
+ ]) {
+   const x=mock(f,completed());
+   assert.equal((await resolveLiveHealth(f,at,x.env.RADAR_DB)).policy,'FEED_STALE');
+   assert.equal(x.log.collector,undefined);
+ }
+});
+test('new warning fails closed when collector proof is inactive, stale, empty or noncontiguous',async()=>{
+ const [latest,earlier]=completed();
+ for(const runs of [[],[latest],[{...latest,successful:0},earlier],[{...latest,saved:0},earlier],
+   [{...latest,started_utc:iso(at-81000)},earlier],[latest,{...earlier,started_utc:iso(at-101500)}],
+   [latest,{...earlier,pause_utc:iso(at-55000)}]]) {
+   const f=coverage(),x=mock(f,runs);
+   const c=await run(x.env,at);assert.equal(c.state,'FEED_STALE');
+   assert.deepEqual(x.log,{local:0,prematch:0,edge:0,writes:0,notifs:0,collector:1});
+ }
 });

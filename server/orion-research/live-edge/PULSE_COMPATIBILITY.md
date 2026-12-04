@@ -1,0 +1,7 @@
+# ORION LIVE: compatibilitate cu pulsul Superbet
+
+Incident: pulsul `sb-radar-system-pulse-v1` raportează `warn` pentru acoperire OK și arhivă validată când lipsesc oferte. Pe 4 decembrie 2026 la 23:17 UTC s-au primit șase referințe noi (cea mai veche 94 ms), însă motorul a evaluat zero.
+
+Patch: recunoaște numai avertismentul de absențe cu valori coerente, fără cote invalide, cu maximum 5% oferte lipsă față de numărul primit și maximum 80 s vechime efectivă. Refolosește dovada celor două rulări consecutive ale colectorului în modul existent. În cron și RPC, confirmarea și selecția rămân pe fiecare meci, în capturile arhivate: exactitatea referinței RPC, status/repriză, scor, cote 1X2 și fereastra perechii. Nu deschide PREMATCH; nu schimbă modelul, filtrele, frecvențele ori FCM. Fără surse noi. Pe noua cale se citesc cel mult două rânduri din istoricul colectorului plus limitele existente (cron: 48 capturi, RPC: 6 meciuri × 8 capturi), numai după validarea pulsului.
+
+Test local Node 24: `cd server/orion-research/live-edge && node --test live-partial.test.mjs`. Cron și RPC testate cu simulări izolate; nicio alertă reală. Dacă se aprobă producția, se compară întâi codul/bindings cu versiunea activă, se schimbă strict modulul runner și se verifică date reale fără forțare de bilete. Reversie: repunere 100% a versiunii runner active anterior (`2d95f42a-f8c1-4466-817b-2fb76b7d5e53` la audit, de reverificat înainte); nicio migrare. Nu s-a făcut deploy.

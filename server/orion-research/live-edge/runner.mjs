@@ -130,12 +130,26 @@ const priorityRunSQL=`SELECT priority.updated_utc AS pause_utc,
  ORDER BY runs.started_utc DESC`;
 async function resolveLiveHealth(feed,at,db){
  const base=liveFeedPolicy(feed,at);
- if(base!=='FEED_STALE'||feed?.status!=='down'||!/^Scannerul de cote nu mai confirmă procesarea \(ultima rulare \d+s\)$/.test(feed?.detail??''))return {policy:base};
+ if(base!=='FEED_STALE')return {policy:base};
+ const detail=feed?.detail??'';
+ const legacyPause=feed?.status==='down'&&/^Scannerul de cote nu mai confirmă procesarea \(ultima rulare \d+s\)$/.test(detail);
+ const archiveWarning=feed?.status==='warn'&&/^Superbet online: \d+ valide, \d+ absente din ofertă$/.test(detail);
+ if(!legacyPause&&!archiveWarning)return {policy:base};
  const age=at-Date.parse(feed.observed_utc);let m;
  try{m=JSON.parse(feed.metric_json)}catch{return {policy:base};}
- if(!Number.isFinite(age)||age< -5000||age>135000
-   ||m?.source!=='scanner+live_snapshots+catalog'
-   ||!Number.isFinite(m.catalog_age_sec)||m.catalog_age_sec<0||m.catalog_age_sec+Math.max(age,0)/1000>150)return {policy:base};
+ if(!Number.isFinite(age)||age< -5000||age>135000)return {policy:base};
+ if(legacyPause){
+   if(m?.source!=='scanner+live_snapshots+catalog'
+     ||!Number.isFinite(m.catalog_age_sec)||m.catalog_age_sec<0||m.catalog_age_sec+Math.max(age,0)/1000>150)return {policy:base};
+ }else{
+   // Documented system-pulse producer: OK coverage and verified archive,
+   // but some unrelated offers are absent. Only the strict archived LIVE path
+   // may continue; this is not evidence that a specific event or PREMATCH is OK.
+   if(!m||m.archive_verified!==1||m.invalid!==0||!Number.isSafeInteger(m.received)||m.received<1
+     ||m.valid!==m.received||!Number.isSafeInteger(m.missing)||m.missing<1||m.missing>m.received/20
+     ||!Number.isFinite(m.age_sec)||m.age_sec<0||m.age_sec+Math.max(age,0)/1000>80
+     ||detail!==`Superbet online: ${m.valid} valide, ${m.missing} absente din ofertă`)return {policy:base};
+ }
  try{
    const r=(await db.prepare(priorityRunSQL).all()).results??[];
    const [head,prev]=r;
