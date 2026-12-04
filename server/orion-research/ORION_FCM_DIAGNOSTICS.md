@@ -2,6 +2,10 @@
 
 Production read-only observation, 2026-12-04: ORION_3, ORION_4, ORION_5 all reached a notification claim (active ORION flag, compatible eligible device, valid opt-in). The dispatcher finalized NOT_CONFIRMED 554–836 ms later. Existing code returned a boolean for FCM HTTP responses and swallowed dispatch exceptions; the provider response and policy-veto result are unrecoverable from those rows. This does not establish a stale device token or a malformed payload. The same owner route registered accepted Cutremur FCM later on Dec 3 and a handset ACK for the latest Cutremur, so this is not evidence that the whole Firebase feature was offline.
 
+## Concrete transport compatibility repair
+
+ORION used `redirect:'error'` in its FCM POST, unlike the successful Cutremur sender. The active shared Worker has compatibility date `2026-10-29` and empty flags. [Cloudflare says `redirect:'error'` requires an opt-in before Dec 22](https://developers.cloudflare.com/changelog/post/2026-11-28-fetch-redirect-error/). Use `redirect:'manual'` only on ORION POST instead: the bearer stays at FCM host and 3xx is rejected/classified, without global runtime or other sender changes. The regression test mimics rejection of `error` on the old runtime and proves only one guarded request on a 307. The exact historical response was discarded, so treat this as the concrete incompatibility fixed, not proof of device receipt.
+
 ## Patch and verification
 
 1. Apply `notification-outcome-schema.sql` once to the production **ORION D1** ledger only, preserving old claims (additive, no replay). Keep the primary SB Radar schema untouched.

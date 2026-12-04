@@ -107,6 +107,7 @@ test('FCM adapter reuses OAuth per tick and accepts a data-only normal alert onl
    getAccessToken:async()=>{mint++;return 'synthetic-bearer';},
    send:async (url,options)=>{
      calls++;assert.equal(url,'https://fcm.googleapis.com/v1/projects/example-proj/messages:send');
+     assert.equal(options.redirect,'manual');
      const {message}=JSON.parse(options.body);assert.equal(message.android.priority,'NORMAL');
      assert.equal(message.notification,undefined);return new Response(null,{status:200});
    }
@@ -168,4 +169,21 @@ test('the exact policy veto is retained without reaching FCM',async()=>{
  const result=await dispatchOrion(env,()=>assert.fail('provider forbidden'),()=>when);
  assert.equal(result.not_confirmed,1);
  assert.equal(x.ledger.prepare('SELECT code FROM orion_notification_outcomes_v1').get().code,'POLICY_CHANGED');
+});
+
+test('ORION works on old Cloudflare redirect semantics and never follows upstream redirects',async()=>{
+ const {makeOrionFcmTransport}=await import('./orion-fcm-transport.mjs');
+ let calls=0;
+ const f=makeOrionFcmTransport({},{
+  parseServiceAccount:()=>({project_id:'example-proj'}),getAccessToken:async()=> 'synthetic-bearer',
+  send:async (url,options)=>{
+   calls++;assert.equal(new URL(url).hostname,'fcm.googleapis.com');
+   if(options.redirect==='error')throw TypeError('redirect mode unsupported on old Worker compatibility date');
+   assert.equal(options.redirect,'manual');
+   return new Response(null,{status:307,headers:{location:'https://example.invalid/never-follow'}});
+  }
+ });
+ const msg={token:'dummy-not-real',android:{priority:'NORMAL'},data:{stage:'ORION_NEW_SIM_TICKET',source:'ORION_AI',simulation_only:'true',paper_only:'true'}};
+ assert.deepEqual(await f(msg),{accepted:false,code:'FCM_HTTP',http_status:307});
+ assert.equal(calls,1);
 });
