@@ -17,7 +17,7 @@ function setup(){
  radar.prepare("INSERT INTO ghost_equal_mobile_devices VALUES(?,'2.3.70',0)").run(dev);
  radar.prepare("INSERT INTO sb_licenses VALUES(?,'ACTIVE',?)").run(dev,iso(when+10000000));
  radar.prepare("INSERT INTO sb_owner_authorized_devices VALUES(?)").run(dev);
- const env={ORION_NOTIFY_PROD_DB:d1(ledger),DB:d1(radar),ORION_FCM_ENABLED:'1',ORION_FCM_ENV:'production',ORION_FCM_MIN_VERSION:'2.3.70'};
+ const env={ORION_NOTIFY_PROD_DB:d1(ledger),DB:d1(radar),ORION_FCM_ENABLED:'1',ORION_FCM_ENV:'production',ORION_FCM_MIN_VERSION:'2.3.70',ORION_FCM_UNCAPPED_AFTER_UTC:iso(when-600000)};
  const enable=ms=>ledger.prepare("UPDATE orion_notification_config_v1 SET enabled=1,activated_at=?").run(iso(ms));
  const opt=ms=>ledger.prepare("INSERT INTO orion_notification_prefs_v1 VALUES(?,1,?,?)").run(dev,iso(ms),iso(ms));
  const add=(id,created=when-30000,phase='PREMATCH',status='PENDING')=>{
@@ -82,15 +82,14 @@ test('proof, owner device, version and opt-in each enforced',async()=>{
  assert.equal((await dispatchOrion(x.env,tx,()=>when)).accepted,0);
  assert.equal(seen.length,1);
 });
-test('no retry on unknown outcome and rate limit at 2/hour',async()=>{
+test('no retry on unknown outcome, all distinct eligible tickets are attempted',async()=>{
  const x=setup();x.enable(when-90000);x.opt(when-89000);
  x.add(1,when-40000);x.add(2,when-39000);x.add(3,when-38000);
  let calls=0;const bad=async()=>{calls++;throw Error('network unknown');};
- assert.equal((await dispatchOrion(x.env,bad,()=>when)).not_confirmed,1);
- assert.equal((await dispatchOrion(x.env,bad,()=>when)).not_confirmed,1);
+ assert.equal((await dispatchOrion(x.env,bad,()=>when)).not_confirmed,3);
  assert.equal((await dispatchOrion(x.env,bad,()=>when)).not_confirmed,0);
- assert.equal(calls,2);
- assert.deepEqual(x.ledger.prepare('SELECT ticket_id,status FROM orion_notification_claims_v1 ORDER BY ticket_id').all().map(x=>[x.ticket_id,x.status]),[['ORION_2','NOT_CONFIRMED'],['ORION_3','NOT_CONFIRMED']]);
+ assert.equal(calls,3);
+ assert.deepEqual(x.ledger.prepare('SELECT ticket_id,status FROM orion_notification_claims_v1 ORDER BY ticket_id').all().map(x=>[x.ticket_id,x.status]),[['ORION_1','NOT_CONFIRMED'],['ORION_2','NOT_CONFIRMED'],['ORION_3','NOT_CONFIRMED']]);
 });
 test('build gate is numeric and fails closed on unknown versions',()=>{
  assert.equal(acceptsClient('2.3.70','2.3.70'),true);

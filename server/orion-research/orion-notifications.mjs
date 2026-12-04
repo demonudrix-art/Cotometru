@@ -1,6 +1,6 @@
 import {normalizeOrionTransport,orionOutcome} from './orion-fcm-diagnostics.mjs';
 // Called only by the FCM Worker's private, no-arguments RPC. No wires to bets or public routes.
-const M=60000, DAY=24*60*M, AGE=10*M, HOUR=60*M;
+const M=60000, AGE=10*M;
 const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Bucharest',hour:'2-digit',hourCycle:'h23'});
 const stamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v?Date.parse(v):NaN;
 const text=v=>String(v||'').replace(/[\p{C}\s]+/gu,' ').trim().slice(0,120);
@@ -46,8 +46,6 @@ const CLAIM=`INSERT INTO orion_notification_claims_v1(device_id,ticket_id,claime
   SELECT ?,?,?,'CLAIMED'
   WHERE EXISTS (SELECT 1 FROM orion_notification_config_v1 WHERE id=1 AND enabled=1 AND activated_at<?)
     AND EXISTS (SELECT 1 FROM orion_notification_prefs_v1 WHERE device_id=? AND enabled=1 AND enabled_at<?)
-    AND (SELECT count(*) FROM orion_notification_claims_v1 WHERE device_id=? AND claimed_at>=?)<2
-    AND (SELECT count(*) FROM orion_notification_claims_v1 WHERE device_id=? AND claimed_at>=?)<4
   ON CONFLICT(device_id,ticket_id) DO NOTHING`;
 export async function dispatchOrion(env,transport,clock=Date.now){
   const l=env.ORION_NOTIFY_PROD_DB,d=env.DB;
@@ -56,31 +54,36 @@ export async function dispatchOrion(env,transport,clock=Date.now){
     const at=clock();
     if(quietHours(at))return {state:'quiet'};
     const cfg=await row(l,'SELECT enabled,activated_at FROM orion_notification_config_v1 WHERE id=1');
-    const active=stamp(cfg?.activated_at);
-    if(cfg?.enabled!==1||!Number.isFinite(active)||active>at)return {state:'disabled'};
+    const active=stamp(cfg?.activated_at), cutover=stamp(env.ORION_FCM_UNCAPPED_AFTER_UTC);
+    if(cfg?.enabled!==1||!Number.isFinite(active)||active>at||!Number.isFinite(cutover)||cutover>at)return {state:'disabled'};
     const checkpoint=()=>row(d,'SELECT paused,reason FROM sb_radar_notification_pause_v1 WHERE id=1');
     if(!allowedPause(await checkpoint(),env.ORION_FCM_ALLOW_DURING_COREA_ONLY))return {state:'paused'};
-    const [tickets,prefs]=await Promise.all([
-      read(l,`SELECT p.id,p.source,p.fixture,p.phase,p.registered_utc,p.kickoff_utc,x.status
-       FROM orion_predictions_v1 p JOIN orion_projection_v1 x ON x.prediction_id=p.id
-       WHERE p.registered_utc>=? AND p.registered_utc>? AND x.status='PENDING'
-       ORDER BY p.registered_utc DESC,p.id DESC LIMIT 8`,iso(at-AGE),cfg.activated_at),
-      read(l,'SELECT device_id,enabled_at FROM orion_notification_prefs_v1 WHERE enabled=1 ORDER BY updated_at DESC LIMIT 4')
-    ]);
-    if(!tickets.length||!prefs.length)return {state:'idle',accepted:0,not_confirmed:0};
-    let accepted=0,not_confirmed=0;
+    const prefs=await read(l,'SELECT device_id,enabled_at FROM orion_notification_prefs_v1 WHERE enabled=1 ORDER BY updated_at DESC LIMIT 4');
+    if(!prefs.length)return {state:'idle',accepted:0,not_confirmed:0};
+    let accepted=0,not_confirmed=0,ready=0;
     for(const pref of prefs){
       if(!deviceId(pref.device_id)||!Number.isFinite(stamp(pref.enabled_at)))continue;
       const t=clock(), now=iso(t);
       if(quietHours(t)||!allowedPause(await checkpoint(),env.ORION_FCM_ALLOW_DURING_COREA_ONLY))break;
       const device=await row(d,AUTHORIZED,pref.device_id,now);
       if(!device?.fcm_token||!acceptsClient(device.app_version,env.ORION_FCM_MIN_VERSION))continue;
+      // Bound the work per invocation, not the number of tickets a device may receive per hour/day.
+      // Already-claimed rows never occupy the batch; older eligible new tickets get the first chance.
+      const tickets=await read(l,`SELECT p.id,p.source,p.fixture,p.phase,p.registered_utc,p.kickoff_utc,x.status
+        FROM orion_predictions_v1 p JOIN orion_projection_v1 x ON x.prediction_id=p.id
+        WHERE p.registered_utc>? AND p.registered_utc<=? AND p.source='ORION_AI' AND x.status='PENDING'
+          AND (p.phase='LIVE' OR (p.phase='PREMATCH' AND p.kickoff_utc>?))
+          AND NOT EXISTS (SELECT 1 FROM orion_notification_claims_v1 c
+            WHERE c.device_id=? AND c.ticket_id='ORION_'||p.id)
+        ORDER BY p.registered_utc ASC,p.id ASC LIMIT 16`,iso(Math.max(t-AGE,active,cutover,stamp(pref.enabled_at))),now,now,pref.device_id);
+      ready+=tickets.length;
       for(const ticket of tickets){
-        const payload=makePayload(ticket,t);
+        const claimAt=clock();
+        const payload=makePayload(ticket,claimAt);
         if(!payload||ticket.registered_utc<=pref.enabled_at)continue;
         const id=payload.data.ticket_id;
-        const claim=await l.prepare(CLAIM).bind(pref.device_id,id,now,ticket.registered_utc,
-          pref.device_id,ticket.registered_utc,pref.device_id,iso(t-HOUR),pref.device_id,iso(t-DAY)).run();
+        const claim=await l.prepare(CLAIM).bind(pref.device_id,id,iso(claimAt),ticket.registered_utc,
+          pref.device_id,ticket.registered_utc).run();
         if(Number(claim.meta?.changes)!==1)continue;
         // An unknown transport outcome never retries this claim: at-most-once across crashes.
         let outcome=orionOutcome('TRANSPORT_UNCLASSIFIED');
@@ -104,9 +107,8 @@ export async function dispatchOrion(env,transport,clock=Date.now){
             .bind(pref.device_id,id,finalized,outcome.code,outcome.http_status).run();
         }catch{}
         if(status==='ACCEPTED')accepted++;else not_confirmed++;
-        break;
       }
     }
-    return {state:'checked',accepted,not_confirmed};
+    return {state:ready?'checked':'idle',accepted,not_confirmed};
   }catch{return {state:'unavailable'};}
 }

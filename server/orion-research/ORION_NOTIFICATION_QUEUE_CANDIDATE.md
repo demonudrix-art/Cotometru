@@ -1,0 +1,7 @@
+# ORION simulation push queue (candidate only)
+
+This candidate removes the two rolling claim quotas; it does not change model/simulation limits. Claims remain atomic per device/ticket. Owner eligibility, opt-in, pause, quiet hours, freshness and pre-match expiry remain. Oldest eligible unclaimed tickets first, max 16 per eligible device per existing invocation, with up to 4 eligible preference rows as before. Under unusually large bursts a later invocation can drain the queue, but expiry remains strict. Unknown transport outcome is never retried. There is no handset receipt in this change.
+
+No D1 schema or Android update required. Deploy only after explicit production approval. Preserve existing settings, bindings and schedules; provide a canonical ISO millisecond ORION_FCM_UNCAPPED_AFTER_UTC representing the cutover. Missing, invalid or future cutover fails closed. Never backdate it: a strict greater-than on registered timestamp excludes pre-cutover tickets from new dispatch. Capture prior deployment and worker metadata for rollback. Do not send dummy production pushes or replay pre-cutover tickets. Verify runtime counters on an organic eligible simulation; distinguish Firebase acceptance from device display.
+
+Run with Node 24: `cd server/orion-research && node --test *.test.mjs`. SQL is exercised with local SQLite and transport is mocked. Added queries are bounded by the existing timestamp index and device/ticket claim key; no new cron, paid service or table.
