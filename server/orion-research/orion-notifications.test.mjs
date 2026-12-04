@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {quietHours,acceptsClient,makePayload,dispatchOrion} from './orion-notifications.mjs';
 import {makeOrionPreferenceHandler} from './orion-preference.mjs';
 import {readFileSync} from 'node:fs';
-const schema=readFileSync(new URL('./notification-schema.sql',import.meta.url),'utf8');
+const schema=readFileSync(new URL('./notification-schema.sql',import.meta.url),'utf8')+readFileSync(new URL('./notification-outcome-schema.sql',import.meta.url),'utf8');
 const when=Date.parse('2026-12-03T08:30:00.000Z'),iso=x=>new Date(x).toISOString();
 const dev='a'.repeat(40), token='synthetic-token-not-real-0000000000000';
 function d1(db){return {prepare(sql){const stmt=db.prepare(sql);return {bind(...params){return {all:async()=>({results:stmt.all(...params)}),first:async()=>stmt.get(...params),run:async()=>({meta:{changes:stmt.run(...params).changes}})}}};}};}
@@ -112,7 +112,60 @@ test('FCM adapter reuses OAuth per tick and accepts a data-only normal alert onl
    }
  });
  const msg={token:'dummy-not-real',android:{priority:'NORMAL'},data:{stage:'ORION_NEW_SIM_TICKET',source:'ORION_AI',simulation_only:'true',paper_only:'true'}};
- assert.equal(await f({...msg,notification:{title:'bad'}}),false);
- assert.equal(await f(msg),true);assert.equal(await f(msg),true);
+ assert.equal((await f({...msg,notification:{title:'bad'}})).code,'FCM_LOCAL_GUARD');
+ assert.equal((await f(msg)).accepted,true);assert.equal((await f(msg)).accepted,true);
  assert.equal(mint,1);assert.equal(calls,2);
+});
+
+test('only allowlisted FCM and OAuth codes escape; errors carry no provider content',async()=>{
+ const {classifyOrionFcmResponse,classifyOrionOauthError}=await import('./orion-fcm-diagnostics.mjs');
+ const tokenSentinel='VERY_SENSITIVE_TEST_RAW';
+ const f=(status,details)=>Response.json({error:{message:tokenSentinel,details}},{status});
+ let got=await classifyOrionFcmResponse(f(404,[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'UNREGISTERED',extra:tokenSentinel}]));
+ assert.deepEqual(got,{accepted:false,code:'FCM_UNREGISTERED',http_status:404});
+ got=await classifyOrionFcmResponse(f(403,[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'SENDER_ID_MISMATCH'}]));
+ assert.equal(got.code,'FCM_SENDER_ID_MISMATCH');
+ got=await classifyOrionFcmResponse(f(400,[{'@type':'type.googleapis.com/google.rpc.BadRequest',fieldViolations:[{field:tokenSentinel}]}]));
+ assert.deepEqual(got,{accepted:false,code:'FCM_HTTP',http_status:400});
+ got=await classifyOrionFcmResponse(f(400,[{'@type':'type.googleapis.com/google.rpc.BadRequest',fieldViolations:[{field:'message.android.ttl',description:tokenSentinel}]}]));
+ assert.equal(got.code,'FCM_PAYLOAD_REJECTED');
+ got=await classifyOrionFcmResponse(f(400,[{'@type':'type.googleapis.com/google.rpc.BadRequest',fieldViolations:[{field:'message.token'}]}]));
+ assert.equal(got.code,'FCM_TOKEN_REJECTED');
+ got=await classifyOrionFcmResponse(f(400,[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'INVALID_ARGUMENT'}]));
+ assert.equal(got.code,'FCM_INVALID_ARGUMENT');
+ got=await classifyOrionFcmResponse(Response.json({error:{message:tokenSentinel.repeat(2000)}},{status:500}));
+ assert.deepEqual(got,{accepted:false,code:'FCM_HTTP',http_status:500});
+ assert.deepEqual(classifyOrionOauthError(Error('oauth_http_403')),{accepted:false,code:'OAUTH_HTTP',http_status:403});
+ assert.equal(classifyOrionOauthError(Error(tokenSentinel)).code,'OAUTH_FAILED');
+ assert.ok(!JSON.stringify(got).includes(tokenSentinel));
+});
+test('dispatcher records exact transport failure once; old and rejected claims stay deduplicated',async()=>{
+ const x=setup();x.enable(when-90000);x.opt(when-89000);
+ x.add(6,when-40000);x.add(7,when-39000);
+ x.ledger.prepare("INSERT INTO orion_notification_claims_v1 VALUES(?,'ORION_7',?,'NOT_CONFIRMED',?)").run(dev,iso(when-1000),iso(when-500));
+ let calls=0;
+ const veryBad=async()=>{
+  calls++;return {accepted:false,code:'FCM_UNREGISTERED',http_status:404,extra:'MUST_NOT_PERSIST'};
+ };
+ assert.equal((await dispatchOrion(x.env,veryBad,()=>when)).not_confirmed,1);
+ assert.equal((await dispatchOrion(x.env,veryBad,()=>when)).not_confirmed,0);
+ assert.equal(calls,1);
+ assert.deepEqual(x.ledger.prepare('SELECT ticket_id,code,http_status FROM orion_notification_outcomes_v1').all().map(row=>[row.ticket_id,row.code,row.http_status]),[['ORION_6','FCM_UNREGISTERED',404]]);
+ assert.equal(x.ledger.prepare("SELECT status FROM orion_notification_claims_v1 WHERE ticket_id='ORION_6'").get().status,'NOT_CONFIRMED');
+});
+test('the exact policy veto is retained without reaching FCM',async()=>{
+ const x=setup();x.enable(when-90000);x.opt(when-89000);x.add(8,when-40000);
+ const env={...x.env,DB:{prepare(sql){
+  if(!sql.includes('SELECT paused,reason'))return x.env.DB.prepare(sql);
+  return x.env.DB.prepare(sql);
+ }}};
+ let n=0;
+ const base=env.DB;
+ env.DB={prepare(sql){
+  if(sql.includes('SELECT paused,reason'))return {bind(){return {first:async()=>++n>=3?{paused:1,reason:'GLOBAL_PAUSE'}:{paused:0,reason:''}};}};
+  return base.prepare(sql);
+ }};
+ const result=await dispatchOrion(env,()=>assert.fail('provider forbidden'),()=>when);
+ assert.equal(result.not_confirmed,1);
+ assert.equal(x.ledger.prepare('SELECT code FROM orion_notification_outcomes_v1').get().code,'POLICY_CHANGED');
 });

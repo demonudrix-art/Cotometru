@@ -1,0 +1,12 @@
+# ORION simulated-ticket FCM diagnostics and rollback
+
+Production read-only observation, 2026-12-04: ORION_3, ORION_4, ORION_5 all reached a notification claim (active ORION flag, compatible eligible device, valid opt-in). The dispatcher finalized NOT_CONFIRMED 554–836 ms later. Existing code returned a boolean for FCM HTTP responses and swallowed dispatch exceptions; the provider response and policy-veto result are unrecoverable from those rows. This does not establish a stale device token or a malformed payload. The same owner route registered accepted Cutremur FCM later on Dec 3 and a handset ACK for the latest Cutremur, so this is not evidence that the whole Firebase feature was offline.
+
+## Patch and verification
+
+1. Apply `notification-outcome-schema.sql` once to the production **ORION D1** ledger only, preserving old claims (additive, no replay). Keep the primary SB Radar schema untouched.
+2. On the existing `sb-radar-push-v1` Worker replace only `orion-notifications.mjs`, `orion-fcm-transport.mjs` and add `orion-fcm-diagnostics.mjs`. Its existing private `RadarFcmInternal.deliverOrion()` uses the same helpers and imports; no runner/APK or public route change. Verify active base before upload; uploaded version inherits every existing binding and does not change ordinary Cutremur/News notification code.
+3. No manual or synthetic pushes in production, no replay. Inspect the next organically registered fresh ORION ticket's outcome. A provider 2xx is ACCEPTED only, not Android display. Old NOT_CONFIRMED claims remain irreversibly deduplicated.
+4. Only approved category and numeric status stored. No provider error text, token, OAuth content, recipient identity display, or values of invalid payload fields. Existing owner scope, per-device opt-in, no quiet-hours notifications, limits, newer build gate, global pause and unknown-send at-most-once remain unchanged. HTTP 400 alone cannot prove stale token, so separate known payload and registration field violations or FCM-specific codes where present.
+
+`node --test server/orion-research/orion-notifications.test.mjs` uses in-memory SQLite and mocked OAuth/FCM. Rollback by reverting the push worker to its exact pre-deploy active version (currently read as `296db199-2b9e-4c05-a89b-9e82d862c584`, confirm immediately before deploy). Leave the additive audit table and old claim rows intact; never resend an old ticket. The existing per-feature kill switch may pause only ORION if necessary; don't change other notification channels.

@@ -1,3 +1,4 @@
+import {normalizeOrionTransport,orionOutcome} from './orion-fcm-diagnostics.mjs';
 // Called only by the FCM Worker's private, no-arguments RPC. No wires to bets or public routes.
 const M=60000, DAY=24*60*M, AGE=10*M, HOUR=60*M;
 const tz=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Bucharest',hour:'2-digit',hourCycle:'h23'});
@@ -82,20 +83,26 @@ export async function dispatchOrion(env,transport,clock=Date.now){
           pref.device_id,ticket.registered_utc,pref.device_id,iso(t-HOUR),pref.device_id,iso(t-DAY)).run();
         if(Number(claim.meta?.changes)!==1)continue;
         // An unknown transport outcome never retries this claim: at-most-once across crashes.
-        let status='NOT_CONFIRMED';
+        let outcome=orionOutcome('TRANSPORT_UNCLASSIFIED');
         try{
           const nowForSend=clock();
           const msg=makePayload(ticket,nowForSend);
           const [stillOptedIn,stillActive,stillClear]=await Promise.all([
             row(l,'SELECT enabled,enabled_at FROM orion_notification_prefs_v1 WHERE device_id=?',pref.device_id),
             row(l,'SELECT enabled,activated_at FROM orion_notification_config_v1 WHERE id=1'),checkpoint()]);
-          if(stillOptedIn?.enabled===1&&ticket.registered_utc>stillOptedIn.enabled_at
-            &&stillActive?.enabled===1&&ticket.registered_utc>stillActive.activated_at
-            &&allowedPause(stillClear,env.ORION_FCM_ALLOW_DURING_COREA_ONLY)
-            &&msg&&await transport({...msg,token:device.fcm_token})===true)status='ACCEPTED';
+          if(stillOptedIn?.enabled!==1||ticket.registered_utc<=stillOptedIn.enabled_at
+            ||stillActive?.enabled!==1||ticket.registered_utc<=stillActive.activated_at
+            ||!allowedPause(stillClear,env.ORION_FCM_ALLOW_DURING_COREA_ONLY))outcome=orionOutcome('POLICY_CHANGED');
+          else if(!msg)outcome=orionOutcome('STALE_OR_QUIET');
+          else outcome=normalizeOrionTransport(await transport({...msg,token:device.fcm_token}));
         }catch{}
+        const status=outcome.accepted?'ACCEPTED':'NOT_CONFIRMED',finalized=iso(clock());
         await l.prepare("UPDATE orion_notification_claims_v1 SET status=?,finalized_at=? WHERE device_id=? AND ticket_id=? AND status='CLAIMED'")
-          .bind(status,iso(clock()),pref.device_id,id).run();
+          .bind(status,finalized,pref.device_id,id).run();
+        try{
+          await l.prepare("INSERT INTO orion_notification_outcomes_v1(device_id,ticket_id,observed_at,code,http_status) VALUES(?,?,?,?,?) ON CONFLICT(device_id,ticket_id) DO NOTHING")
+            .bind(pref.device_id,id,finalized,outcome.code,outcome.http_status).run();
+        }catch{}
         if(status==='ACCEPTED')accepted++;else not_confirmed++;
         break;
       }
