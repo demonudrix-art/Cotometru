@@ -26,9 +26,9 @@ export function archivedCandidate(rows,ref,now,candidate) {
  const latest=rows[0];if(!latest||latest.event_id!==ref.id||latest.captured_utc!==ref.at)return null;
  return candidate(latest,rows.slice(1),now);
 }
-export function makeCaptureHandler({candidateLive,feedPolicy,save},clock=Date.now) {
+export function makeCaptureHandler({candidateLive,feedPolicy,save},clock=Date.now,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))) {
  return async function handle(env,input){
-  const at=clock(), refs=edgeInputs(input,at);
+  let at=clock(), refs=edgeInputs(input,at);
   if(!refs.length)return {status:'NO_FRESH_CAPTURE',registered:0};
   const slot=Math.floor(at/60000),db=env.ORION_DB,radar=env.RADAR_DB;
   const age=Math.max(...refs.map(r=>at-Date.parse(r.at)));
@@ -36,8 +36,25 @@ export function makeCaptureHandler({candidateLive,feedPolicy,save},clock=Date.no
   if(Number(gate.meta?.changes)!==1)return {status:'ALREADY_CHECKED',registered:0};
   let status='ERROR',evaluated=0,registered=0;
   try {
-   const feed=await radar.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
-   const decision=await feedPolicy(feed,at,radar), policy=typeof decision==='string'?decision:decision?.policy??'FEED_STALE';
+   const readPulse=()=>radar.prepare("SELECT status,observed_utc,detail,metric_json FROM sb_radar_pulse_state_v1 WHERE component='feed'").first();
+   const feed=await readPulse();
+   let decision=await feedPolicy(feed,at,radar);
+   if(decision?.retryFreshPulse===true&&at%60000+4000<60000){
+    // One point read for a late publication, never a relaxation of the freshness guard.
+    await sleep(4000);
+    const recheck=clock();
+    if(recheck>=at&&Math.floor(recheck/60000)===slot){
+     const currentRefs=edgeInputs(refs,recheck);
+     if(currentRefs.length){
+      const currentPulse=await readPulse(), published=Date.parse(currentPulse?.observed_utc);
+      if(published>Date.parse(feed.observed_utc)&&published<=recheck){
+       decision=await feedPolicy(currentPulse,recheck,radar);
+       refs=currentRefs;at=recheck;
+      }
+     }
+    }
+   }
+   const policy=typeof decision==='string'?decision:decision?.policy??'FEED_STALE';
    const strict=policy===LOCAL_PARTIAL;status=strict?'FEED_PARTIAL':policy;
    if(policy==='OK'||policy==='FEED_PARTIAL'||strict){
     const outcomes=await Promise.all(refs.map(async ref=>{
