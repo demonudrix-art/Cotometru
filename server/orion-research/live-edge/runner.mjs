@@ -143,10 +143,13 @@ async function resolveLiveHealth(feed,at,db){
      ||!Number.isFinite(m.catalog_age_sec)||m.catalog_age_sec<0||m.catalog_age_sec+Math.max(age,0)/1000>150)return {policy:base};
  }else{
    // Documented system-pulse producer: OK coverage and verified archive,
-   // but some unrelated offers are absent. Only the strict archived LIVE path
+   // but a small number of offers are absent or invalid. Only the strict archived LIVE path
    // may continue; this is not evidence that a specific event or PREMATCH is OK.
-   if(!m||m.archive_verified!==1||m.invalid!==0||!Number.isSafeInteger(m.received)||m.received<1
-     ||m.valid!==m.received||!Number.isSafeInteger(m.missing)||m.missing<1||m.missing>m.received/20
+   if(!m||m.archive_verified!==1||!Number.isSafeInteger(m.received)||m.received<1
+     ||!Number.isSafeInteger(m.invalid)||m.invalid<0||m.invalid>1||m.invalid>m.received/1000
+     ||!Number.isSafeInteger(m.valid)||m.valid<1||m.valid!==m.received-m.invalid
+     ||!Number.isSafeInteger(m.missing)||m.missing<0
+     ||m.missing+m.invalid<1||m.missing+m.invalid>m.received/20
      ||!Number.isFinite(m.age_sec)||m.age_sec<0||m.age_sec+Math.max(age,0)/1000>80
      ||detail!==`Superbet online: ${m.valid} valide, ${m.missing} absente din ofertă`)return {policy:base};
  }

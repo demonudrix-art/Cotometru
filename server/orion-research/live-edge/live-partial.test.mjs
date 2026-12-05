@@ -125,3 +125,36 @@ test('new warning fails closed when collector proof is inactive, stale, empty or
    assert.deepEqual(x.log,{local:0,prematch:0,edge:0,writes:0,notifs:0,collector:1});
  }
 });
+
+const mixed=(opts={})=>{
+ const metrics={age_sec:19,received:1114,valid:1113,missing:9,invalid:1,archive_verified:1,...opts};
+ return {status:'warn',observed_utc:iso(at-56000),detail:`Superbet online: ${metrics.valid} valide, ${metrics.missing} absente din ofertă`,metric_json:JSON.stringify(metrics)};
+};
+test('one invalid offer does not suppress another proven event on cron and RPC',async()=>{
+ const f=mixed();
+ assert.equal(feedPolicy(f,at),'FEED_STALE');
+ const x=mock(f,completed()), c=await run(x.env,at,Date.parse('2026-12-03T11:00:00Z'));
+ assert.equal(c.priority_collector_guard,true);
+ assert.equal(c.candidates,1); assert.equal(c.registered,1);
+ assert.deepEqual(x.log,{local:1,prematch:0,edge:0,writes:1,notifs:0,collector:1});
+ const priorClock=Date.now;Date.now=()=>at;
+ try{
+   const y=mock(f,completed()), rpc=new OrionCaptureInternal();rpc.env=y.env;
+   const bad={id:12,at:row(12).captured_utc};
+   assert.equal((await rpc.notify([bad])).registered,0); assert.equal(y.log.notifs,0);
+   assert.deepEqual(await rpc.notify([{id:11,at:row().captured_utc},bad]),{status:'FEED_PARTIAL',evaluated:2,registered:1});
+   assert.equal(y.log.writes,1); assert.equal(y.log.notifs,1);
+ }finally{Date.now=priorClock;}
+ assert.equal((await resolveLiveHealth(mixed({missing:0}),at,mock(f,completed()).env.RADAR_DB)).policy,LOCAL_PARTIAL);
+});
+test('inconsistent counts, higher corruption, excessive gaps and old mixed pulses fail closed',async()=>{
+ for(const patch of [
+  {invalid:-1}, {invalid:'1'}, {invalid:0.5}, {invalid:2,valid:1112},
+  {received:999,valid:998}, {valid:1114}, {valid:'1113'}, {missing:55},
+  {age_sec:25}, {missing:-1}, {archive_verified:0}
+ ]){
+  const f=mixed(patch),x=mock(f,completed());
+  assert.equal((await resolveLiveHealth(f,at,x.env.RADAR_DB)).policy,'FEED_STALE');
+  assert.equal(x.log.collector,undefined);
+ }
+});
