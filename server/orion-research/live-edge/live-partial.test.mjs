@@ -13,7 +13,7 @@ const at=Date.parse('2026-12-03T11:50:31.034Z'), iso=t=>new Date(t).toISOString(
 const systemClock=Date.now;Date.now=()=>at;
 const {feedPolicy,liveFeedPolicy,resolveLiveHealth,candidateLive,run,OrionCaptureInternal}=await import('./runner.mjs');
 Date.now=systemClock;
-const {LOCAL_PARTIAL,strictPartialCandidate}=await import('./live-edge.mjs');
+const {LOCAL_PARTIAL,strictPartialCandidate,makeCaptureHandler}=await import('./live-edge.mjs');
 const feed=()=>({status:'warn',observed_utc:iso(at-4000),detail:'Cote incomplete: 6 oferte nerezolvate; scannerul și fallback-ul sunt monitorizate',metric_json:JSON.stringify({sample_age_sec:19,scan_run_age_sec:19,catalog_age_sec:21,guardian_status:'DEGRADED',guardian_unresolved:6,guardian_missing_quotes:6,guardian_age_sec:25,redundancy:{checked_utc:iso(at-23000),requested:28,primary_errors:0,primary_missing:6,unresolved:6,stale_rejected:1,notes:'PRIMARY+SINGLE_EVENT+FRESH_COLLECTOR; same Superbet upstream; provider_absent=0; offer_incomplete=6; unresolved_absent=0; unresolved_incomplete=6'}})});
 test('localized stale fallback no longer closes LIVE; prematch stays closed',()=>{
  assert.equal(feedPolicy(feed(),at),'FEED_STALE');
@@ -157,4 +157,42 @@ test('inconsistent counts, higher corruption, excessive gaps and old mixed pulse
   assert.equal((await resolveLiveHealth(f,at,x.env.RADAR_DB)).policy,'FEED_STALE');
   assert.equal(x.log.collector,undefined);
  }
+});
+
+test('RPC replays a late fresh warning once, without reusing the stale pulse',async()=>{
+ const old={...coverage(),observed_utc:iso(at-62100)};
+ const fresh={...coverage(),observed_utc:iso(at+2308)};
+ const x=mock(old,completed());
+ const radar=x.env.RADAR_DB,prepare=radar.prepare; let reads=0,now=at,waits=0;
+ radar.prepare=sql=>sql.includes('pulse_state')?{async first(){return ++reads===1?old:fresh;}}:prepare(sql);
+ const h=makeCaptureHandler({candidateLive,feedPolicy:resolveLiveHealth,save:async()=>false},()=>now,async delay=>{waits++;now+=delay;});
+ assert.deepEqual(await h(x.env,[{id:11,at:row().captured_utc}]),{status:'FEED_PARTIAL',evaluated:1,registered:0});
+ assert.equal(reads,2);assert.equal(waits,1);assert.equal(x.log.notifs,0);
+});
+test('RPC retry fails closed for unchanged or newly invalid archive warning',async()=>{
+ for(const next of ['unchanged','invalid','wrong counts']){
+  const old={...coverage(),observed_utc:iso(at-62100)};
+  const fresh=next==='unchanged'?old:{...coverage(next==='invalid'?{invalid:2,valid:821}:{received:829}),observed_utc:iso(at+2400)};
+  const x=mock(old,completed());const radar=x.env.RADAR_DB,prepare=radar.prepare;let reads=0,now=at;
+  radar.prepare=sql=>sql.includes('pulse_state')?{async first(){return ++reads===1?old:fresh;}}:prepare(sql);
+  const h=makeCaptureHandler({candidateLive,feedPolicy:resolveLiveHealth,save:async()=>assert.fail('write')},()=>now,async delay=>{now+=delay;});
+  assert.equal((await h(x.env,[{id:11,at:row().captured_utc}])).status,'FEED_STALE');
+  assert.equal(reads,2);assert.equal(x.log.edge,0);assert.equal(x.log.notifs,0);
+ }
+});
+test('RPC starts no retry for malformed freshness or non-age rejection',async()=>{
+ for(const f of [coverage({archive_verified:0}),coverage({age_sec:80}),{...coverage(),metric_json:'{'}]){
+  const x=mock(f,completed());const h=makeCaptureHandler({candidateLive,feedPolicy:resolveLiveHealth,save:async()=>assert.fail('write')},()=>at,async()=>assert.fail('retry timer'));
+  assert.equal((await h(x.env,[{id:11,at:row().captured_utc}])).status,'FEED_STALE');
+  assert.equal(x.log.edge,0);assert.equal(x.log.notifs,0);
+ }
+});
+
+test('RPC drops an exact ref that exceeds 45 seconds while waiting',async()=>{
+ const old={...coverage(),observed_utc:iso(at-62100)};
+ const x=mock(old,completed());const radar=x.env.RADAR_DB,prepare=radar.prepare;let reads=0,now=at;
+ radar.prepare=sql=>sql.includes('pulse_state')?{async first(){reads++;return old;}}:prepare(sql);
+ const h=makeCaptureHandler({candidateLive,feedPolicy:resolveLiveHealth,save:async()=>assert.fail('write')},()=>now,async delay=>{now+=delay;});
+ assert.equal((await h(x.env,[{id:11,at:iso(at-44000)}])).status,'FEED_STALE');
+ assert.equal(reads,1);assert.equal(x.log.edge,0);assert.equal(x.log.notifs,0);
 });
