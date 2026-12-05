@@ -150,8 +150,9 @@ async function resolveLiveHealth(feed,at,db){
      ||!Number.isSafeInteger(m.valid)||m.valid<1||m.valid!==m.received-m.invalid
      ||!Number.isSafeInteger(m.missing)||m.missing<0
      ||m.missing+m.invalid<1||m.missing+m.invalid>m.received/20
-     ||!Number.isFinite(m.age_sec)||m.age_sec<0||m.age_sec+Math.max(age,0)/1000>80
+     ||!Number.isFinite(m.age_sec)||m.age_sec<0
      ||detail!==`Superbet online: ${m.valid} valide, ${m.missing} absente din ofertă`)return {policy:base};
+   if(m.age_sec+Math.max(age,0)/1000>80)return {policy:base,retryFreshPulse:m.age_sec<80};
  }
  try{
    const r=(await db.prepare(priorityRunSQL).all()).results??[];
