@@ -165,6 +165,10 @@ async function resolveLiveHealth(feed,at,db){
  }catch{return {policy:base};}
 }
 export async function run(env,at=Date.now(),slot=at){
+ if(env.ORION_SINGLE_SIMULATIONS_PAUSED==='1'){
+  const settled=new Date(slot).getUTCMinutes()===0?await settle(env,at):0;
+  return {state:'SINGLES_PAUSED',registered:0,prematch:0,settled,checked_at:timeout(at)};
+ }
  const start=new Date(at);start.setUTCHours(0,0,0,0);
  const spend=await env.ORION_DB.prepare('SELECT count(*) AS n FROM orion_predictions_v1 WHERE registered_utc>=? AND registered_utc<?').bind(start.toISOString(),timeout(start.getTime()+DAY)).first();
  const remaining=Math.max(0,12-Number(spend?.n||0));
@@ -193,5 +197,5 @@ export default {
 
 const processCapture=makeCaptureHandler({candidateLive,feedPolicy:resolveLiveHealth,save:(env,x,at)=>save(env,x,'LIVE',liveModel,at)});
 export class OrionCaptureInternal extends WorkerEntrypoint {
- async notify(captures){if(this.env.ORION_CAPTURE_INTAKE!=='1')return {status:'DISABLED',registered:0};return processCapture(this.env,captures);}
+ async notify(captures){if(this.env.ORION_SINGLE_SIMULATIONS_PAUSED==='1'||this.env.ORION_CAPTURE_INTAKE!=='1')return {status:'DISABLED',registered:0};return processCapture(this.env,captures);}
 }
