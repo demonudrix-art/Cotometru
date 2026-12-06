@@ -1,0 +1,68 @@
+{
+  "id": "ORION-COMBO-20261206-01",
+  "mode": "OUTCOME_ONLY",
+  "simulation_only": true,
+  "registered_utc": "2026-12-06T16:53:32.232Z",
+  "outcome_checked_utc": "2026-12-06T22:16:50.505Z",
+  "original_prediction_commit": "f856dcd0a0978aff0c9378d021c07d04b2e7e5ac",
+  "correct_legs": 2,
+  "total_legs": 3,
+  "ticket_outcome": "LOSS",
+  "odds": null,
+  "stake": null,
+  "roi": null,
+  "legs": [
+    {
+      "event_id": 14873539,
+      "fixture": "Petrolul–Universitatea Craiova",
+      "kickoff_utc": "2026-12-06T18:00:00Z",
+      "selection": "Craiova sau egal",
+      "market": "AWAY_X",
+      "score_90min": [
+        0,
+        1
+      ],
+      "winner_1x2": "2",
+      "outcome": "WIN",
+      "match_results_checked_utc": "2026-12-06T20:00:41.019Z",
+      "settlements_checked_utc": "2026-12-06T20:00:41.019Z",
+      "public_result": "https://www.superliga.ro/meci/superliga-26-27-regular-fcp-ucv?sectiune=cronica"
+    },
+    {
+      "event_id": 14873529,
+      "fixture": "AC Milan–Parma",
+      "kickoff_utc": "2026-12-06T19:45:00Z",
+      "selection": "Milan câștigă",
+      "market": "HOME",
+      "score_90min": [
+        1,
+        0
+      ],
+      "winner_1x2": "1",
+      "outcome": "WIN",
+      "match_results_checked_utc": "2026-12-06T21:45:41.011Z",
+      "settlements_checked_utc": "2026-12-06T21:45:41.011Z",
+      "public_result": "https://www.goal.com/it/notizie/milan-parma-risultato-voti-pagelle-marcatori-tabellino-cronaca/bltb55b7c5915aa72ba"
+    },
+    {
+      "event_id": 14889105,
+      "fixture": "Atlético–Betis",
+      "kickoff_utc": "2026-12-06T20:00:00Z",
+      "selection": "Atlético sau egal",
+      "market": "HOME_X",
+      "score_90min": [
+        5,
+        6
+      ],
+      "winner_1x2": "2",
+      "outcome": "LOSS",
+      "match_results_checked_utc": "2026-12-06T22:15:41.011Z",
+      "settlements_checked_utc": "2026-12-06T22:15:41.011Z",
+      "public_result": "https://cadenaser.com/nacional/2026/12/06/atletico-de-madrid-5-6-real-betis-resumen-resultado-y-goles-del-partido-de-la-jornada-15-de-laliga-cadena-ser/"
+    }
+  ],
+  "notes": [
+    "Am comparat meciul exact și finalul regulamentar în două tabele D1 și am coroborat scorurile în surse publice.",
+    "Știrile și echipele observate după înregistrare nu au modificat selecțiile. Un singur bilet nu validează un model."
+  ]
+}
