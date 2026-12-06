@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCombo,gradeCombo} from './combo.mjs';
+const at='2026-12-06T16:00:00Z',k='2026-12-06T17:00:00Z',v='2026-12-06T19:00:00Z';
+const legs=[{eventId:1,kickoffUtc:k,quoteUtc:at,evidenceUtc:at,available:true,price:1.75,priceSource:'test',market:'HOME_X',modelProbability:0.65,reason:'Synthetic',evidenceSource:'https://example.test/1'},{eventId:2,kickoffUtc:k,quoteUtc:at,evidenceUtc:at,available:true,price:1.8,priceSource:'test',market:'OVER_25',modelProbability:0.6,reason:'Synthetic',evidenceSource:'https://example.test/2'}];
+const ticket=createCombo(legs,at);
+const res=(eventId,h,a)=>({eventId,kickoffUtc:k,h,a,verified:true,verifiedUtc:v,state:'FIN_90'});
+test('pre-registered simulated odds are immutable',()=>{assert.equal(ticket.theoreticalPrice,3.15);assert.equal(ticket.virtualUnits,1);assert.throws(()=>{ticket.legs[0].price=2;});});
+test('reject mixed operators, same fixture and fewer than two',()=>{assert.throws(()=>createCombo([{...legs[0],priceSource:'other'},legs[1]],at));assert.throws(()=>createCombo([legs[0],legs[0]],at));assert.throws(()=>createCombo([legs[0]],at));});
+test('reject delayed facts, stale/suspended/future quotes, kickoff, no edge',()=>{for(const p of [{evidenceUtc:k},{quoteUtc:'2026-12-06T15:40:00Z'},{quoteUtc:k},{available:false},{kickoffUtc:at},{modelProbability:0.5}])assert.throws(()=>createCombo([{...legs[0],...p},legs[1]],at));});
+test('draw clears home double chance; only 3+ goal clears 2.5',()=>{assert.equal(gradeCombo(ticket,[res(1,1,1),res(2,2,1)]).profit,2.15);assert.equal(gradeCombo(ticket,[res(1,0,0),res(2,2,0)]).status,'LOSS');});
+test('unverified or conflicting kickoff, extra time, missing results pending',()=>{for(const p of [{verified:false},{kickoffUtc:v},{state:'AET'}])assert.equal(gradeCombo(ticket,[{...res(1,2,0),...p},res(2,2,2)]).status,'PENDING');assert.equal(gradeCombo(ticket,[res(1,2,0)]).status,'PENDING');});
+test('only explicit verified void has multiplier one',()=>{const r={...res(1,0,0),state:'VOID',explicitVoid:true};assert.equal(gradeCombo(ticket,[r,res(2,2,2)]).profit,0.8);assert.equal(gradeCombo(ticket,[r,{...r,eventId:2}]).status,'VOID');assert.equal(gradeCombo(ticket,[{...r,explicitVoid:false},res(2,2,2)]).status,'PENDING');});
