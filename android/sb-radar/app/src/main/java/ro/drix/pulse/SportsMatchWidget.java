@@ -19,7 +19,29 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setTextViewText(R.id.smart_stamp,s.stamp);
    v.setTextViewText(R.id.smart_fixture,s.fixture);v.setTextViewText(R.id.smart_value,s.value);v.setTextColor(R.id.smart_value,accent);
    v.setTextViewText(R.id.smart_detail,s.detail);
-   v.setProgressBar(R.id.smart_progress,100,s.progress,false);v.setViewVisibility(R.id.smart_progress,s.bar?View.VISIBLE:View.GONE);
+   boolean idle="IDLE".equals(s.mode);
+   org.json.JSONObject top=RadarSurface.rows(c).optJSONObject(0);
+   boolean hero=idle&&top!=null&&RadarSurface.fresh(c)&&s.bar;
+   v.setViewVisibility(R.id.smart_idle_hero,hero?View.VISIBLE:View.GONE);
+   v.setViewVisibility(R.id.smart_value,hero?View.GONE:View.VISIBLE);
+   v.setProgressBar(R.id.smart_progress,100,s.progress,false);v.setViewVisibility(R.id.smart_progress,s.bar&&!hero?View.VISIBLE:View.GONE);
+   if(hero){
+     v.setImageViewBitmap(R.id.smart_ring,WidgetPolish.ring(c,s.value,s.progress));
+     long ko=RadarSurface.time(top.optString("kickoff"));
+     String when=ko>0?java.time.format.DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(java.time.ZoneId.of("Europe/Bucharest")).format(java.time.Instant.ofEpochMilli(ko)):"—";
+     v.setTextViewText(R.id.smart_kickoff,ko>System.currentTimeMillis()?"Start "+when+" · "+SmartRadar.eta(ko):"Start "+when);
+     v.setTextViewText(R.id.smart_prices,WidgetPolish.prices(top));
+     android.graphics.Bitmap mini=WidgetPolish.spark(c,top);
+     v.setViewVisibility(R.id.smart_spark,mini!=null?View.VISIBLE:View.GONE);
+     v.setViewVisibility(R.id.smart_spark_label,mini!=null?View.VISIBLE:View.GONE);
+     if(mini!=null)v.setImageViewBitmap(R.id.smart_spark,mini);
+   }
+   String sse=RadarSurface.prefs(c).getString("sse","—"),rest=RadarSurface.prefs(c).getString("rest","—");
+   boolean fresh=RadarSurface.fresh(c);
+   v.setTextColor(R.id.smart_sse,fresh&&"CONNECTED".equals(sse)?0xff9bebd6:0xffffcb80);
+   v.setTextColor(R.id.smart_rest,fresh&&"OK".equals(rest)?0xff9bebd6:0xffffcb80);
+   v.setTextViewText(R.id.smart_sse,"SSE ●");v.setTextViewText(R.id.smart_rest,"REST ●");
+   if(hero)v.setTextViewText(R.id.smart_detail,"Indicator de mișcare · fereastra 6h");
    v.setViewVisibility(R.id.smart_stats,s.stats?View.VISIBLE:View.GONE);
    v.setTextViewText(R.id.smart_shots,s.shots);v.setTextViewText(R.id.smart_ontarget,s.onTarget);v.setTextViewText(R.id.smart_corners,s.corners);
    v.setOnClickPendingIntent(R.id.smart_header,RadarSurface.open(c,"top3",""));

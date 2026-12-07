@@ -90,14 +90,17 @@ final class RadarSurface{
        String id=r.optString("sb_event_id");double progress=r.optDouble("progress",Double.NaN);
        if(!id.matches("[0-9]{1,16}")||!Double.isFinite(progress)||r.optString("fixture").isEmpty())continue;
        JSONObject item=new JSONObject().put("id",id).put("fixture",r.optString("fixture")).put("progress",progress)
-         .put("news",r.optInt("news_count",0)).put("quoteTime",r.optString("current_utc"));
+         .put("news",r.optInt("news_count",0)).put("quoteTime",r.optString("current_utc")).put("kickoff",r.optString("kickoff_utc"));
+       for(String key:new String[]{"current1","currentx","current2"}){double v=r.optDouble(key,Double.NaN);if(Double.isFinite(v)&&v>1)item.put(key,v);}
        clean.put(item);
      }
      JSONObject feeds=d.optJSONObject("feeds");JSONObject sb=feeds==null?null:feeds.optJSONObject("SUPERBET");
      String feed=sb==null?"Necunoscut":sb.optString("status","Necunoscut");
      String sse=sb==null?"Necunoscut":sb.optString("sse_status","Necunoscut");
-     prefs(c).edit().putString("rows",clean.toString()).putLong("rankAt",serverTime).putString("rest",feed).putString("sse",sse)
-       .putBoolean("error",false).apply();
+     SharedPreferences.Editor editor=prefs(c).edit().putString("rows",clean.toString()).putLong("rankAt",serverTime).putString("rest",feed).putString("sse",sse)
+       .putBoolean("error",false);
+     WidgetPolish.record(c,editor,clean.optJSONObject(0));
+     editor.apply();
      SportsMatchWidget.refresh(c);publish(c);
    }catch(Exception e){
      prefs(c).edit().putBoolean("error",true).apply();SportsMatchWidget.refresh(c);
