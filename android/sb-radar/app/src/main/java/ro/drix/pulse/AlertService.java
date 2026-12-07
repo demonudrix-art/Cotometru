@@ -151,6 +151,7 @@ public class AlertService extends Service {
         try{checkAlerts();}catch(Exception e){android.util.Log.w("SB_Radar","Monitor temporarily unavailable");}
         try{pollCutremurMonitor();}catch(Exception e){android.util.Log.w("SB_Radar","Cutremur monitor temporarily unavailable");}
         try{RegistaNotifier.poll(this);}catch(Exception e){android.util.Log.w("SB_Radar","Regista monitor temporarily unavailable");}
+        try{RadarSurface.poll(this);}catch(Exception ignored){}
         try{Thread.sleep(25000);}catch(InterruptedException ignored){break;}
       }
     },"SB-Radar-monitor");
@@ -223,7 +224,7 @@ public class AlertService extends Service {
       JSONObject result=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/cutremur-live",token,null));
       JSONArray rows=result.optJSONArray("rows");
       if(!result.optBoolean("ok")||rows==null)throw new IllegalStateException("Data unavailable");
-      try{SportsLive.acceptRows(this,rows);}catch(Exception ignored){}
+      try{RadarSurface.acceptLive(this,rows);}catch(Exception ignored){}
       java.util.ArrayList<String> active=new java.util.ArrayList<>(),waiting=new java.util.ArrayList<>(),finished=new java.util.ArrayList<>(),stale=new java.util.ArrayList<>();
       int liveCount=0,focusMinute=-1;
       long nextKickoff=Long.MAX_VALUE,nextEventId=0L;

@@ -413,11 +413,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                     }
                     val status=d.optJSONObject("header")?.str("status").orEmpty()
                     if(status in listOf("LIVE","HALFTIME","SCHEDULED")||following){
-                        OutlinedButton(onClick={
-                            if(following)SportsLive.stop(a)else SportsLive.follow(a,d)
-                            following=SportsLive.isFollowing(a,target)
-                        },modifier=Modifier.fillMaxWidth()){Text(if(following)"Oprește urmărirea · widget / Live Updates" else "Urmărește meciul · widget / Live Updates")}
-                        Text("Widgetul arată ultima captură. Live Updates în fundal folosesc monitorul existent; disponibilitatea Now Bar depinde de telefon.",fontSize=10.sp,color=Muted)
+                        Text("Radar Live se activează din monitorul principal.",fontSize=10.sp,color=Muted)
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         listOf("Rezumat","Cote","Știri","Timeline").forEachIndexed{i,label->FilterChip(selected=tab==i,onClick={tab=i},label={Text(label,fontSize=10.sp)},modifier=Modifier.weight(1f))}
@@ -451,7 +447,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     val picked=points.minByOrNull{kotlin.math.abs(it.t-target)}?:points.last()
     val markers=remember(d,news){timelineItems(d,news)}
     val colors=listOf(Mint,Color(0xFFFFCD86),Color(0xFF94B8F4))
-    val min=points.minOf{it.values.minOrNull()?:1.0};val max=points.maxOf{it.values.maxOrNull()?:2.0}
+    val rawMin=points.minOf{it.values.minOrNull()?:1.0};val rawMax=points.maxOf{it.values.maxOrNull()?:2.0};val pad=((rawMax-rawMin)*.08).coerceAtLeast(.02);val min=rawMin-pad;val max=rawMax+pad
     LaunchedEffect(replay,first,last){
         if(replay){
             if(cursor>=.999f)cursor=0f
@@ -474,9 +470,8 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                 for(k in 0..2)for(i in 1 until points.size){
                     val p=points[i-1];val q=points[i]
                     if(q.t<from||p.t>to)continue
-                    // No invented continuity across a long interval between recorded captures.
-                    if(q.t-p.t<=15*60*1000L)drawLine(colors[k],Offset(x(p.t),y(p.values[k])),Offset(x(q.t),y(q.values[k])),strokeWidth=2.dp.toPx())
-                    else {if(p.t>=from)drawCircle(colors[k],2.dp.toPx(),Offset(x(p.t),y(p.values[k])));if(q.t<=to)drawCircle(colors[k],2.dp.toPx(),Offset(x(q.t),y(q.values[k])))}
+                    // Connect observations; a line represents the interval between samples, not verified intermediate quotes.
+                    drawLine(colors[k],Offset(x(p.t),y(p.values[k])),Offset(x(q.t),y(q.values[k])),strokeWidth=2.dp.toPx())
                 }
                 markers.forEach{m->if(m.first in from..to)drawLine(Color(0xFFFFB781).copy(alpha=.7f),Offset(x(m.first),0f),Offset(x(m.first),size.height),strokeWidth=1.dp.toPx())}
                 if(picked.t in from..to){
@@ -492,7 +487,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
             TextButton(onClick={replay=!replay}){Text(if(replay)"Pauză" else "▶ Replay")}
             TextButton(onClick={zoom=1f;center=1f;cursor=1f;replay=false}){Text("Reset zoom")}
         }
-        Text("1 · X · 2. Marcaje portocalii: evenimente documentate. Intervalul fără capturi >15 min nu dovedește o suspendare. "+points.size+" capturi afișate.",fontSize=10.sp,color=Muted)
+        Text("1 · X · 2. Marcaje portocalii: evenimente documentate. Liniile leagă capturile reale; nu confirmă valorile intermediare. "+points.size+" capturi afișate.",fontSize=10.sp,color=Muted)
     }
 }
 private fun timelineItems(d:JSONObject,news:JSONObject?):List<Pair<Long,String>>{

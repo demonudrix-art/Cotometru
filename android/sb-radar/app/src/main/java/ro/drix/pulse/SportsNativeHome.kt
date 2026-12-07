@@ -112,6 +112,7 @@ object SportsNativeHome {
     var revision by remember{mutableIntStateOf(0)}
     var pulseOpen by remember{mutableStateOf(false)}
     var paperOpen by remember{mutableStateOf(false)}
+    var radarLive by remember{mutableStateOf(RadarSurface.enabled(activity))}
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
@@ -175,6 +176,10 @@ object SportsNativeHome {
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet",Color(0xFF20534A),Color(0xFF1C303F),Green){open("top3")}
                     NavCard("breaking","Breaking News",breakCount,Color(0xFF53303B),Color(0xFF302B40),Color(0xFFFF9DA8)){open("breaking")}
                     NavCard("news","News First Radar",newsCount,Color(0xFF254962),Color(0xFF242F46),Color(0xFFA1C9FF)){open("news")}
+                    Row(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){Text("Radar Live · widget / Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Top 3 · fereastra 6h · actualizare la minimum 2 min",fontSize=10.sp,color=Soft)}
+                        Switch(checked=radarLive,onCheckedChange={v->RadarSurface.setEnabled(activity,v);radarLive=v})
+                    }
                     Performance(perf)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Stat("Active / în așteptare",number(overview.number("pending")),Modifier.weight(1f)){open("archive")}

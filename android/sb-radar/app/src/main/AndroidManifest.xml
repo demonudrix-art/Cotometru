@@ -18,7 +18,7 @@
     android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"
     android:theme="@android:style/Theme.Material.NoActionBar"/>
   <receiver android:name=".AlertDismissReceiver" android:exported="false"/>
-  <receiver android:name=".SportsMatchWidget" android:exported="false" android:label="SB Radar · Meci urmărit">
+  <receiver android:name=".SportsMatchWidget" android:exported="false" android:label="SB Radar · Radar Live">
    <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/sports_match_widget_info"/>
   </receiver>

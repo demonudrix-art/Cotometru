@@ -549,6 +549,10 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       if(stage!=null||requestedTab!=null||id!=null||bet!=null)tab="CUTREMUR_PREMATCH_INFO".equals(stage)||"cutremur".equals(requestedTab)?"cutremur":"BET_WON".equals(stage)||"slip".equals(requestedTab)?"slip":"live";
     }
     String path="/app?tab="+tab;
+    if(u!=null&&"cutremur".equals(tab)&&id==null){
+      String section=u.getQueryParameter("section");
+      if(section!=null&&java.util.Arrays.asList("top3","breaking","news","radar","archive").contains(section))path+="&section="+section;
+    }
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
     if("cutremur".equals(tab)&&id!=null&&id.matches("[0-9]{1,16}"))path+="&cutremur=1";
     else if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
