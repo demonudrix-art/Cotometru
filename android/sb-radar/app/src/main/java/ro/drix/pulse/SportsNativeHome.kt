@@ -185,7 +185,7 @@ object SportsNativeHome {
                     NavCard("news","News First Radar",newsCount,Color(0xFF254962),Color(0xFF242F46),Color(0xFFA1C9FF)){open("news")}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · TOP 3 la minimum 2 min",fontSize=10.sp,color=Soft)}
+                            Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · stare contextuală",fontSize=10.sp,color=Soft)}
                             Switch(checked=radarLive,onCheckedChange={v->RadarSurface.setEnabled(activity,v);radarLive=v;nowBarState=RadarSurface.diagnostic(activity)})
                         }
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){

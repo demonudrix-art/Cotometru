@@ -1,0 +1,113 @@
+package ro.drix.pulse;
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.*;
+import java.util.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+
+/** Display-only projection of existing authenticated monitor and delivered notifications. */
+final class SmartRadar {
+ static final String PREF="sb_smart_widget_v1";
+ static SharedPreferences p(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
+ static long now(){return System.currentTimeMillis();}
+ static String text(JSONObject r,String k){return r==null||r.isNull(k)?"":r.optString(k,"");}
+ static String cap(String s,int max){return s==null?"":s.substring(0,Math.min(max,s.length()));}
+ static long time(String v){return RadarSurface.time(v);}
+ static boolean recent(long t,long limit){long age=now()-t;return t>0&&age>=-10000L&&age<limit;}
+ static String clock(long t){return t<=0?"—":DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.ofEpochMilli(t));}
+ static String fixture(JSONObject r){return text(r,"fixture").replace("·"," — ");}
+ static boolean validId(String id){return id.matches("[0-9]{1,16}");}
+ static JSONArray rows(Context c){try{return new JSONArray(p(c).getString("liveRows","[]"));}catch(Exception e){return new JSONArray();}}
+ static JSONObject event(Context c){try{return new JSONObject(p(c).getString("event","{}"));}catch(Exception e){return new JSONObject();}}
+ static synchronized void acceptRows(Context c,JSONArray rows){
+   JSONArray filtered=new JSONArray();
+   for(int i=0;i<Math.min(rows.length(),20);i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&validId(text(r,"event_id")))filtered.put(r);}
+   p(c).edit().putString("liveRows",filtered.toString()).putLong("liveAt",now()).putBoolean("error",false).apply();
+ }
+ static synchronized void unavailable(Context c){p(c).edit().putBoolean("error",true).apply();}
+ static synchronized void received(Context c,Map<String,String> d,String body){
+   String stage=d.getOrDefault("stage",""),id=d.getOrDefault("event_id","");
+   if(!validId(id))return;
+   boolean paper="PAPER_WIN".equals(stage)||"PAPER_LOSS".equals(stage);
+   if(paper&&(!"true".equals(d.get("paper_only"))||!"CUTREMUR".equals(d.get("filter_id"))))return;
+   if(!paper&&!"CUTREMUR_PREMATCH_INFO".equals(stage)&&!"CUTREMUR_MATCH_START".equals(stage))return;
+   if("CUTREMUR_MATCH_START".equals(stage)&&!"true".equals(d.get("paper_only")))return;
+   try{
+     JSONObject obj=new JSONObject().put("stage",stage).put("id",id).put("at",now())
+       .put("fixture",cap(d.getOrDefault("fixture",""),160)).put("body",cap(body,420));
+     p(c).edit().putString("event",obj.toString()).apply();
+     SportsMatchWidget.refresh(c);RadarSurface.publish(c);
+   }catch(Exception ignored){}
+ }
+ static String num(JSONObject r,String key){
+   if(r==null||r.isNull(key))return "—";
+   double v=r.optDouble(key,Double.NaN);
+   return Double.isFinite(v)&&v>=0&&v<=Integer.MAX_VALUE&&v==Math.floor(v)?String.valueOf((int)v):"—";
+ }
+ static String pair(JSONObject r,String h,String a){return num(r,h)+" – "+num(r,a);}
+ static boolean terminal(JSONObject r){
+   return Arrays.asList("FINISHED","MARKET_SETTLED","CANCELLED","CANCELED","POSTPONED","ABANDONED").contains(text(r,"event_status"));
+ }
+ static boolean live(JSONObject r){
+   return !terminal(r)&&recent(time(text(r,"live_utc")),120000L)&&time(text(r,"live_utc"))>=time(text(r,"kickoff_utc"))
+     &&Arrays.asList("R1","R2","HT","1H","2H").contains(text(r,"period"))
+     &&!"—".equals(num(r,"home_score"))&&!"—".equals(num(r,"away_score"));
+ }
+ static String eta(long t){long m=Math.max(0,(t-now()+59999)/60000);return m>=60?(m/60)+"h "+m%60+"m":m+" min";}
+ static final class State{
+   String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
+   int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
+   String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"Radar");}
+   String summary(){return fixture+" · "+value;}
+ }
+ static State current(Context c){
+   State s=new State();SharedPreferences pref=p(c);JSONArray arr=rows(c);JSONObject notice=event(c);
+   String stage=text(notice,"stage"),noticeId=text(notice,"id");long at=notice.optLong("at",0);
+   boolean monitorFresh=recent(pref.getLong("liveAt",0),180000L)&&!pref.getBoolean("error",false);
+   JSONObject focus=null;int rank=99,active=0;
+   for(int i=0;i<arr.length();i++){
+     JSONObject r=arr.optJSONObject(i);if(r==null||terminal(r))continue;
+     long ko=time(text(r,"kickoff_utc"));if(ko<=0)continue;
+     int q=monitorFresh&&live(r)?0:ko<=now()?1:2;
+     active++;
+     if(q<rank||(q==rank&&focus!=null&&ko<time(text(focus,"kickoff_utc")))){rank=q;focus=r;}
+   }
+   boolean finalNotice=recent(at,1800000L)&&("PAPER_WIN".equals(stage)||"PAPER_LOSS".equals(stage));
+   boolean newAlert=recent(at,600000L)&&"CUTREMUR_PREMATCH_INFO".equals(stage);
+   boolean startNotice=recent(at,300000L)&&"CUTREMUR_MATCH_START".equals(stage);
+   if(finalNotice&&focus!=null&&noticeId.equals(text(focus,"event_id"))){focus=null;rank=99;active=Math.max(0,active-1);}
+   if(focus!=null&&rank==0){
+     s.mode="LIVE";s.title="CUTREMUR · LIVE";s.fixture=fixture(focus);s.id=text(focus,"event_id");s.extra=Math.max(0,active-1);
+     s.value=pair(focus,"home_score","away_score");s.observed=time(text(focus,"live_utc"));String minute=num(focus,"minute");
+     boolean ht="HT".equals(text(focus,"period"));s.stamp=ht?"PAUZĂ":"—".equals(minute)?"LIVE":minute+"′";
+     s.progress=ht?50:Math.min(100,Math.max(0,focus.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);
+     s.stats=true;s.corners=pair(focus,"corners_home","corners_away");
+     if(recent(time(text(focus,"stats_utc")),120000L)&&time(text(focus,"stats_utc"))>=time(text(focus,"kickoff_utc"))){s.shots=pair(focus,"shots_home","shots_away");s.onTarget=pair(focus,"shots_on_home","shots_on_away");}
+     s.detail="Simulare în curs · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+   }
+   if((newAlert||startNotice)&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
+     s.mode="EXTREME";s.title=newAlert?"CUTREMUR EXTREM · NOU":"CUTREMUR · START";s.id=noticeId;s.fixture=text(notice,"fixture");if(s.fixture.isEmpty())s.fixture="Detecție #"+noticeId;
+     s.value=newAlert?"EXTREM":"START";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
+   }
+   if(focus!=null){
+     s.id=text(focus,"event_id");s.fixture=fixture(focus);s.extra=Math.max(0,active-1);
+     long ko=time(text(focus,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
+     if(!monitorFresh){s.mode="STALE";s.title="CUTREMUR · DATE VECHI";s.value="—";s.stamp=clock(s.observed);s.detail="Ultima stare cunoscută · sincronizare necesară";return s;}
+     if(ko>now()){
+       s.mode="SCHEDULED";s.title="CUTREMUR · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.detail="Simulare în așteptare"+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+     }
+     s.mode="STALE";s.title="CUTREMUR · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(time(text(focus,"live_utc")));s.detail="Date live neconfirmate";return s;
+   }
+   if(finalNotice){
+     s.mode="FINAL";s.title="PAPER_WIN".equals(stage)?"REZULTAT SIMULAT · WIN":"REZULTAT SIMULAT · LOSS";
+     s.id=noticeId;s.fixture=text(notice,"fixture");if(s.fixture.isEmpty())s.fixture="Meci #"+noticeId;
+     s.value="FINAL";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
+   }
+   JSONObject top=RadarSurface.rows(c).optJSONObject(0);s.observed=RadarSurface.prefs(c).getLong("rankAt",0);
+   s.title=RadarSurface.fresh(c)?"SB RADAR · PRIMA POZIȚIE":"SB RADAR · DATE VECHI";
+   s.stamp=clock(s.observed)+" · 6h";s.detail=RadarSurface.pulse(c);
+   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");s.value=RadarSurface.percent(top);s.progress=Math.max(0,Math.min(100,(int)top.optDouble("progress",0)));s.bar=true;}
+   return s;
+ }
+}

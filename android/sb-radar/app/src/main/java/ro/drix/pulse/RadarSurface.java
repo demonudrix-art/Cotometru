@@ -69,7 +69,8 @@ final class RadarSurface{
      else if(t>=ko&&now>=t&&now-t<120000L&&java.util.Arrays.asList("R1","R2","HT","1H","2H").contains(period))live++;
    }
    prefs(c).edit().putInt("live",live).putInt("waiting",waiting).putLong("liveAt",now).apply();
-   SportsMatchWidget.refresh(c);
+   SmartRadar.acceptRows(c,rows);
+   SportsMatchWidget.refresh(c);publish(c);
  }
  static void poll(Context c){
    if(!enabled(c)&&prefs(c).getBoolean("enabled",false))setEnabled(c,false);
@@ -84,7 +85,7 @@ final class RadarSurface{
      long serverTime=time(d.optString("now"));
      if(!d.optBoolean("ok")||rows==null||serverTime<=0||Math.abs(now-serverTime)>300000L)throw new IllegalStateException("Data unavailable");
      JSONArray clean=new JSONArray();
-     for(int i=0;i<Math.min(3,rows.length());i++){
+     for(int i=0;i<Math.min(1,rows.length());i++){
        JSONObject r=rows.optJSONObject(i);if(r==null)continue;
        String id=r.optString("sb_event_id");double progress=r.optDouble("progress",Double.NaN);
        if(!id.matches("[0-9]{1,16}")||!Double.isFinite(progress)||r.optString("fixture").isEmpty())continue;
@@ -100,7 +101,7 @@ final class RadarSurface{
      SportsMatchWidget.refresh(c);publish(c);
    }catch(Exception e){
      prefs(c).edit().putBoolean("error",true).apply();SportsMatchWidget.refresh(c);
-     NotificationManager n=c.getSystemService(NotificationManager.class);if(n!=null)n.cancel(ID);
+     publish(c);
    }
  }
  static JSONArray rows(Context c){try{return new JSONArray(prefs(c).getString("rows","[]"));}catch(Exception e){return new JSONArray();}}
@@ -116,30 +117,31 @@ final class RadarSurface{
    return "Meciuri urmărite: "+p.getInt("live",0)+" live · "+p.getInt("waiting",0)+" programate";
  }
  static synchronized void publish(Context c){
-   if(!enabled(c)||!fresh(c))return;
+   if(!enabled(c))return;
    NotificationManager n=c.getSystemService(NotificationManager.class);
    if(n==null||!n.areNotificationsEnabled())return;
    if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
-   NotificationChannel ch=new NotificationChannel(CHANNEL,"Radar Live · Top 3",NotificationManager.IMPORTANCE_DEFAULT);
+   NotificationChannel ch=new NotificationChannel(CHANNEL,"Radar Live · Smart",NotificationManager.IMPORTANCE_DEFAULT);
    ch.setDescription("Sesiune de monitorizare activată manual");ch.setSound(null,null);ch.enableVibration(false);ch.setShowBadge(false);n.createNotificationChannel(ch);
-   JSONArray a=rows(c);String first=a.length()>0?a.optJSONObject(0).optString("fixture")+" · "+percent(a.optJSONObject(0)):"Nicio mișcare în Top 3";
-   StringBuilder body=new StringBuilder("TOP 3 · ultimele 6h");
-   for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r!=null)body.append("\n").append(i+1).append(". ").append(r.optString("fixture")).append(" · ").append(percent(r));}
-   body.append("\n").append(pulse(c)).append("\n").append(live(c));
-   long t=prefs(c).getLong("rankAt",0);
+   SmartRadar.State state=SmartRadar.current(c);
+   String first=state.summary();
+   StringBuilder body=new StringBuilder(first).append("\n").append(state.detail);
+   if(state.stats)body.append("\nȘuturi ").append(state.shots).append(" · Pe poartă ").append(state.onTarget).append(" · Cornere ").append(state.corners);
+   long t=state.observed>0?state.observed:System.currentTimeMillis();
    Intent stop=new Intent(c,SportsLiveStopReceiver.class);
    PendingIntent cancel=PendingIntent.getBroadcast(c,ID,stop,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    Notification.Builder b=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.sbr_status_goalwatch)
-     .setContentTitle("SB Radar · TOP 3").setContentText(first).setStyle(new Notification.BigTextStyle().bigText(body.toString()))
+     .setContentTitle(state.title).setContentText(first).setStyle(new Notification.BigTextStyle().bigText(body.toString()))
      .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_STATUS)
-     .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(c,"top3",""))
+     .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(c,state.section,state.id))
      .setWhen(t).setShowWhen(true).setTimeoutAfter(Math.max(1000L,Math.min(240000L,prefs(c).getLong("sessionUntil",0)-System.currentTimeMillis())))
      .setDeleteIntent(cancel)
      .addAction(R.drawable.sbr_status_idle,"Oprește",cancel);
    if(Build.VERSION.SDK_INT>=36){
      try{Notification.Builder.class.getMethod("setRequestPromotedOngoing",boolean.class).invoke(b,true);}catch(ReflectiveOperationException ignored){}
-     try{Notification.Builder.class.getMethod("setShortCriticalText",String.class).invoke(b,a.length()>0?percent(a.optJSONObject(0)):"Radar");}catch(ReflectiveOperationException ignored){}
+     try{Notification.Builder.class.getMethod("setShortCriticalText",String.class).invoke(b,state.critical());}catch(ReflectiveOperationException ignored){}
    }
+   if(state.bar)b.setProgress(100,state.progress,false);
    try{n.notify(ID,b.build());}catch(SecurityException ignored){}
  }
  static PendingIntent open(Context c,String section,String event){

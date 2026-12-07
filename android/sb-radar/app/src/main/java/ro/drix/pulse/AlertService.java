@@ -219,7 +219,7 @@ public class AlertService extends Service {
     lastCutremurPoll=now;
     monitorEventId=0L;
     String token=MainActivity.token(this);
-    if(token.isEmpty()){updateCutremurMonitor("CUTREMUR • Autentificare necesară","SNEAK PEEK · Date indisponibile");return;}
+    if(token.isEmpty()){SmartRadar.unavailable(this);SportsMatchWidget.refresh(this);updateCutremurMonitor("CUTREMUR • Autentificare necesară","SNEAK PEEK · Date indisponibile");return;}
     try{
       JSONObject result=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/cutremur-live",token,null));
       JSONArray rows=result.optJSONArray("rows");
@@ -263,7 +263,7 @@ public class AlertService extends Service {
       String summary=state==MON_LIVE?active.get(0).split("\\n",2)[0]:state==MON_STALE?"CUTREMUR · Așteptare date LIVE":state==MON_SCHEDULED?nextFixture+" · ETA "+eta(nextKickoff-now):"CUTREMUR · Monitorizare";
       if(state==MON_SCHEDULED)monitorEventId=nextEventId;
       updateCutremurMonitor(summary,body.toString(),state,focusMinute,state==MON_SCHEDULED?nextKickoff:0L);
-    }catch(Exception e){updateCutremurMonitor("CUTREMUR · Date indisponibile","SNEAK PEEK · Conexiune sau date indisponibile; scorurile nu sunt actualizate.");}
+    }catch(Exception e){SmartRadar.unavailable(this);SportsMatchWidget.refresh(this);RadarSurface.publish(this);updateCutremurMonitor("CUTREMUR · Date indisponibile","SNEAK PEEK · Conexiune sau date indisponibile; scorurile nu sunt actualizate.");}
   }
   private boolean notificationsAllowed(){
     NotificationManager manager=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);

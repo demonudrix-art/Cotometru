@@ -351,7 +351,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     var error by remember{mutableStateOf("")}
     var newsError by remember{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
-    var tab by remember{mutableIntStateOf(0)}
+    var tab by remember{mutableIntStateOf(1)}
     var following by remember{mutableStateOf(SportsLive.isFollowing(a,id))}
     val cache=remember{linkedMapOf<String,Pair<Long,JSONObject>>()}
     val haptic=LocalHapticFeedback.current
@@ -435,59 +435,94 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     if(points.size<2){Text("Istoric insuficient.",color=Muted);return}
     val first=points.first().t;val last=points.last().t
     if(last<=first){Text("Istoric temporal insuficient.",color=Muted);return}
-    var zoom by remember(first,last){mutableFloatStateOf(1f)}
-    var cursor by remember(first,last){mutableFloatStateOf(1f)}
-    var center by remember(first,last){mutableFloatStateOf(1f)}
+    var range by remember{mutableIntStateOf(0)}
+    val rangeFirst=if(range==0)first else maxOf(first,last-range*3600000L)
+    val span=(last-rangeFirst).coerceAtLeast(1L).toDouble()
+    var zoom by remember{mutableFloatStateOf(1f)}
+    var cursor by remember{mutableFloatStateOf(1f)}
+    var center by remember{mutableFloatStateOf(1f)}
     var replay by remember{mutableStateOf(false)}
+    var mask by remember{mutableIntStateOf(7)}
+    var changeMode by remember{mutableStateOf(false)}
     val start=(center-(.5f/zoom)).coerceIn(0f,(1f-1f/zoom).coerceAtLeast(0f))
     val end=(start+1f/zoom).coerceAtMost(1f)
-    val span=(last-first).toDouble()
-    val from=first+(span*start).toLong();val to=first+(span*end).toLong()
-    val target=first+(span*cursor).toLong()
-    val picked=points.minByOrNull{kotlin.math.abs(it.t-target)}?:points.last()
+    val from=rangeFirst+(span*start).toLong();val to=rangeFirst+(span*end).toLong()
+    val target=rangeFirst+(span*cursor).toLong()
+    val rangePoints=remember(points,rangeFirst){points.filter{it.t>=rangeFirst}.ifEmpty{listOf(points.last())}}
+    val picked=rangePoints.minByOrNull{kotlin.math.abs(it.t-target)}?:points.last()
+    val base=points.first().values
+    fun plot(k:Int,v:Double)=if(changeMode)(v/base[k]-1.0)*100.0 else v
     val markers=remember(d,news){timelineItems(d,news)}
     val colors=listOf(Mint,Color(0xFFFFCD86),Color(0xFF94B8F4))
-    val rawMin=points.minOf{it.values.minOrNull()?:1.0};val rawMax=points.maxOf{it.values.maxOrNull()?:2.0};val pad=((rawMax-rawMin)*.08).coerceAtLeast(.02);val min=rawMin-pad;val max=rawMax+pad
-    LaunchedEffect(replay,first,last){
+    val series=(0..2).filter{mask and (1 shl it)!=0}
+    val visible=rangePoints.filter{it.t in from..to}.ifEmpty{listOf(picked)}
+    val values=visible.flatMap{p->series.map{k->plot(k,p.values[k])}}
+    val rawMin=values.minOrNull()?:0.0;val rawMax=values.maxOrNull()?:1.0;val pad=((rawMax-rawMin)*.12).coerceAtLeast(if(changeMode)1.0 else .03);val min=rawMin-pad;val max=rawMax+pad
+    val labels=listOf("1","X","2")
+    val timeLabel={t:Long->DateTimeFormatter.ofPattern("dd.MM HH:mm").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.ofEpochMilli(t))}
+    LaunchedEffect(replay,rangeFirst,last){
         if(replay){
             if(cursor>=.999f)cursor=0f
-            while(cursor<1f){cursor=(cursor+.025f).coerceAtMost(1f);center=cursor;delay(90)}
+            val frames=rangePoints.filter{it.t>=rangeFirst+span*cursor}
+            for(p in frames){cursor=((p.t-rangeFirst)/span).toFloat().coerceIn(0f,1f);center=cursor;delay((6500L/frames.size.coerceAtLeast(1)).coerceIn(50L,280L))}
             replay=false
         }
     }
-    Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(12.dp)){
-        Text("Istoric temporal 1X2 · Superbet",fontWeight=FontWeight.Bold)
-        Text("Atinge pentru valori · pinch pentru zoom · glisează graficul mărit",fontSize=10.sp,color=Muted)
-        Canvas(Modifier.fillMaxWidth().height(220.dp).pointerInput(first,last){
-            detectTransformGestures{_,pan,z,_->zoom=(zoom*z).coerceIn(1f,12f);center=(center-pan.x/size.width/zoom).coerceIn(0f,1f)}
-        }.pointerInput(first,last,start,end){
-            detectTapGestures{tap->cursor=(start+(end-start)*(tap.x/size.width)).coerceIn(0f,1f);replay=false}
-        }){
-            fun x(t:Long)=((t-from).toDouble()/(to-from).coerceAtLeast(1)).toFloat()*size.width
-            fun y(v:Double)=size.height*(1f-((v-min)/(max-min).coerceAtLeast(.001)).toFloat())
-            for(i in 0..4)drawLine(Color.White.copy(alpha=.09f),Offset(0f,size.height*i/4),Offset(size.width,size.height*i/4))
-            clipRect{
-                for(k in 0..2)for(i in 1 until points.size){
-                    val p=points[i-1];val q=points[i]
-                    if(q.t<from||p.t>to)continue
-                    // Connect observations; a line represents the interval between samples, not verified intermediate quotes.
-                    drawLine(colors[k],Offset(x(p.t),y(p.values[k])),Offset(x(q.t),y(q.values[k])),strokeWidth=2.dp.toPx())
-                }
-                markers.forEach{m->if(m.first in from..to)drawLine(Color(0xFFFFB781).copy(alpha=.7f),Offset(x(m.first),0f),Offset(x(m.first),size.height),strokeWidth=1.dp.toPx())}
-                if(picked.t in from..to){
-                    drawLine(Color.White,Offset(x(picked.t),0f),Offset(x(picked.t),size.height),strokeWidth=1.dp.toPx())
-                    for(k in 0..2)drawCircle(colors[k],4.dp.toPx(),Offset(x(picked.t),y(picked.values[k])))
+    Column(Modifier.fillMaxWidth().clip(Shape).background(Brush.verticalGradient(listOf(Color(0xFF243746),Panel,Color(0xFF14212D)))).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Text("Grafic Pro · Superbet",fontWeight=FontWeight.Bold,fontSize=18.sp)
+        Text("Capturi reale · "+points.size+" puncte",fontSize=11.sp,color=Muted)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            listOf(1,6,24,0).forEach{h->FilterChip(selected=range==h,onClick={range=h;zoom=1f;cursor=1f;center=1f;replay=false},label={Text(if(h==0)"Tot" else "${h}h",fontSize=10.sp)},modifier=Modifier.weight(1f))}
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            labels.forEachIndexed{k,label->FilterChip(selected=mask and (1 shl k)!=0,onClick={val m=mask xor (1 shl k);if(m!=0)mask=m},label={Text(label,color=colors[k],fontWeight=FontWeight.Bold)},modifier=Modifier.weight(1f))}
+            FilterChip(selected=changeMode,onClick={changeMode=!changeMode},label={Text("%",fontSize=12.sp)},modifier=Modifier.weight(1f))
+        }
+        Text(timeLabel(picked.t)+" · captură efectivă",color=Muted,fontSize=11.sp)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            picked.values.forEachIndexed{k,v->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF111E2A)).padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                    Text(labels[k],color=colors[k],fontSize=11.sp)
+                    Text(fmt(v),fontWeight=FontWeight.Bold,fontSize=19.sp)
+                    val pct=(v/base[k]-1)*100
+                    Text((if(pct>0)"+" else "")+fmt(pct)+"%",fontSize=10.sp,color=if(pct>0)Color(0xFFFFCD86)else Mint)
                 }
             }
         }
-        Text(date(Instant.ofEpochMilli(picked.t).toString())+" · captură efectivă",color=Muted,fontSize=12.sp)
-        OddsRow(picked.values)
+        Row(Modifier.fillMaxWidth().height(205.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            Column(Modifier.width(42.dp).fillMaxHeight(),verticalArrangement=Arrangement.SpaceBetween){
+                (0..4).forEach{i->Text(fmt(max-(max-min)*i/4)+(if(changeMode)"%" else ""),fontSize=9.sp,color=Muted)}
+            }
+            Canvas(Modifier.weight(1f).fillMaxHeight().pointerInput(rangeFirst,last){
+                detectTransformGestures{_,pan,z,_->replay=false;zoom=(zoom*z).coerceIn(1f,12f);center=(center-pan.x/size.width/zoom).coerceIn(0f,1f)}
+            }.pointerInput(rangeFirst,last,start,end){
+                detectTapGestures{tap->cursor=(start+(end-start)*(tap.x/size.width)).coerceIn(0f,1f);replay=false}
+            }){
+                fun x(t:Long)=((t-from).toDouble()/(to-from).coerceAtLeast(1)).toFloat()*size.width
+                fun y(v:Double)=size.height*(1f-((v-min)/(max-min).coerceAtLeast(.001)).toFloat())
+                for(i in 0..4){drawLine(Color.White.copy(alpha=.09f),Offset(0f,size.height*i/4),Offset(size.width,size.height*i/4));drawLine(Color.White.copy(alpha=.06f),Offset(size.width*i/4,0f),Offset(size.width*i/4,size.height))}
+                clipRect{
+                    markers.forEach{m->if(m.first in from..to)drawLine(Color(0xFFFFB781).copy(alpha=.6f),Offset(x(m.first),0f),Offset(x(m.first),size.height),strokeWidth=1.dp.toPx(),pathEffect=androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx())))}
+                    for(k in series)for(i in 1 until points.size){
+                        val p=points[i-1];val q=points[i];if(q.t<from||p.t>to)continue
+                        val a=Offset(x(p.t),y(plot(k,p.values[k])));val b=Offset(x(q.t),y(plot(k,q.values[k])))
+                        drawLine(colors[k].copy(alpha=.13f),a,b,strokeWidth=6.dp.toPx())
+                        drawLine(colors[k],a,b,strokeWidth=2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                    }
+                    if(changeMode&&0.0 in min..max)drawLine(Color.White.copy(alpha=.3f),Offset(0f,y(0.0)),Offset(size.width,y(0.0)),strokeWidth=1.dp.toPx())
+                    if(picked.t in from..to){drawLine(Color.White.copy(alpha=.8f),Offset(x(picked.t),0f),Offset(x(picked.t),size.height),strokeWidth=1.dp.toPx())
+                        for(k in series){val at=Offset(x(picked.t),y(plot(k,picked.values[k])));drawCircle(colors[k].copy(alpha=.22f),8.dp.toPx(),at);drawCircle(colors[k],4.dp.toPx(),at)}
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start=45.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(timeLabel(from),fontSize=9.sp,color=Muted);Text(timeLabel(to),fontSize=9.sp,color=Muted)}
         Slider(value=cursor,onValueChange={cursor=it;center=it;replay=false})
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             TextButton(onClick={replay=!replay}){Text(if(replay)"Pauză" else "▶ Replay")}
             TextButton(onClick={zoom=1f;center=1f;cursor=1f;replay=false}){Text("Reset zoom")}
         }
-        Text("1 · X · 2. Marcaje portocalii: evenimente documentate. Liniile leagă capturile reale; nu confirmă valorile intermediare. "+points.size+" capturi afișate.",fontSize=10.sp,color=Muted)
+        Text("Pinch pentru zoom · atinge graficul sau glisează cursorul. Marcaje portocalii: evenimente documentate. Procente față de prima captură disponibilă, nu neapărat cota de deschidere.",fontSize=10.sp,color=Muted)
     }
 }
 private fun timelineItems(d:JSONObject,news:JSONObject?):List<Pair<Long,String>>{

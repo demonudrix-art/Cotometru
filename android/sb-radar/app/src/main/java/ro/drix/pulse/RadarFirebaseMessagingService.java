@@ -91,7 +91,7 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
           .setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body))
           .setContentIntent(WinterNotice.open(this,nid,"/app?tab=slip",title,body,kind,AlertService.open(this,nid,"/app?tab=slip"))).setAutoCancel(true)
           .setOnlyAlertOnce(true).setColor(won?0xff5acda9:0xff94ad7d).setVisibility(android.app.Notification.VISIBILITY_PUBLIC).build();
-        nm.notify(nid,note);prefs.edit().putBoolean(key,true).apply();
+        nm.notify(nid,note);try{SmartRadar.received(this,d,body);}catch(Exception ignored){}prefs.edit().putBoolean(key,true).apply();
       }catch(Exception e){android.util.Log.w("SB_Radar_FCM","Paper WIN notification",e);}
       return;
     }
@@ -118,7 +118,7 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
           .setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body))
           .setContentIntent(AlertService.open(this,nid,"/app?tab=cutremur&cutremur=1&event_id="+event))
           .setAutoCancel(true).setOnlyAlertOnce(true).setColor(0xffe6b95e).build();
-        nm.notify(nid,note);prefs.edit().putBoolean(key,true).apply();
+        nm.notify(nid,note);try{SmartRadar.received(this,d,body);}catch(Exception ignored){}prefs.edit().putBoolean(key,true).apply();
       }catch(Exception e){android.util.Log.w("SB_Radar_FCM","CUTREMUR start notification",e);}
       return;
     }
@@ -148,6 +148,7 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
         String title=WinterNotice.title(WinterNotice.GIFT,"CUTREMUR EXTREM");
         android.app.Notification note=WinterNotice.decorate(new android.app.Notification.Builder(this,channel),WinterNotice.GIFT).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(WinterNotice.open(this,nid,"/app?tab=cutremur&cutremur=1&event_id="+event,title,body,WinterNotice.GIFT,pi)).setAutoCancel(true).build();
         nm.notify(nid,note);
+        try{SmartRadar.received(this,d,body);}catch(Exception ignored){}
         prefs.edit().putBoolean(dedup,true).apply();
         ackCutremur(event);
       }catch(Exception e){android.util.Log.w("SB_Radar_FCM","CUTREMUR notification",e);}
