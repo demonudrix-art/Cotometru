@@ -308,9 +308,70 @@ private fun safeColor(v:String,fallback:Color):Color {
         val sides=d.optJSONObject("objectives")?.optJSONArray("sides")?.objects().orEmpty()
         if(sides.isEmpty())Text("Context sportiv necercetat.",color=Muted)
         sides.forEach{ s ->Text(s.str("club")+" · "+s.str("label"),fontWeight=FontWeight.SemiBold);Text(s.str("summary"),fontSize=13.sp,color=Muted)}
+        MatchEditorial(d)
         Text("Capturi disponibile: "+(d.optJSONArray("snapshots")?.length()?:0),color=Muted,fontSize=12.sp)
     }
 }
+
+@Composable private fun EditorialSource(url:String,label:String="Sursa originală"){
+    val context=LocalContext.current
+    if(url.startsWith("https://"))TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}}){Text(label,fontSize=11.sp)}
+}
+@Composable private fun MatchEditorial(d:JSONObject){
+    val header=d.optJSONObject("header")
+    val ed=header?.optJSONObject("editorial")
+    val lineup=ed?.optJSONObject("lineups")
+    val comparison=ed?.optJSONObject("comparison")
+    val rotation=ed?.optJSONObject("rotation")
+    val match=d.optJSONObject("match")
+    val names=match?.str("fixture").orEmpty().split("·")
+    fun club(side:String)=header?.optJSONObject(side)?.str("name")?.takeIf{it.isNotBlank()}?:names.getOrNull(if(side=="home")0 else 1)?.trim().orEmpty().ifBlank{if(side=="home")"Gazde" else "Oaspeți"}
+    HorizontalDivider(color=Color.White.copy(alpha=.1f))
+    Text("Componențe și H2H",fontWeight=FontWeight.Bold,fontSize=18.sp)
+    val evidence=lineup?.str("evidence").orEmpty()
+    val verified=evidence in listOf("XI_REPORTED","XI_CONFIRMED")
+    listOf("home","away").forEach{side->
+        val team=lineup?.optJSONObject(side)
+        val players=team?.optJSONArray("starting_xi")?.strings().orEmpty()
+        Text(club(side),fontWeight=FontWeight.SemiBold)
+        if(verified&&players.size==11&&players.map{it.trim().lowercase()}.distinct().size==11){
+            Text((if(evidence=="XI_CONFIRMED")"XI confirmat" else "XI raportat de sursă")+" · "+team?.str("formation").orEmpty().ifBlank{"sistem nespecificat"},color=Mint,fontSize=12.sp)
+            Text(players.joinToString(" · "),fontSize=13.sp)
+            val checked=team?.str("checked_utc").orEmpty().ifBlank{lineup?.str("checked_utc").orEmpty()}
+            Text(if(checked.isBlank())"Ora verificării XI indisponibilă" else "Verificat: "+date(checked),fontSize=11.sp,color=Muted)
+            listOf("reserves" to "Rezerve","absent" to "Absenți").forEach{(field,label)->
+                val values=team?.optJSONArray(field)?.strings()
+                Text(label+": "+(values?.joinToString(" · ")?.ifBlank{"niciunul raportat"}?:"date indisponibile"),color=Muted,fontSize=12.sp)
+            }
+        }else Text("XI verificat indisponibil.",color=Muted,fontSize=12.sp)
+        val rows=comparison?.optJSONArray(side)?.objects().orEmpty().filter{
+            it.str("date").isNotBlank()&&it.str("opponent").isNotBlank()&&it.str("competition").isNotBlank()&&it.str("source_url").startsWith("https://")&&it.optInt("changed",-1) in 0..11
+        }.take(3)
+        Text("Comparație: "+rows.size+" din 3 partide competitive",fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+        rows.forEach{row->
+            Text(row.str("date")+" · "+row.str("opponent")+" · "+row.str("competition")+" · "+row.optInt("changed")+" schimbări",fontSize=12.sp)
+            EditorialSource(row.str("source_url"),"Foaia de referință")
+        }
+        if(rows.isEmpty()){
+            val last=rotation?.optJSONObject(side)
+            val changed=last?.optInt("changed",-1)?:-1
+            if(changed in 0..11)Text("Ultima partidă competitivă: "+changed+" schimbări · "+last?.str("comparison_date").orEmpty(),fontSize=12.sp,color=Muted)
+        }
+    }
+    lineup?.optJSONArray("source_urls")?.strings().orEmpty().distinct().forEach{EditorialSource(it,"Sursa XI")}
+    rotation?.optJSONArray("source_urls")?.strings().orEmpty().distinct().take(6).forEach{EditorialSource(it,"Sursa comparației")}
+    Text("Întâlniri directe (H2H)",fontWeight=FontWeight.Bold,fontSize=15.sp)
+    val h2h=ed?.optJSONArray("h2h")?.objects().orEmpty().filter{
+        listOf("date","competition","home","away","score").all{k->it.str(k).isNotBlank()}&&it.str("source_url").startsWith("https://")
+    }
+    if(h2h.isEmpty())Text("H2H verificat și structurat indisponibil.",color=Muted,fontSize=12.sp)
+    h2h.forEach{row->
+        Text(row.str("date")+" · "+row.str("competition"),fontSize=11.sp,color=Muted)
+        Text(row.str("home")+" "+row.str("score")+" "+row.str("away"),fontSize=13.sp)
+        EditorialSource(row.str("source_url"))
+    }
+}
+
 @Composable private fun HistoryChart(d:JSONObject){
     val snaps=d.optJSONArray("snapshots")?.objects().orEmpty()
     val points=snaps.mapNotNull { row ->
