@@ -1,0 +1,224 @@
+{
+  "status": "STAGING_ONLY_NOT_APPLIED",
+  "note": "Values extracted from existing editorial dossiers and dates cross-checked against D1 calendar / cited reports. Not independently re-derived from every XI. Guard checked_utc and exact kickoff before merging; do not overwrite newer dossiers. No production writes.",
+  "fixtures": [
+    {
+      "event_id": 14858658,
+      "kickoff_utc": "2026-12-07T19:45:00Z",
+      "expected_checked_utc": "2026-12-07T19:33:12.704Z",
+      "comparison": {
+        "home": [
+          {
+            "date": "2026-11-20",
+            "opponent": "Guingamp",
+            "competition": "Ligue 2",
+            "changed": 3,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.2/summary?event=401876690"
+          },
+          {
+            "date": "2026-11-14",
+            "opponent": "Versailles",
+            "competition": "Coupe de France",
+            "changed": 4,
+            "competitive": true,
+            "source_url": "https://www.footmercato.net/live/725409159108383674-versailles-vs-rodez"
+          },
+          {
+            "date": "2026-11-07",
+            "opponent": "Clermont",
+            "competition": "Ligue 2",
+            "changed": 3,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/fra.2/summary?event=401876699"
+          }
+        ],
+        "away": [
+          {
+            "date": "2026-11-28",
+            "opponent": "Charleville Prix",
+            "competition": "Coupe de France",
+            "changed": 5,
+            "competitive": true,
+            "source_url": "https://www.stade-de-reims.com/ocpam-sdr-0-2-qualification-maitrisee-dans-les-ardennes/"
+          },
+          {
+            "date": "2026-11-21",
+            "opponent": "Saint-Étienne",
+            "competition": "Ligue 2",
+            "changed": 2,
+            "competitive": true,
+            "source_url": "https://www.stade-de-reims.com/sdr-asse-0-1-issue-cruelle-contre-le-leader/"
+          },
+          {
+            "date": "2026-11-14",
+            "opponent": "Tourcoing",
+            "competition": "Coupe de France",
+            "changed": 8,
+            "competitive": true,
+            "source_url": "https://www.stade-de-reims.com/ust-sdr-0-1-mission-patiemment-accomplie/"
+          }
+        ]
+      },
+      "h2h": [
+        {
+          "date": "2026-03-14",
+          "competition": "Ligue 2",
+          "home": "Reims",
+          "away": "Rodez",
+          "score": "1–2",
+          "source_url": "https://www.stade-de-reims.com/sdr-raf-1-2-defaite-douloureuse/"
+        }
+      ]
+    },
+    {
+      "event_id": 14889112,
+      "kickoff_utc": "2026-12-07T20:00:00Z",
+      "expected_checked_utc": "2026-12-07T19:33:51.185Z",
+      "comparison": {
+        "home": [
+          {
+            "date": "2026-12-03",
+            "opponent": "Atlético Paso",
+            "competition": "Copa del Rey",
+            "changed": 10,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.copa_del_rey/summary?event=401936409"
+          },
+          {
+            "date": "2026-11-29",
+            "opponent": "Real Sociedad",
+            "competition": "LaLiga",
+            "changed": 1,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/summary?event=401882788"
+          },
+          {
+            "date": "2026-11-21",
+            "opponent": "Betis",
+            "competition": "LaLiga",
+            "changed": 1,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/summary?event=401882797"
+          }
+        ],
+        "away": [
+          {
+            "date": "2026-12-03",
+            "opponent": "Coria",
+            "competition": "Copa del Rey",
+            "changed": 10,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.copa_del_rey/summary?event=401936407"
+          },
+          {
+            "date": "2026-11-28",
+            "opponent": "Athletic Bilbao",
+            "competition": "LaLiga",
+            "changed": 2,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/summary?event=401882790"
+          },
+          {
+            "date": "2026-11-22",
+            "opponent": "Osasuna",
+            "competition": "LaLiga",
+            "changed": 4,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/summary?event=401882801"
+          }
+        ]
+      }
+    },
+    {
+      "event_id": 14889053,
+      "kickoff_utc": "2026-12-07T20:15:00Z",
+      "expected_checked_utc": "2026-12-07T19:40:05.780Z",
+      "comparison": {
+        "home": [
+          {
+            "date": "2026-11-28",
+            "opponent": "Académico de Viseu",
+            "competition": "Liga Portugal",
+            "changed": 2,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/summary?event=401885393"
+          },
+          {
+            "date": "2026-11-07",
+            "opponent": "Casa Pia",
+            "competition": "Liga Portugal",
+            "changed": 3,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/summary?event=401885402"
+          },
+          {
+            "date": "2026-11-02",
+            "opponent": "Benfica",
+            "competition": "Liga Portugal",
+            "changed": 4,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/summary?event=401885403"
+          }
+        ],
+        "away": [
+          {
+            "date": "2026-11-28",
+            "opponent": "Santa Clara",
+            "competition": "Liga Portugal",
+            "changed": 1,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/summary?event=401885388"
+          },
+          {
+            "date": "2026-11-07",
+            "opponent": "Sporting CP",
+            "competition": "Liga Portugal",
+            "changed": 2,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/summary?event=401885395"
+          },
+          {
+            "date": "2026-10-31",
+            "opponent": "Estrela Amadora",
+            "competition": "Liga Portugal",
+            "changed": 2,
+            "competitive": true,
+            "source_url": "https://site.api.espn.com/apis/site/v2/sports/soccer/por.1/summary?event=401885405"
+          }
+        ]
+      },
+      "h2h": [
+        {
+          "date": "2026-01-17",
+          "competition": "Liga Portugal Betclic",
+          "home": "Alverca",
+          "away": "Moreirense",
+          "score": "2–1",
+          "source_url": "https://www.ligaportugal.pt/backoffice/assets/FC_Alverca_Moreirense_FC_Jornada_13_09761d5766.pdf"
+        },
+        {
+          "date": "2025-08-10",
+          "competition": "Liga Portugal Betclic",
+          "home": "Moreirense",
+          "away": "Alverca",
+          "score": "2–1",
+          "source_url": "https://www.ligaportugal.pt/backoffice/assets/FC_Alverca_Moreirense_FC_Jornada_13_09761d5766.pdf"
+        }
+      ]
+    },
+    {
+      "event_id": 16139976,
+      "kickoff_utc": "2026-12-07T23:00:00Z",
+      "expected_checked_utc": "2026-12-07T19:39:03.162Z",
+      "editorial_case": {
+        "evidence": "TRAVEL_SQUAD",
+        "club": "The Strongest",
+        "severity": "HIGH",
+        "source_url": "https://www.vision360.bo/amp/noticias/2026/12/06/80576-con-una-mayoria-de-juveniles-en-la-convocatoria-the-strongest-viajo-por-tierra-a-sucre",
+        "published_date": "2026-12-06",
+        "starting_xi_confirmed": false
+      }
+    }
+  ]
+}
