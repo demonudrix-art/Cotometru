@@ -223,6 +223,7 @@ public class AlertService extends Service {
       JSONObject result=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/cutremur-live",token,null));
       JSONArray rows=result.optJSONArray("rows");
       if(!result.optBoolean("ok")||rows==null)throw new IllegalStateException("Data unavailable");
+      try{SportsLive.acceptRows(this,rows);}catch(Exception ignored){}
       java.util.ArrayList<String> active=new java.util.ArrayList<>(),waiting=new java.util.ArrayList<>(),finished=new java.util.ArrayList<>(),stale=new java.util.ArrayList<>();
       int liveCount=0,focusMinute=-1;
       long nextKickoff=Long.MAX_VALUE,nextEventId=0L;

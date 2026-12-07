@@ -35,6 +35,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   FrameLayout nativeSurface;
   androidx.compose.ui.platform.ComposeView nativeSportsView;
   int nativeHomeScroll=0;
+  private androidx.compose.ui.platform.ComposeView nativeMatchView;
   private SportsMotion sportsMotion;
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
@@ -413,6 +414,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     boolean valid=false;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){valid=true;break;}
     if(!valid||web==null)return;
+    closeNativeMatch();
     if("cutremur".equals(route)&&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
       showComposeCutremur(null);return;
     }
@@ -446,6 +448,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void showComposeCutremur(String eventId){
+    closeNativeMatch();
     if(nativeSurface==null||isFinishing()||token(this).isEmpty())return;
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
@@ -467,6 +470,29 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     androidx.compose.ui.platform.ComposeView old=nativeSportsView;nativeSportsView=null;
     old.disposeComposition();nativeSurface.removeView(old);
     web.setVisibility(View.VISIBLE);web.onResume();
+  }
+  private void showNativeMatch(String id,String deck){
+    if(isFinishing()||nativeMatchView!=null||nativeSportsView!=null||!isCutremurPage(web.getUrl())||token(this).isEmpty())return;
+    if(id==null||!id.matches("[0-9]{1,16}"))return;
+    java.util.ArrayList<String> ids=new java.util.ArrayList<>();
+    if(deck!=null&&deck.length()<100)for(String d:deck.split(","))if(d.matches("[0-9]{1,16}")&&!ids.contains(d)&&ids.size()<3)ids.add(d);
+    if(!ids.contains(id)){ids.clear();ids.add(id);}
+    if(sportsMotion!=null)sportsMotion.begin(web,1);
+    web.setVisibility(View.INVISIBLE);web.onPause();
+    nativeMatchView=NativeSports.createMatch(this,id,ids,()->closeNativeMatch(),selected->{
+      closeNativeMatch();
+      if(selected!=null&&selected.matches("[0-9]{1,16}"))
+        web.loadUrl(BASE+"/app?tab=cutremur&cutremur=1&event_id="+selected+"&native_classic=1");
+    });
+    nativeSurface.addView(nativeMatchView,new FrameLayout.LayoutParams(-1,-1));
+    if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeMatchView;next.post(()->{if(next==nativeMatchView)sportsMotion.reveal(next);});}
+  }
+  private void closeNativeMatch(){
+    if(nativeMatchView==null)return;
+    androidx.compose.ui.platform.ComposeView old=nativeMatchView;nativeMatchView=null;
+    if(sportsMotion!=null&&!isFinishing())sportsMotion.begin(old,-1);
+    old.disposeComposition();nativeSurface.removeView(old);web.setVisibility(View.VISIBLE);web.onResume();
+    if(sportsMotion!=null)sportsMotion.reveal(web);
   }
   private void openSportsSection(String section){
     if(section==null||!java.util.Arrays.asList("top3","breaking","news","radar","archive").contains(section))return;
@@ -498,6 +524,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void showOffline(){
+    closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
     String page="<!doctype html><html lang='ro'><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#101719;color:#f3f4f7;font:16px system-ui;padding:34px;text-align:center'><div style='font-size:50px'>📡</div><h2>SB Radar este offline</h2><p>Nu putem încărca datele acum. Verifică Wi-Fi sau datele mobile.</p><button style='padding:13px 25px;border:0;border-radius:12px;background:#ed2944;color:white' onclick='DrixNative.retry()'>Reîncearcă</button></body></html>";
@@ -506,6 +533,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.loadDataWithBaseURL(BASE+"/app",page,"text/html","UTF-8",null);
   }
   private void openIntent(Intent intent){
+    closeNativeMatch();
     pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
         &&"orion".equals(intent.getStringExtra("tab"));
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
@@ -541,6 +569,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);acknowledgeAlert(i);if(web!=null)openIntent(i);}
   @Override public void onBackPressed(){
+    if(nativeMatchView!=null){closeNativeMatch();return;}
     if(nativeSportsView!=null){super.onBackPressed();return;}
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){selectNativeTab("live");return;}
     if(web!=null&&web.getUrl()!=null&&web.getUrl().startsWith(BASE)&&!isAppWebPage(web.getUrl())){
@@ -582,6 +611,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     super.onPause();
   }
   @Override protected void onDestroy(){
+    closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
     if(orionWinterSleigh!=null){orionWinterSleigh.destroy();orionWinterSleigh=null;}
@@ -641,6 +671,12 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     }
     @JavascriptInterface public void setNativeTabActive(String route){
       runOnUiThread(()->selectNativeTabFromWeb(route));
+    }
+    @JavascriptInterface public boolean sportsMatch(String id,String deck){
+      if(id==null||!id.matches("[0-9]{1,16}")||token(MainActivity.this).isEmpty())return false;
+      // Only accept the existing authenticated app document; no external URLs or commands.
+      runOnUiThread(()->showNativeMatch(id,deck));
+      return true;
     }
     @JavascriptInterface public void sportsHome(){
       runOnUiThread(()->{

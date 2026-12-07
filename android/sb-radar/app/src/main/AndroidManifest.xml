@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+ <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
  <uses-permission android:name="android.permission.VIBRATE"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -17,6 +18,11 @@
     android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"
     android:theme="@android:style/Theme.Material.NoActionBar"/>
   <receiver android:name=".AlertDismissReceiver" android:exported="false"/>
+  <receiver android:name=".SportsMatchWidget" android:exported="false" android:label="SB Radar · Meci urmărit">
+   <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+   <meta-data android:name="android.appwidget.provider" android:resource="@xml/sports_match_widget_info"/>
+  </receiver>
+  <receiver android:name=".SportsLiveStopReceiver" android:exported="false"/>
   <receiver android:name=".ChromeDialogApprovalReceiver" android:exported="false"/>
   <service android:name=".RadarFirebaseMessagingService" android:exported="false">
    <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>

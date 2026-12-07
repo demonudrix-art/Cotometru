@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/sports_widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp" android:background="@drawable/sports_widget_bg" android:gravity="center_vertical">
+ <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="SB RADAR · MECI URMĂRIT" android:textColor="#80DFC3" android:textSize="10sp" android:textStyle="bold"/>
+ <TextView android:id="@+id/sports_widget_fixture" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#F4F6FB" android:textSize="14sp" android:textStyle="bold" android:maxLines="2"/>
+ <TextView android:id="@+id/sports_widget_score" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#F4F6FB" android:textSize="28sp" android:textStyle="bold"/>
+ <TextView android:id="@+id/sports_widget_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#A3AFBF" android:textSize="11sp" android:maxLines="2"/>
+</LinearLayout>
