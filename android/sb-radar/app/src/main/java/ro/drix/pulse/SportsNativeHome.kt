@@ -113,6 +113,13 @@ object SportsNativeHome {
     var pulseOpen by remember{mutableStateOf(false)}
     var paperOpen by remember{mutableStateOf(false)}
     var radarLive by remember{mutableStateOf(RadarSurface.enabled(activity))}
+    var transparentWidget by remember{mutableStateOf(RadarSurface.transparent(activity))}
+    var nowBarState by remember{mutableStateOf(RadarSurface.diagnostic(activity))}
+    LaunchedEffect(Unit){
+        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            while(true){radarLive=RadarSurface.enabled(activity);nowBarState=RadarSurface.diagnostic(activity);kotlinx.coroutines.delay(3000)}
+        }
+    }
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
@@ -176,9 +183,19 @@ object SportsNativeHome {
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet",Color(0xFF20534A),Color(0xFF1C303F),Green){open("top3")}
                     NavCard("breaking","Breaking News",breakCount,Color(0xFF53303B),Color(0xFF302B40),Color(0xFFFF9DA8)){open("breaking")}
                     NavCard("news","News First Radar",newsCount,Color(0xFF254962),Color(0xFF242F46),Color(0xFFA1C9FF)){open("news")}
-                    Row(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
-                        Column(Modifier.weight(1f)){Text("Radar Live · widget / Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Top 3 · fereastra 6h · actualizare la minimum 2 min",fontSize=10.sp,color=Soft)}
-                        Switch(checked=radarLive,onCheckedChange={v->RadarSurface.setEnabled(activity,v);radarLive=v})
+                    Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · TOP 3 la minimum 2 min",fontSize=10.sp,color=Soft)}
+                            Switch(checked=radarLive,onCheckedChange={v->RadarSurface.setEnabled(activity,v);radarLive=v;nowBarState=RadarSurface.diagnostic(activity)})
+                        }
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Text(nowBarState,modifier=Modifier.weight(1f),fontSize=10.sp,color=Soft)
+                            TextButton(onClick={RadarSurface.openSettings(activity)}){Text("Setări Now Bar",fontSize=11.sp)}
+                        }
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text("Widget transparent",fontSize=12.sp,fontWeight=FontWeight.SemiBold);Text("Fundal liber · carduri glass",fontSize=10.sp,color=Soft)}
+                            Switch(checked=transparentWidget,onCheckedChange={v->RadarSurface.setTransparent(activity,v);transparentWidget=v})
+                        }
                     }
                     Performance(perf)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){

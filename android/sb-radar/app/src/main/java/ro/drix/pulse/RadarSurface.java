@@ -14,9 +14,40 @@ final class RadarSurface{
  private static long lastAttempt=0L;
  private static String lastPublished="";
  static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
- static boolean enabled(Context c){return prefs(c).getBoolean("enabled",false);}
+ static boolean enabled(Context c){
+   SharedPreferences p=prefs(c);
+   return p.getBoolean("enabled",false)&&p.getLong("sessionUntil",0)>System.currentTimeMillis();
+ }
+ static boolean transparent(Context c){return prefs(c).getBoolean("transparent",true);}
+ static void setTransparent(Context c,boolean v){prefs(c).edit().putBoolean("transparent",v).apply();SportsMatchWidget.refresh(c);}
+ static String diagnostic(Context c){
+   if(Build.VERSION.SDK_INT<36)return "Android 16+ necesar";
+   NotificationManager n=c.getSystemService(NotificationManager.class);
+   if(n==null||!n.areNotificationsEnabled())return "Notificări dezactivate";
+   try{
+     if(!Boolean.TRUE.equals(NotificationManager.class.getMethod("canPostPromotedNotifications").invoke(n)))return "Live Updates nepermise în setări";
+     for(android.service.notification.StatusBarNotification s:n.getActiveNotifications()){
+       if(s.getId()!=ID)continue;
+       Notification no=s.getNotification();
+       int flag=Notification.class.getField("FLAG_PROMOTED_ONGOING").getInt(null);
+       if((no.flags&flag)!=0)return "Promovată de Android";
+       if(!Boolean.TRUE.equals(Notification.class.getMethod("hasPromotableCharacteristics").invoke(no)))return "Notificare neeligibilă";
+       return "Eligibilă · decizia Samsung";
+     }
+     return enabled(c)?"Sesiune activă · așteaptă date":"Pornește sesiunea Radar Live";
+   }catch(Exception e){return "Diagnostic API indisponibil";}
+ }
+ static void openSettings(Context c){
+   try{
+     String action=(String)android.provider.Settings.class.getField("ACTION_MANAGE_APP_PROMOTED_NOTIFICATIONS").get(null);
+     Intent i=new Intent(action).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,c.getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+     c.startActivity(i);
+   }catch(Exception e){
+     try{c.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,c.getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception ignored){}
+   }
+ }
  static synchronized void setEnabled(Context c,boolean v){
-   prefs(c).edit().putBoolean("enabled",v).apply();
+   prefs(c).edit().putBoolean("enabled",v).putLong("sessionUntil",v?System.currentTimeMillis()+7200000L:0L).apply();
    NotificationManager n=c.getSystemService(NotificationManager.class);
    if(n!=null){n.cancel(SportsLive.ID);if(!v)n.cancel(ID);}
    if(v)lastAttempt=0L;
@@ -41,6 +72,7 @@ final class RadarSurface{
    SportsMatchWidget.refresh(c);
  }
  static void poll(Context c){
+   if(!enabled(c)&&prefs(c).getBoolean("enabled",false))setEnabled(c,false);
    if(!enabled(c)&&!hasWidget(c))return;
    long now=System.currentTimeMillis();
    synchronized(RadarSurface.class){if(now-lastAttempt<120000L)return;lastAttempt=now;}
@@ -101,11 +133,13 @@ final class RadarSurface{
      .setContentTitle("SB Radar · TOP 3").setContentText(first).setStyle(new Notification.BigTextStyle().bigText(body.toString()))
      .setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_STATUS)
      .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open(c,"top3",""))
-     .setWhen(t).setShowWhen(true).setTimeoutAfter(240000L)
-     .addAction(R.drawable.sbr_status_idle,"Radar",open(c,"radar",""))
-     .addAction(R.drawable.sbr_status_idle,"Știri",open(c,"breaking",""))
+     .setWhen(t).setShowWhen(true).setTimeoutAfter(Math.max(1000L,Math.min(240000L,prefs(c).getLong("sessionUntil",0)-System.currentTimeMillis())))
+     .setDeleteIntent(cancel)
      .addAction(R.drawable.sbr_status_idle,"Oprește",cancel);
-   if(Build.VERSION.SDK_INT>=36){try{Notification.Builder.class.getMethod("setRequestPromotedOngoing",boolean.class).invoke(b,true);}catch(ReflectiveOperationException ignored){}}
+   if(Build.VERSION.SDK_INT>=36){
+     try{Notification.Builder.class.getMethod("setRequestPromotedOngoing",boolean.class).invoke(b,true);}catch(ReflectiveOperationException ignored){}
+     try{Notification.Builder.class.getMethod("setShortCriticalText",String.class).invoke(b,a.length()>0?percent(a.optJSONObject(0)):"Radar");}catch(ReflectiveOperationException ignored){}
+   }
    try{n.notify(ID,b.build());}catch(SecurityException ignored){}
  }
  static PendingIntent open(Context c,String section,String event){
