@@ -34,6 +34,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   SharedPreferences prefs;
   FrameLayout nativeSurface;
   androidx.compose.ui.platform.ComposeView nativeSportsView;
+  int nativeHomeScroll=0;
+  private SportsMotion sportsMotion;
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
@@ -143,14 +145,26 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.setWebChromeClient(new WebChromeClient());
     web.setWebViewClient(new WebViewClient(){
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){
-        Uri u=r.getUrl();if("https".equals(u.getScheme())&&"ghost-equal-alert-v1.drix-beast-xray.workers.dev".equals(u.getHost()))return false;
+        Uri u=r.getUrl();if("https".equals(u.getScheme())&&"ghost-equal-alert-v1.drix-beast-xray.workers.dev".equals(u.getHost())){
+          if(r.isForMainFrame()&&isAppWebPage(u.toString())&&!u.toString().equals(view.getUrl())&&sportsMotion!=null)
+            sportsMotion.begin(view,1);
+          return false;
+        }
         if("http".equals(u.getScheme())||"https".equals(u.getScheme())||"whatsapp".equals(u.getScheme())){
           try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}return true;
         }
         return true;
       }
+      @Override public void onPageCommitVisible(WebView view,String url){
+        super.onPageCommitVisible(view,url);
+        if(sportsMotion!=null&&isAppWebPage(url)&&nativeSportsView==null)sportsMotion.reveal(view);
+      }
       @Override public void onPageFinished(WebView view,String url){
         super.onPageFinished(view,url);
+        if(isAppWebPage(url)){
+          view.evaluateJavascript(SportsMotion.WEB_SCRIPT,null);
+          if(sportsMotion!=null&&nativeSportsView==null)sportsMotion.reveal(view);
+        }
         if(isCutremurPage(url)){
           nativeActiveRoute="cutremur";renderNativeTabState();showNativeTabs(true);
         }else if(url!=null&&url.startsWith(BASE+"/app")){
@@ -187,6 +201,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeSurface=new FrameLayout(this);
     nativeSurface.setBackgroundColor(0xff101719);
     nativeSurface.addView(web,new FrameLayout.LayoutParams(-1,-1));
+    sportsMotion=new SportsMotion(this,nativeSurface);
     buildNativeSplash();
     root.addView(nativeSurface,new LinearLayout.LayoutParams(-1,0,1f));
     buildNativeTabs();
@@ -330,6 +345,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       cp.setMargins(dp(2),0,dp(2),0);
       nativeBottomTabs.addView(cell,cp);
       nativeTabCells[i]=cell;nativeTabGlyphs[i]=symbol;nativeTabLabels[i]=label;
+      cell.setOnTouchListener((v,e)->{SportsMotion.press(v,e.getActionMasked());return false;});
       cell.setOnClickListener(v->{
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         selectNativeTab(NATIVE_ROUTES[n]);
@@ -400,6 +416,9 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if("cutremur".equals(route)&&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
       showComposeCutremur(null);return;
     }
+    boolean fromNative=nativeSportsView!=null;
+    if(sportsMotion!=null&&(fromNative||!route.equals(nativeActiveRoute)||isCutremurPage(web.getUrl())))
+      sportsMotion.begin(fromNative?nativeSportsView:web,1);
     closeComposeCutremur();
     nativeActiveRoute=route;
     renderNativeTabState();
@@ -421,14 +440,17 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     // Normal in-app transitions stay instant and do not reload WebView.
     web.evaluateJavascript(
       "try{if(typeof tab==='function'){tab('"+route+"')}"+
-      "else{location.assign('/app?tab="+route+"')}}catch(e){location.assign('/app?tab="+route+"')}",null);
+      "else{location.assign('/app?tab="+route+"')}}catch(e){location.assign('/app?tab="+route+"')}",value->{
+        if(sportsMotion!=null)sportsMotion.reveal(web);
+      });
   }
 
   private void showComposeCutremur(String eventId){
     if(nativeSurface==null||isFinishing()||token(this).isEmpty())return;
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
-    closeComposeCutremur();
+    if(nativeSportsView!=null)return;
+    if(sportsMotion!=null)sportsMotion.begin(web,-1);
     nativeActiveRoute="cutremur";renderNativeTabState();
     web.stopLoading();web.loadUrl("about:blank");web.setVisibility(View.GONE);web.onPause();
     hideNativeSplash();
@@ -437,6 +459,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       openLegacyCutremur(null);
     });
     nativeSurface.addView(nativeSportsView,new FrameLayout.LayoutParams(-1,-1));
+    if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeSportsView;next.post(()->{if(next==nativeSportsView)sportsMotion.reveal(next);});}
     showNativeTabs(true);
   }
   private void closeComposeCutremur(){
@@ -447,10 +470,12 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   private void openSportsSection(String section){
     if(section==null||!java.util.Arrays.asList("top3","breaking","news","radar","archive").contains(section))return;
+    if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
     web.loadUrl(BASE+"/app?tab=cutremur&section="+section);
   }
   private void openLegacyCutremur(String eventId){
+    if(sportsMotion!=null)sportsMotion.begin(nativeSportsView!=null?nativeSportsView:web,-1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
     String path="/app?tab=cutremur";
     if(eventId!=null&&eventId.matches("[0-9]{1,16}"))path+="&cutremur=1&event_id="+eventId;
@@ -473,6 +498,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void showOffline(){
+    if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
     String page="<!doctype html><html lang='ro'><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#101719;color:#f3f4f7;font:16px system-ui;padding:34px;text-align:center'><div style='font-size:50px'>📡</div><h2>SB Radar este offline</h2><p>Nu putem încărca datele acum. Verifică Wi-Fi sau datele mobile.</p><button style='padding:13px 25px;border:0;border-radius:12px;background:#ed2944;color:white' onclick='DrixNative.retry()'>Reîncearcă</button></body></html>";
     showNativeTabs(false);
@@ -498,6 +524,12 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
     if("cutremur".equals(tab)&&id!=null&&id.matches("[0-9]{1,16}"))path+="&cutremur=1";
     else if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
+    if("cutremur".equals(tab)&&id==null&&u==null&&bet==null
+        &&(intent==null||(intent.getStringExtra("stage")==null&&intent.getStringExtra("tab")==null))
+        &&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
+      showComposeCutremur(null);return;
+    }
+    if(sportsMotion!=null&&nativeTabsVisible)sportsMotion.begin(nativeSportsView!=null?nativeSportsView:web,1);
     closeComposeCutremur();showNativeTabs(false);
     web.loadUrl(BASE+path);
   }
@@ -514,6 +546,12 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(web!=null&&web.getUrl()!=null&&web.getUrl().startsWith(BASE)&&!isAppWebPage(web.getUrl())){
       // Android back from Chrome/Admin returns to the profile in the SB Radar app.
       selectNativeTab("profile");
+    }else if(web!=null&&isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_enabled",false)){
+      web.evaluateJavascript("(function(){try{return !!document.querySelector('.sb-sheet')||new URLSearchParams(location.search).has('event_id')}catch(e){return true}})()",value->{
+        if("false".equals(value))showComposeCutremur(null);
+        else if(web.canGoBack())web.goBack();
+        else openLegacyCutremur(null);
+      });
     }else if(web!=null&&web.canGoBack())web.goBack();
     else super.onBackPressed();
   }
@@ -544,6 +582,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     super.onPause();
   }
   @Override protected void onDestroy(){
+    if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
     if(orionWinterSleigh!=null){orionWinterSleigh.destroy();orionWinterSleigh=null;}
     super.onDestroy();
@@ -602,6 +641,11 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     }
     @JavascriptInterface public void setNativeTabActive(String route){
       runOnUiThread(()->selectNativeTabFromWeb(route));
+    }
+    @JavascriptInterface public void sportsHome(){
+      runOnUiThread(()->{
+        if(isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_enabled",false))showComposeCutremur(null);
+      });
     }
     @JavascriptInterface public String getToken(){return token(MainActivity.this);}
     @JavascriptInterface public String getAppVersion(){return APP_VERSION;}

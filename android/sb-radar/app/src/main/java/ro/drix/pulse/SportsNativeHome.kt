@@ -14,6 +14,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.Crossfade
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -130,7 +138,9 @@ object SportsNativeHome {
         }
     }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF124743),Color(0xFF172B43),Ink,Ink),endY=1000f))){
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        val scroll=rememberScrollState(activity.nativeHomeScroll)
+        DisposableEffect(scroll){onDispose{activity.nativeHomeScroll=scroll.value}}
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         val bitmap=remember{val b=Base64.decode(LOGO,Base64.DEFAULT);BitmapFactory.decodeByteArray(b,0,b.size)?.asImageBitmap()}
                         if(bitmap!=null)Image(bitmap,"Sigla SB Radar",Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)))
@@ -187,12 +197,19 @@ object SportsNativeHome {
 @Composable private fun Feed(name:String,item:JSONObject?,modifier:Modifier,sse:Boolean){
     val status=item?.txt("status").orEmpty()
     Row(modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha=.055f)).heightIn(min=39.dp).padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-        Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(stateColor(status)))
+        val heartbeat=item?.txt("status").orEmpty()+":"+item?.number("age_s").toString()
+        val pulse=remember{androidx.compose.animation.core.Animatable(1f)}
+        LaunchedEffect(heartbeat){if(status=="ok"){pulse.snapTo(1.45f);pulse.animateTo(1f,androidx.compose.animation.core.tween(360))}else pulse.snapTo(1f)}
+        Box(Modifier.size(7.dp).graphicsLayer{scaleX=pulse.value;scaleY=pulse.value}.clip(RoundedCornerShape(50)).background(stateColor(status)))
         Spacer(Modifier.width(6.dp));Column{Text(name,fontWeight=FontWeight.Bold,fontSize=12.sp);Text((if(status=="ok")if(sse)"Conectat" else "HTTP 200" else stateText(status))+(item?.number("age_s")?.let{" · "+number(it)+"s"}?:""),fontSize=10.sp,color=Soft)}
     }
 }
 @Composable private fun NavCard(key:String,label:String,count:String,a:Color,b:Color,tint:Color,onClick:()->Unit){
-    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).clip(R).background(Brush.linearGradient(listOf(a,b))).clickable(onClick=onClick).padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    val interactions=remember{MutableInteractionSource()}
+    val pressed by interactions.collectIsPressedAsState()
+    val scale by animateFloatAsState(if(pressed).97f else 1f,animationSpec=spring(dampingRatio=.8f,stiffness=550f),label="card press")
+    val haptic=LocalHapticFeedback.current
+    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).graphicsLayer{scaleX=scale;scaleY=scale}.clip(R).background(Brush.linearGradient(listOf(a,b))).clickable(interactionSource=interactions,indication=null){haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha=.075f)),contentAlignment=Alignment.Center){
             Canvas(Modifier.size(20.dp)){
                 val w=size.width;val h=size.height;val stroke=1.8.dp.toPx()
@@ -204,7 +221,7 @@ object SportsNativeHome {
             }
         }
         Spacer(Modifier.width(11.dp));Text(label,modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold,fontSize=14.sp,color=White)
-        Text(count,color=Color(0xFFB4C2CF),fontSize=11.sp);Spacer(Modifier.width(8.dp));Text("›",fontSize=24.sp,color=Soft)
+        Crossfade(targetState=count,label="count") { value->Text(value,color=Color(0xFFB4C2CF),fontSize=11.sp) };Spacer(Modifier.width(8.dp));Text("›",fontSize=24.sp,color=Soft)
     }
 }
 @Composable private fun Performance(p:JSONObject?){
