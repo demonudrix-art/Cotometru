@@ -334,6 +334,13 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
         selectNativeTab(NATIVE_ROUTES[n]);
       });
+      if("cutremur".equals(NATIVE_ROUTES[n]))cell.setOnLongClickListener(v->{
+        if(!nativeTabsVisible)return false;
+        new android.app.AlertDialog.Builder(this).setTitle("Compose · previzualizare")
+          .setMessage("Interfață experimentală. Monitorul Sports Pro rămâne implicit.")
+          .setNegativeButton("Renunță",null).setPositiveButton("Deschide",(d,w)->showComposeCutremur(null)).show();
+        return true;
+      });
     }
     nativeBottomTabs.setVisibility(View.GONE);
     root.addView(nativeBottomTabs,new LinearLayout.LayoutParams(-1,dp(70)));
@@ -345,8 +352,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       boolean active=NATIVE_ROUTES[i].equals(nativeActiveRoute);
       if(nativeTabCells[i]==null)continue;
       boolean changed=nativeTabCells[i].isSelected()!=active;
-      nativeTabCells[i].setBackground(nativeBackground(active?("orion".equals(nativeActiveRoute)?0xff443174:0xff433447):0xff19141f,
-          active?("orion".equals(nativeActiveRoute)?0xffc4b5fd:0xff7ee5cf):0,14));
+      nativeTabCells[i].setBackground(nativeBackground(active?0xff172832:0xff19141f,
+          active?0xff7ee5cf:0,14));
       nativeTabCells[i].setElevation(active?dp(5):0f);
       int tint=active?0xffe5fff6:0xffb6a6b7;
       nativeTabGlyphs[i].setTextColor(tint);
@@ -386,7 +393,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     boolean valid=false;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){valid=true;break;}
     if(!valid||web==null)return;
-    if("cutremur".equals(route)){showComposeCutremur(null);return;}
     closeComposeCutremur();
     nativeActiveRoute=route;
     renderNativeTabState();
@@ -477,7 +483,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
     if("cutremur".equals(tab)&&id!=null&&id.matches("[0-9]{1,16}"))path+="&cutremur=1";
     else if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
-    if("cutremur".equals(tab)){showComposeCutremur(id!=null&&id.matches("[0-9]{1,16}")?id:null);return;}
     closeComposeCutremur();showNativeTabs(false);
     web.loadUrl(BASE+path);
   }

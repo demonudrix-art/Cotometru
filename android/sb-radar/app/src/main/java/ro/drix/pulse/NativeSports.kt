@@ -72,8 +72,10 @@ object NativeSports {
         ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
-                MaterialTheme(colorScheme = darkColorScheme(primary = Mint, background = Bg, surface = Panel)) {
-                    SportsScreen(activity, initialId, { legacy.accept(it) })
+                MaterialTheme(colorScheme = darkColorScheme(primary = Mint, onPrimary = Color(0xFF102921), background = Bg, onBackground = Color(0xFFF0F5F9), surface = Panel, onSurface = Color(0xFFF0F5F9), onSurfaceVariant = Muted, secondaryContainer = Color(0xFF29444D), onSecondaryContainer = Color(0xFFE1F4F4))) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = Bg, contentColor = Color(0xFFF0F5F9)) {
+                        SportsScreen(activity, initialId, { legacy.accept(it) })
+                    }
                 }
             }
         }
