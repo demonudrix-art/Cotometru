@@ -2,7 +2,7 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android'; id 'o
 android {
  namespace 'ro.drix.pulse'
  compileSdk 35
- defaultConfig { applicationId 'ro.drix.pulse'; minSdk 26; targetSdk 34; versionCode 313; versionName '3.0.0-rc2' }
+ defaultConfig { applicationId 'ro.drix.pulse.composepreview'; minSdk 26; targetSdk 34; versionCode 1; versionName '3.0.0-home-preview1' }
  buildFeatures { buildConfig true; compose true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = '17' }
