@@ -24,7 +24,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.UUID;
 
-public class MainActivity extends Activity implements SensorEventListener {
+public class MainActivity extends androidx.activity.ComponentActivity implements SensorEventListener {
   static final String BASE="https://ghost-equal-alert-v1.drix-beast-xray.workers.dev";
   static final String APP_VERSION=BuildConfig.VERSION_NAME;
   static final String PREF_NAME="drix_pulse";
@@ -33,6 +33,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   LinearLayout root;
   SharedPreferences prefs;
   FrameLayout nativeSurface;
+  androidx.compose.ui.platform.ComposeView nativeSportsView;
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
@@ -309,6 +310,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     nativeBottomTabs.setBackgroundColor(0xff17121c);
     for(int i=0;i<NATIVE_ROUTES.length;i++){
       final int n=i;
+      if("orion".equals(NATIVE_ROUTES[i]))continue;
       LinearLayout cell=new LinearLayout(this);
       cell.setOrientation(LinearLayout.VERTICAL);
       cell.setGravity(Gravity.CENTER);
@@ -384,6 +386,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     boolean valid=false;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){valid=true;break;}
     if(!valid||web==null)return;
+    if("cutremur".equals(route)){showComposeCutremur(null);return;}
+    closeComposeCutremur();
     nativeActiveRoute=route;
     renderNativeTabState();
     if("orion".equals(route)){
@@ -407,6 +411,30 @@ public class MainActivity extends Activity implements SensorEventListener {
       "else{location.assign('/app?tab="+route+"')}}catch(e){location.assign('/app?tab="+route+"')}",null);
   }
 
+  private void showComposeCutremur(String eventId){
+    if(nativeSurface==null||isFinishing())return;
+    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
+    if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
+    closeComposeCutremur();
+    nativeActiveRoute="cutremur";renderNativeTabState();
+    web.stopLoading();web.loadUrl("about:blank");web.setVisibility(View.GONE);web.onPause();
+    hideNativeSplash();
+    nativeSportsView=NativeSports.create(this,eventId,id->openLegacyCutremur(id));
+    nativeSurface.addView(nativeSportsView,new FrameLayout.LayoutParams(-1,-1));
+    showNativeTabs(true);
+  }
+  private void closeComposeCutremur(){
+    if(nativeSportsView==null)return;
+    androidx.compose.ui.platform.ComposeView old=nativeSportsView;nativeSportsView=null;
+    old.disposeComposition();nativeSurface.removeView(old);
+    web.setVisibility(View.VISIBLE);web.onResume();
+  }
+  private void openLegacyCutremur(String eventId){
+    closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
+    String path="/app?tab=cutremur";
+    if(eventId!=null&&eventId.matches("[0-9]{1,16}"))path+="&cutremur=1&event_id="+eventId;
+    web.loadUrl(BASE+path);
+  }
   private void showNativeTabs(boolean enabled){
     nativeTabsVisible=enabled;
     if(!enabled&&orionWinterSleigh!=null)orionWinterSleigh.stop();
@@ -424,6 +452,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
 
   private void showOffline(){
+    closeComposeCutremur();
     String page="<!doctype html><html lang='ro'><meta name='viewport' content='width=device-width,initial-scale=1'><body style='background:#101719;color:#f3f4f7;font:16px system-ui;padding:34px;text-align:center'><div style='font-size:50px'>📡</div><h2>SB Radar este offline</h2><p>Nu putem încărca datele acum. Verifică Wi-Fi sau datele mobile.</p><button style='padding:13px 25px;border:0;border-radius:12px;background:#ed2944;color:white' onclick='DrixNative.retry()'>Reîncearcă</button></body></html>";
     showNativeTabs(false);
     hideNativeSplash();
@@ -448,7 +477,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
     if("cutremur".equals(tab)&&id!=null&&id.matches("[0-9]{1,16}"))path+="&cutremur=1";
     else if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
-    showNativeTabs(false);
+    if("cutremur".equals(tab)){showComposeCutremur(id!=null&&id.matches("[0-9]{1,16}")?id:null);return;}
+    closeComposeCutremur();showNativeTabs(false);
     web.loadUrl(BASE+path);
   }
   private void acknowledgeAlert(Intent i){
@@ -459,6 +489,7 @@ public class MainActivity extends Activity implements SensorEventListener {
   }
   @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);acknowledgeAlert(i);if(web!=null)openIntent(i);}
   @Override public void onBackPressed(){
+    if(nativeSportsView!=null){super.onBackPressed();return;}
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){selectNativeTab("live");return;}
     if(web!=null&&web.getUrl()!=null&&web.getUrl().startsWith(BASE)&&!isAppWebPage(web.getUrl())){
       // Android back from Chrome/Admin returns to the profile in the SB Radar app.
@@ -493,6 +524,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     super.onPause();
   }
   @Override protected void onDestroy(){
+    closeComposeCutremur();
     if(orionWinterSleigh!=null){orionWinterSleigh.destroy();orionWinterSleigh=null;}
     super.onDestroy();
   }

@@ -1,0 +1,4 @@
+# SB Radar 3.0 — Compose migration candidate
+Branch based on 2.3.76 source. Not an approved release/update for 2.3.81 until parity and physical-device tests pass.
+Native: Top 3, six time filters, match header, score/status, crest, 1X2 history, XI, rotation, animated navigation, swipe, in-memory cache, 30/60s polling while Activity started. Existing authenticated Cloudflare endpoints, no server changes, no new service. Legacy button retains complete original monitor and dossier, including news/timeline/replay. Existing FCM, enrollment and service code retained from base. No signing material stored here.
+CI assembles unsigned APK. Required before release: successful build, manifest and certificate comparison, parity against 2.3.81, authenticated API/device smoke test, notification and deep-link tests, 4G/Wi-Fi. Sign locally with original certificate only after validation.
