@@ -105,8 +105,6 @@ object SportsNativeHome {
     val token=MainActivity.token(activity)
     var overview by remember{mutableStateOf<JSONObject?>(null)}
     var health by remember{mutableStateOf<JSONObject?>(null)}
-    var newsCount by remember{mutableStateOf("—")}
-    var breakCount by remember{mutableStateOf("—")}
     var error by remember{mutableStateOf("")}
     var loading by remember{mutableStateOf(false)}
     var revision by remember{mutableIntStateOf(0)}
@@ -126,19 +124,13 @@ object SportsNativeHome {
     fun open(p:String){if(p!="monitor")navigate(p)}
     BackHandler{classic()}
     LaunchedEffect(token,revision){
-        if(token.isBlank()){overview=null;health=null;newsCount="—";breakCount="—";error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
+        if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
                 loading=true;error=""
                 var unavailable=0
                 try{overview=read("/api/mobile/cutremur-overview",token)}catch(e:CancellationException){throw e}catch(_:Exception){overview=null;unavailable++}
                 try{health=read("/api/mobile/cutremur-health",token)}catch(e:CancellationException){throw e}catch(_:Exception){health=null;unavailable++}
-                try{newsCount=read("/api/news-first?graph=0").optJSONObject("stats")?.txt("active")?.let{if(it.isBlank())"—" else it+" active"}?:"—"}catch(e:CancellationException){throw e}catch(_:Exception){newsCount="—";unavailable++}
-                try{
-                    val items=read("/api/breaking-news").optJSONArray("items")?.objs().orEmpty().filter{it.txt("event_id").isNotBlank()&&it.txt("fixture").isNotBlank()}
-                    val groups=items.groupBy{it.txt("event_id")}.values.filter{it.first().txt("news_phase") in listOf("LIVE","PENDING","UPCOMING")}
-                    breakCount=groups.size.toString()+" meciuri · "+groups.sumOf{it.size}+" știri"
-                }catch(e:CancellationException){throw e}catch(_:Exception){breakCount="—";unavailable++}
                 if(unavailable>0)error="Date indisponibile parțial ("+unavailable+"). Poți deschide monitorul clasic."
                 loading=false
                 kotlinx.coroutines.delay(60000)
@@ -181,8 +173,6 @@ object SportsNativeHome {
                         listOf("monitor" to "Monitor","radar" to "Radar","archive" to "Arhivă").forEach{(key,label)->Box(Modifier.weight(1f).height(35.dp).clip(RoundedCornerShape(10.dp)).background(if(key=="monitor")Color.White.copy(alpha=.10f)else Color.Transparent).clickable{open(key)},contentAlignment=Alignment.Center){Text(label,fontSize=12.sp,color=if(key=="monitor")White else Soft,fontWeight=FontWeight.SemiBold)}}
                     }
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet",Color(0xFF20534A),Color(0xFF1C303F),Green){open("top3")}
-                    NavCard("breaking","Breaking News",breakCount,Color(0xFF53303B),Color(0xFF302B40),Color(0xFFFF9DA8)){open("breaking")}
-                    NavCard("news","News First Radar",newsCount,Color(0xFF254962),Color(0xFF242F46),Color(0xFFA1C9FF)){open("news")}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · stare contextuală",fontSize=10.sp,color=Soft)}
