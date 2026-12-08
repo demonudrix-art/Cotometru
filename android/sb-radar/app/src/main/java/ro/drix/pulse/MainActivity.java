@@ -42,6 +42,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   LinearLayout nativeBottomTabs;
   MatchCenterView matchCenterView;
   boolean matchCenterShown=false;
+  int routeGeneration=0;
   OrionResearchView orionResearchView;
   OrionWinterSleigh orionWinterSleigh;
   private boolean pendingOrionNotice;
@@ -49,8 +50,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   final TextView[] nativeTabGlyphs=new TextView[6];
   final TextView[] nativeTabLabels=new TextView[6];
   static final String[] NATIVE_ROUTES={"cutremur","live","orion","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"CUTREMUR","MECIURI","ORION","SLIP","PORTOFOLIU","PROFIL"};
-  static final String[] NATIVE_GLYPHS={"〽","⚽","✧","▤","▥","♙"};
+  static final String[] NATIVE_LABELS={"CUTREMUR","DOSARE","ORION","SLIP","PORTOFEL","PROFIL"};
+  static final String[] NATIVE_GLYPHS={"〽","▤","✧","▤","▱","♙"};
   boolean nativeTabsVisible=false;
   String nativeActiveRoute="cutremur";
   // Native gravity sensor: 3D radar moves from launch, without a screen tap.
@@ -107,7 +108,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     "new MutationObserver(sync).observe(nav,{attributes:true,attributeFilter:['class']});sync();"+
     "}catch(e){}})();";
   static final String NATIVE_ADMIN_ENTRY_SCRIPT="(function(){try{if(!window.DrixNative||typeof DrixNative.openAdminConsole!=='function')return;var profile=document.getElementById('profile');if(!profile||document.getElementById('sbNativeAdminEntry'))return;var b=document.createElement('button');b.id='sbNativeAdminEntry';b.textContent='🛡 ADMIN · LICENȚE';b.style.cssText='display:block;width:100%;margin:5px 0 15px;padding:14px;border:1px solid #87354d;border-radius:13px;background:#4b1830;color:white;font-weight:800;font-size:13px';b.addEventListener('click',function(){DrixNative.openAdminConsole()});profile.insertBefore(b,profile.firstChild);}catch(e){}})();";
-  static final String NATIVE_UNIFIED_SCRIPT="(function(){try{\nif(!window.DrixNative||typeof tab!=='function'||document.getElementById('sbUnifiedNativeLayout'))return;\nconst css=document.createElement('style');css.id='sbUnifiedNativeLayout';css.textContent='.sb-portfolio-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 12px}.sb-portfolio-tabs button,.sb-settings-link{font:650 13px system-ui;color:#cbd5e1;background:#ffffff0b;border:1px solid #ffffff20;border-radius:12px;padding:12px;text-align:center;min-height:44px}.sb-portfolio-tabs button[aria-current=true]{background:#295346;color:white;border-color:#78cdb066}.sb-settings-link{width:100%;text-align:left;display:block;margin:7px 0}.sb-legacy-finance{border:1px solid #ffffff16;border-radius:14px;padding:12px;margin:10px 0}.sb-legacy-finance>summary{font:650 13px system-ui;color:#c5d2df;padding:5px 0 10px}.sb-legacy-finance>.panel{margin:8px 0!important}';document.head.append(css);\nfor(const id of ['roi','slip']){const screen=document.getElementById(id);if(!screen)continue;const nav=document.createElement('div');nav.className='sb-portfolio-tabs';nav.setAttribute('role','group');nav.setAttribute('aria-label','Portofoliu');for(const [target,label] of [['roi','Situație financiară'],['slip','Registru personal']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-current',String(target===id));b.onclick=()=>tab(target);nav.append(b)}screen.insertBefore(nav,screen.firstChild);const title=screen.querySelector(':scope > h2');if(title)title.textContent=id==='roi'?'Portofoliu':'Registru personal';}\nconst roi=document.getElementById('roi');if(roi){const panels=[...roi.querySelectorAll(':scope > .panel')].filter(p=>{const s=p.querySelector(':scope > .sub');return s&&/RADAR INTELIGENT|EGAL \\+ FĂRĂ GOL/i.test(s.textContent)});if(panels.length){const fold=document.createElement('details'),head=document.createElement('summary');fold.className='sb-legacy-finance';head.textContent='Statistici istorice · metode vechi';fold.append(head);roi.insertBefore(fold,panels[0]);panels.forEach(p=>fold.append(p))}}\nconst profile=document.getElementById('profile');if(profile){const actions=document.createElement('div');const add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='sb-settings-link';b.textContent=label;b.onclick=fn;actions.append(b)};add('Sănătatea sistemului și administrare ›',()=>DrixNative.openAdminConsole());add('ORION AI · cercetare editorială ›',()=>DrixNative.openOrionResearch());const old=document.createElement('details');old.className='sb-legacy-finance';const h=document.createElement('summary');h.textContent='Instrumente vechi';old.append(h);const b=document.createElement('button');b.type='button';b.className='sb-settings-link';b.textContent='Radar clasic · 2D / 3D și arhive ›';b.onclick=()=>tab('live');old.append(b);actions.append(old);const hero=profile.querySelector('.profile-hero');if(hero)hero.after(actions);else profile.append(actions);const oldAdmin=document.getElementById('sbNativeAdminEntry');if(oldAdmin)oldAdmin.remove();}\n}catch(e){}})();";
+  static final String NATIVE_UNIFIED_SCRIPT="(function(){try{\nif(!window.DrixNative||typeof tab!=='function'||document.getElementById('sbUnifiedNativeLayout'))return;\nconst css=document.createElement('style');css.id='sbUnifiedNativeLayout';css.textContent='.sb-portfolio-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 12px}.sb-portfolio-tabs button,.sb-settings-link{font:650 13px system-ui;color:#cbd5e1;background:#ffffff0b;border:1px solid #ffffff20;border-radius:12px;padding:12px;text-align:center;min-height:44px}.sb-portfolio-tabs button[aria-current=true]{background:#295346;color:white;border-color:#78cdb066}.sb-settings-link{width:100%;text-align:left;display:block;margin:7px 0}.sb-legacy-finance{border:1px solid #ffffff16;border-radius:14px;padding:12px;margin:10px 0}.sb-legacy-finance>summary{font:650 13px system-ui;color:#c5d2df;padding:5px 0 10px}.sb-legacy-finance>.panel{margin:8px 0!important}';document.head.append(css);\nfor(const id of ['roi','slip']){const screen=document.getElementById(id);if(!screen)continue;const nav=document.createElement('div');nav.className='sb-portfolio-tabs';nav.setAttribute('role','group');nav.setAttribute('aria-label','Portofel');for(const [target,label] of [['roi','Situație financiară'],['slip','Registru personal']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-current',String(target===id));b.onclick=()=>tab(target);nav.append(b)}screen.insertBefore(nav,screen.firstChild);const title=screen.querySelector(':scope > h2');if(title)title.textContent=id==='roi'?'Portofel':'Registru personal';}\nconst roi=document.getElementById('roi');if(roi){const archive=document.createElement('details');archive.className='sb-legacy-finance';const a=document.createElement('summary');a.textContent='Rapoarte istorice';archive.append(a);roi.append(archive);const move=()=>{const g=document.getElementById('sbLeagueIntel');if(g&&g.parentElement!==archive)archive.append(g)};new MutationObserver(move).observe(roi,{childList:true});move();const panels=[...roi.querySelectorAll(':scope > .panel')].filter(p=>{const s=p.querySelector(':scope > .sub');return s&&/RADAR INTELIGENT|EGAL \\+ FĂRĂ GOL/i.test(s.textContent)});if(panels.length){const fold=document.createElement('details'),head=document.createElement('summary');fold.className='sb-legacy-finance';head.textContent='Statistici istorice · metode vechi';fold.append(head);roi.insertBefore(fold,panels[0]);panels.forEach(p=>fold.append(p))}}\nconst profile=document.getElementById('profile');if(profile){const actions=document.createElement('div');const add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='sb-settings-link';b.textContent=label;b.onclick=fn;actions.append(b)};add('Sănătatea sistemului și administrare ›',()=>DrixNative.openAdminConsole());add('ORION AI · cercetare editorială ›',()=>DrixNative.openOrionResearch());const old=document.createElement('details');old.className='sb-legacy-finance';const h=document.createElement('summary');h.textContent='Instrumente vechi';old.append(h);const b=document.createElement('button');b.type='button';b.className='sb-settings-link';b.textContent='Radar clasic · 2D / 3D și arhive ›';b.onclick=()=>tab('live');old.append(b);actions.append(old);const hero=profile.querySelector('.profile-hero');if(hero)hero.after(actions);else profile.append(actions);const oldAdmin=document.getElementById('sbNativeAdminEntry');if(oldAdmin)oldAdmin.remove();}\n}catch(e){}})();";
   static float tiltClamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
   static float tiltDeadZone(float v,float zone){
     return Math.abs(v)<=zone?0f:Math.copySign(Math.abs(v)-zone,v);
@@ -167,6 +168,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
         super.onPageFinished(view,url);
         if(matchCenterShown)return;
         if(isAppWebPage(url)){
+          if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
+          orionWinterSleigh.capture(view);
           view.evaluateJavascript(SportsMotion.WEB_SCRIPT,null);
           if(sportsMotion!=null&&nativeSportsView==null)sportsMotion.reveal(view);
         }
@@ -190,9 +193,9 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
           String destination=null;
           for(String option:NATIVE_ROUTES)if(option.equals(requested)){destination=option;break;}
           if(destination!=null){
-            final String selected=destination;
+            final String selected=destination;final int generation=routeGeneration;
             view.postDelayed(()->{
-              if(!isFinishing()&&web==view&&isAppWebPage(view.getUrl())){
+              if(!isFinishing()&&web==view&&!matchCenterShown&&generation==routeGeneration&&url.equals(view.getUrl())&&isAppWebPage(view.getUrl())){
                 view.evaluateJavascript("try{if(typeof tab==='function')tab('"+selected+"')}catch(e){}",null);
               }
             },450);
@@ -418,9 +421,11 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     boolean valid=false;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){valid=true;break;}
     if(!valid||web==null)return;
+    routeGeneration++;
     closeNativeMatch();
     closeMatchCenter();
     if("cutremur".equals(route)&&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
+      if(orionWinterSleigh!=null&&isAppWebPage(web.getUrl()))orionWinterSleigh.capture(web);
       showComposeCutremur(null);return;
     }
     boolean fromNative=nativeSportsView!=null;
@@ -455,6 +460,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   private void showMatchCenter(){
     if(isFinishing()||nativeSurface==null||token(this).isEmpty())return;
     if(matchCenterShown)return;
+    routeGeneration++;
     closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
@@ -464,11 +470,13 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.setVisibility(View.GONE);web.onPause();
     if(matchCenterView==null){matchCenterView=new MatchCenterView(this);nativeSurface.addView(matchCenterView,new FrameLayout.LayoutParams(-1,-1));}
     matchCenterView.setVisibility(View.VISIBLE);matchCenterView.bringToFront();matchCenterView.setActive(isAppForeground());showNativeTabs(true);
+    if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
+    if(isAppForeground())orionWinterSleigh.start(web);
     hideNativeSplash();
   }
   private void closeMatchCenter(){
     if(!matchCenterShown)return;
-    matchCenterShown=false;if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
+    matchCenterShown=false;if(orionWinterSleigh!=null)orionWinterSleigh.stop();if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
     if(web!=null){web.setVisibility(View.VISIBLE);web.onResume();}
   }
   private void showComposeCutremur(String eventId){
@@ -488,9 +496,11 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeSurface.addView(nativeSportsView,new FrameLayout.LayoutParams(-1,-1));
     if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeSportsView;next.post(()->{if(next==nativeSportsView)sportsMotion.reveal(next);});}
     showNativeTabs(true);
+    if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);if(isAppForeground())orionWinterSleigh.startCached();
   }
   private void closeComposeCutremur(){
     if(nativeSportsView==null)return;
+    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     androidx.compose.ui.platform.ComposeView old=nativeSportsView;nativeSportsView=null;
     old.disposeComposition();nativeSurface.removeView(old);
     web.setVisibility(View.VISIBLE);web.onResume();
@@ -510,9 +520,11 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     });
     nativeSurface.addView(nativeMatchView,new FrameLayout.LayoutParams(-1,-1));
     if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeMatchView;next.post(()->{if(next==nativeMatchView)sportsMotion.reveal(next);});}
+    if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);if(isAppForeground())orionWinterSleigh.start(web);
   }
   private void closeNativeMatch(){
     if(nativeMatchView==null)return;
+    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     androidx.compose.ui.platform.ComposeView old=nativeMatchView;nativeMatchView=null;
     if(sportsMotion!=null&&!isFinishing())sportsMotion.begin(old,-1);
     old.disposeComposition();nativeSurface.removeView(old);web.setVisibility(View.VISIBLE);web.onResume();
@@ -560,7 +572,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.loadDataWithBaseURL(BASE+"/app",page,"text/html","UTF-8",null);
   }
   private void openIntent(Intent intent){
-    closeNativeMatch();closeMatchCenter();
+    routeGeneration++;closeNativeMatch();closeMatchCenter();
     pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
         &&"orion".equals(intent.getStringExtra("tab"));
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
@@ -619,7 +631,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   @Override protected void onResume(){
     super.onResume();
     appForeground=true;
-    if(matchCenterShown&&matchCenterView!=null)matchCenterView.setActive(true);
+    if(matchCenterShown&&matchCenterView!=null){matchCenterView.setActive(true);if(orionWinterSleigh!=null)orionWinterSleigh.start(web);}
+    if((nativeSportsView!=null||nativeMatchView!=null)&&orionWinterSleigh!=null)orionWinterSleigh.startCached();
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){
       orionResearchView.setPollingActive(true);
       if(orionWinterSleigh!=null)orionWinterSleigh.start(web);

@@ -57,7 +57,7 @@ public final class AdminConsoleActivity extends Activity {
     boolean pulseExpanded=false;
     String expandedPc="", expandedPhone="";
     final Runnable ticker=new Runnable(){
-        @Override public void run(){if(running&&logged&&!busy)refresh();if(running)timer.postDelayed(this,15000);}
+        @Override public void run(){if(running&&logged&&!busy)refresh();if(running)timer.postDelayed(this,60000);}
     };
 
     int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
@@ -218,8 +218,8 @@ public final class AdminConsoleActivity extends Activity {
         top.addView(left,new LinearLayout.LayoutParams(0,-2,1));
         top.addView(chip("● LIVE",GREEN));add(info,top);
         space(info,10);
-        ownerLicense=label("O singură licență SB Radar",17,GREEN,true);add(info,ownerLicense);
-        ownerExpiry=label("Calculatoarele Chrome sunt incluse în abonament.",12,MUTED,false);add(info,ownerExpiry);
+        ownerLicense=label("Licență personală SB Radar",17,GREEN,true);add(info,ownerLicense);
+        ownerExpiry=label("Se verifică licența contului.",12,MUTED,false);add(info,ownerExpiry);
         space(info,8);
         add(info,label("Acces protejat. Licența și datele dispozitivului rămân neschimbate.",12,MUTED,false));
 
@@ -251,14 +251,14 @@ public final class AdminConsoleActivity extends Activity {
         LinearLayout.LayoutParams signParams=new LinearLayout.LayoutParams(0,-2,1);
         signParams.leftMargin=dp(8);toolbar.addView(signOut,signParams);add(dashboard,toolbar);
         space(dashboard,15);
-        tabsRow=horizontal();add(dashboard,tabsRow);
+        tabsRow=horizontal();add(dashboard,tabsRow);tabsRow.setVisibility(View.GONE);
         String[] titles={"PC","Telefon","Bilete","Ferestre"};
         for(int i=0;i<4;i++){
             final int id=i;TextView t=action(titles[i],false,()->switchTab(id));t.setTextSize(12);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);
             tabsRow.addView(t,lp);tabs[i]=t;
         }
-        advancedButton=action("Instrumente avansate ▾",false,()->{advanced=!advanced;switchTab(advanced?selectedTab:1);if(advanced)refresh();});add(dashboard,advancedButton);
+        advancedButton=action("Instrumente avansate",false,()->{advanced=!advanced;switchTab(advanced?selectedTab:1);if(advanced)refresh();});advancedButton.setVisibility(View.GONE);add(dashboard,advancedButton);
         space(dashboard,10);
 
         sectionPC=vertical();add(dashboard,sectionPC);
@@ -288,11 +288,12 @@ public final class AdminConsoleActivity extends Activity {
         });
     }
     void switchTab(int id){
-        if(id!=1)advanced=true;
+        advanced=id!=1;
+        tabsRow.setVisibility(advanced?View.VISIBLE:View.GONE);
         selectedTab=id;
         if(advancedButton!=null)advancedButton.setText(advanced?"Instrumente avansate ▴":"Instrumente avansate ▾");
         for(int i=0;i<tabs.length;i++){
-            tabs[i].setVisibility(advanced||i==1?View.VISIBLE:View.GONE);
+            tabs[i].setVisibility(advanced&&(i==1||i==id)?View.VISIBLE:View.GONE);
             tabs[i].setBackground(shape(i==id?0xFF294663:0xFF1A2534,i==id?PURPLE:STROKE,12));
             tabs[i].setTextColor(i==id?WHITE:MUTED);
         }
