@@ -40,6 +40,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
+  MatchCenterView matchCenterView;
+  boolean matchCenterShown=false;
   OrionResearchView orionResearchView;
   OrionWinterSleigh orionWinterSleigh;
   private boolean pendingOrionNotice;
@@ -47,8 +49,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   final TextView[] nativeTabGlyphs=new TextView[6];
   final TextView[] nativeTabLabels=new TextView[6];
   static final String[] NATIVE_ROUTES={"cutremur","live","orion","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"CUTREMUR","RADAR","ORION","SLIP","ROI","PROFIL"};
-  static final String[] NATIVE_GLYPHS={"〽","◎","✧","▤","⌁","♙"};
+  static final String[] NATIVE_LABELS={"CUTREMUR","MECIURI","ORION","SLIP","PORTOFOLIU","PROFIL"};
+  static final String[] NATIVE_GLYPHS={"〽","⚽","✧","▤","▥","♙"};
   boolean nativeTabsVisible=false;
   String nativeActiveRoute="cutremur";
   // Native gravity sensor: 3D radar moves from launch, without a screen tap.
@@ -105,6 +107,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     "new MutationObserver(sync).observe(nav,{attributes:true,attributeFilter:['class']});sync();"+
     "}catch(e){}})();";
   static final String NATIVE_ADMIN_ENTRY_SCRIPT="(function(){try{if(!window.DrixNative||typeof DrixNative.openAdminConsole!=='function')return;var profile=document.getElementById('profile');if(!profile||document.getElementById('sbNativeAdminEntry'))return;var b=document.createElement('button');b.id='sbNativeAdminEntry';b.textContent='🛡 ADMIN · LICENȚE';b.style.cssText='display:block;width:100%;margin:5px 0 15px;padding:14px;border:1px solid #87354d;border-radius:13px;background:#4b1830;color:white;font-weight:800;font-size:13px';b.addEventListener('click',function(){DrixNative.openAdminConsole()});profile.insertBefore(b,profile.firstChild);}catch(e){}})();";
+  static final String NATIVE_UNIFIED_SCRIPT="(function(){try{\nif(!window.DrixNative||typeof tab!=='function'||document.getElementById('sbUnifiedNativeLayout'))return;\nconst css=document.createElement('style');css.id='sbUnifiedNativeLayout';css.textContent='.sb-portfolio-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 12px}.sb-portfolio-tabs button,.sb-settings-link{font:650 13px system-ui;color:#cbd5e1;background:#ffffff0b;border:1px solid #ffffff20;border-radius:12px;padding:12px;text-align:center;min-height:44px}.sb-portfolio-tabs button[aria-current=true]{background:#295346;color:white;border-color:#78cdb066}.sb-settings-link{width:100%;text-align:left;display:block;margin:7px 0}.sb-legacy-finance{border:1px solid #ffffff16;border-radius:14px;padding:12px;margin:10px 0}.sb-legacy-finance>summary{font:650 13px system-ui;color:#c5d2df;padding:5px 0 10px}.sb-legacy-finance>.panel{margin:8px 0!important}';document.head.append(css);\nfor(const id of ['roi','slip']){const screen=document.getElementById(id);if(!screen)continue;const nav=document.createElement('div');nav.className='sb-portfolio-tabs';nav.setAttribute('role','group');nav.setAttribute('aria-label','Portofoliu');for(const [target,label] of [['roi','Situație financiară'],['slip','Registru personal']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-current',String(target===id));b.onclick=()=>tab(target);nav.append(b)}screen.insertBefore(nav,screen.firstChild);const title=screen.querySelector(':scope > h2');if(title)title.textContent=id==='roi'?'Portofoliu':'Registru personal';}\nconst roi=document.getElementById('roi');if(roi){const panels=[...roi.querySelectorAll(':scope > .panel')].filter(p=>{const s=p.querySelector(':scope > .sub');return s&&/RADAR INTELIGENT|EGAL \\+ FĂRĂ GOL/i.test(s.textContent)});if(panels.length){const fold=document.createElement('details'),head=document.createElement('summary');fold.className='sb-legacy-finance';head.textContent='Statistici istorice · metode vechi';fold.append(head);roi.insertBefore(fold,panels[0]);panels.forEach(p=>fold.append(p))}}\nconst profile=document.getElementById('profile');if(profile){const actions=document.createElement('div');const add=(label,fn)=>{const b=document.createElement('button');b.type='button';b.className='sb-settings-link';b.textContent=label;b.onclick=fn;actions.append(b)};add('Sănătatea sistemului și administrare ›',()=>DrixNative.openAdminConsole());add('ORION AI · cercetare editorială ›',()=>DrixNative.openOrionResearch());const old=document.createElement('details');old.className='sb-legacy-finance';const h=document.createElement('summary');h.textContent='Instrumente vechi';old.append(h);const b=document.createElement('button');b.type='button';b.className='sb-settings-link';b.textContent='Radar clasic · 2D / 3D și arhive ›';b.onclick=()=>tab('live');old.append(b);actions.append(old);const hero=profile.querySelector('.profile-hero');if(hero)hero.after(actions);else profile.append(actions);const oldAdmin=document.getElementById('sbNativeAdminEntry');if(oldAdmin)oldAdmin.remove();}\n}catch(e){}})();";
   static float tiltClamp(float v,float min,float max){return Math.max(min,Math.min(max,v));}
   static float tiltDeadZone(float v,float zone){
     return Math.abs(v)<=zone?0f:Math.copySign(Math.abs(v)-zone,v);
@@ -158,10 +161,11 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       }
       @Override public void onPageCommitVisible(WebView view,String url){
         super.onPageCommitVisible(view,url);
-        if(sportsMotion!=null&&isAppWebPage(url)&&nativeSportsView==null)sportsMotion.reveal(view);
+        if(sportsMotion!=null&&isAppWebPage(url)&&nativeSportsView==null&&!matchCenterShown)sportsMotion.reveal(view);
       }
       @Override public void onPageFinished(WebView view,String url){
         super.onPageFinished(view,url);
+        if(matchCenterShown)return;
         if(isAppWebPage(url)){
           view.evaluateJavascript(SportsMotion.WEB_SCRIPT,null);
           if(sportsMotion!=null&&nativeSportsView==null)sportsMotion.reveal(view);
@@ -171,13 +175,13 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
         }else if(url!=null&&url.startsWith(BASE+"/app")){
           if(gravitySensor!=null)view.evaluateJavascript(NATIVE_TILT_GUARD_SCRIPT,null);
           view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);
-          view.evaluateJavascript(NATIVE_ADMIN_ENTRY_SCRIPT,null);
+          view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);
           // A slow page may finish its JS setup after the HTML load event.
           view.postDelayed(()->{
-            if(!isFinishing()&&web==view)view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);
+            if(!isFinishing()&&web==view&&!matchCenterShown){view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);}
           },380);
           view.postDelayed(()->{
-            if(!isFinishing()&&web==view)view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);
+            if(!isFinishing()&&web==view&&!matchCenterShown){view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);}
           },1150);
           // If native navigation arrived from Admin, the destination document is
           // new. Its tab handler must select the requested screen after load.
@@ -326,7 +330,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeBottomTabs.setBackgroundColor(0xff17121c);
     for(int i=0;i<NATIVE_ROUTES.length;i++){
       final int n=i;
-      if("orion".equals(NATIVE_ROUTES[i]))continue;
+      if("orion".equals(NATIVE_ROUTES[i])||"slip".equals(NATIVE_ROUTES[i]))continue;
       LinearLayout cell=new LinearLayout(this);
       cell.setOrientation(LinearLayout.VERTICAL);
       cell.setGravity(Gravity.CENTER);
@@ -349,7 +353,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       cell.setOnTouchListener((v,e)->{SportsMotion.press(v,e.getActionMasked());return false;});
       cell.setOnClickListener(v->{
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        selectNativeTab(NATIVE_ROUTES[n]);
+        if("live".equals(NATIVE_ROUTES[n]))showMatchCenter();else selectNativeTab(NATIVE_ROUTES[n]);
       });
       if("cutremur".equals(NATIVE_ROUTES[n]))cell.setOnLongClickListener(v->{
         if(!nativeTabsVisible)return false;
@@ -370,7 +374,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
 
   private void renderNativeTabState(){
     for(int i=0;i<NATIVE_ROUTES.length;i++){
-      boolean active=NATIVE_ROUTES[i].equals(nativeActiveRoute);
+      boolean active=NATIVE_ROUTES[i].equals(nativeActiveRoute)||("roi".equals(NATIVE_ROUTES[i])&&"slip".equals(nativeActiveRoute));
       if(nativeTabCells[i]==null)continue;
       boolean changed=nativeTabCells[i].isSelected()!=active;
       nativeTabCells[i].setBackground(nativeBackground(active?0xff172832:0xff19141f,
@@ -415,6 +419,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){valid=true;break;}
     if(!valid||web==null)return;
     closeNativeMatch();
+    closeMatchCenter();
     if("cutremur".equals(route)&&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
       showComposeCutremur(null);return;
     }
@@ -447,6 +452,25 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       });
   }
 
+  private void showMatchCenter(){
+    if(isFinishing()||nativeSurface==null||token(this).isEmpty())return;
+    if(matchCenterShown)return;
+    closeNativeMatch();
+    if(sportsMotion!=null)sportsMotion.clear();
+    closeComposeCutremur();
+    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
+    if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
+    matchCenterShown=true;nativeActiveRoute="live";renderNativeTabState();
+    web.setVisibility(View.GONE);web.onPause();
+    if(matchCenterView==null){matchCenterView=new MatchCenterView(this);nativeSurface.addView(matchCenterView,new FrameLayout.LayoutParams(-1,-1));}
+    matchCenterView.setVisibility(View.VISIBLE);matchCenterView.bringToFront();matchCenterView.setActive(isAppForeground());showNativeTabs(true);
+    hideNativeSplash();
+  }
+  private void closeMatchCenter(){
+    if(!matchCenterShown)return;
+    matchCenterShown=false;if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
+    if(web!=null){web.setVisibility(View.VISIBLE);web.onResume();}
+  }
   private void showComposeCutremur(String eventId){
     closeNativeMatch();
     if(nativeSurface==null||isFinishing()||token(this).isEmpty())return;
@@ -508,6 +532,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.loadUrl(BASE+path);
   }
   private void showNativeTabs(boolean enabled){
+    if(matchCenterShown&&!enabled)return;
     nativeTabsVisible=enabled;
     if(!enabled&&orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(!enabled&&orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
@@ -517,6 +542,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void selectNativeTabFromWeb(String route){
+    if(matchCenterShown)return;
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE)return;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){
       nativeActiveRoute=route;renderNativeTabState();return;
@@ -524,6 +550,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void showOffline(){
+    if(matchCenterShown)return;
     closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
@@ -533,7 +560,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.loadDataWithBaseURL(BASE+"/app",page,"text/html","UTF-8",null);
   }
   private void openIntent(Intent intent){
-    closeNativeMatch();
+    closeNativeMatch();closeMatchCenter();
     pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
         &&"orion".equals(intent.getStringExtra("tab"));
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
@@ -573,6 +600,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);acknowledgeAlert(i);if(web!=null)openIntent(i);}
   @Override public void onBackPressed(){
+    if(matchCenterShown){if(matchCenterView!=null&&matchCenterView.back())return;selectNativeTab("cutremur");return;}
     if(nativeMatchView!=null){closeNativeMatch();return;}
     if(nativeSportsView!=null){super.onBackPressed();return;}
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){selectNativeTab("live");return;}
@@ -591,6 +619,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   @Override protected void onResume(){
     super.onResume();
     appForeground=true;
+    if(matchCenterShown&&matchCenterView!=null)matchCenterView.setActive(true);
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){
       orionResearchView.setPollingActive(true);
       if(orionWinterSleigh!=null)orionWinterSleigh.start(web);
@@ -607,6 +636,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   @Override protected void onPause(){
     appForeground=false;
+    if(matchCenterView!=null)matchCenterView.setActive(false);
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null)orionResearchView.setPollingActive(false);
     pulseTimer.removeCallbacks(pulseTick);
@@ -615,6 +645,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     super.onPause();
   }
   @Override protected void onDestroy(){
+    if(matchCenterView!=null)matchCenterView.dispose();
     closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
@@ -712,6 +743,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     @JavascriptInterface public void testGoldenAlert(){runOnUiThread(()->AlertService.testAlert(MainActivity.this,"GOLDEN TICKET"));}
     @JavascriptInterface public void testMlAlert(){runOnUiThread(()->AlertService.testAlert(MainActivity.this,"ML"));}
     @JavascriptInterface public void testGapAlert(){runOnUiThread(()->AlertService.testAlert(MainActivity.this,"GAP NAVY"));}
+    @JavascriptInterface public void openOrionResearch(){runOnUiThread(()->{if(isAppWebPage(web.getUrl()))selectNativeTab("orion");});}
     @JavascriptInterface public void openAdminConsole(){runOnUiThread(()->startActivity(new Intent(MainActivity.this,AdminConsoleActivity.class)));}
     @JavascriptInterface public void autoTicketPlaced(String ticketId,String fixture,double stake){runOnUiThread(()->AutoTicketNotifier.post(MainActivity.this,ticketId,fixture,"",stake));}
     @JavascriptInterface public void setupFullScreenAlerts(){runOnUiThread(()->openFullScreenSettings());}

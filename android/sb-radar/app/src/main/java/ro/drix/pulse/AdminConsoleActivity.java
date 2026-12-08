@@ -42,8 +42,8 @@ import java.util.TimeZone;
  */
 public final class AdminConsoleActivity extends Activity {
     static final String BASE = "https://ghost-equal-alert-v1.drix-beast-xray.workers.dev";
-    static final int BG=0xFF0F0B17, PANEL=0xFF211B2D, PANEL_HI=0xFF30233F, WHITE=0xFFF8F2FF,
-        MUTED=0xFFB6A9C3, STROKE=0xFF51415F, PURPLE=0xFFA75BE0, PURPLE_LIGHT=0xFFD8B1FF,
+    static final int BG=0xFF0B1119, PANEL=0xFF172331, PANEL_HI=0xFF24384B, WHITE=0xFFF5F7FB,
+        MUTED=0xFFA6B6C8, STROKE=0xFF334456, PURPLE=0xFF7098C6, PURPLE_LIGHT=0xFFB7D0F0,
         RED=0xFFFA5878, GREEN=0xFF66E5B3, AMBER=0xFFFFD18A, TILE=0xFF171321;
     LinearLayout root, loginPanel, dashboard, pcList, phoneList, betsList, dialogsList, tabsRow, sectionPC, sectionPhones, sectionBets, sectionDialogs;
     TextView feedback, serverStatus, ownerLicense, ownerExpiry, pcCount, phoneCount, betCount, pulseSummary, pulseDetails;
@@ -51,7 +51,9 @@ public final class AdminConsoleActivity extends Activity {
     EditText username, password;
     final Handler timer=new Handler(Looper.getMainLooper());
     boolean running=false, busy=false, logged=false;
-    int selectedTab=0;
+    int selectedTab=1;
+    boolean advanced=false;
+    TextView advancedButton;
     boolean pulseExpanded=false;
     String expandedPc="", expandedPhone="";
     final Runnable ticker=new Runnable(){
@@ -192,7 +194,7 @@ public final class AdminConsoleActivity extends Activity {
         back.setTextSize(24);back.setMinWidth(dp(43));header.addView(back);
         LinearLayout brand=vertical();padding(brand,11,0,0,0);
         add(brand,label("SB RADAR  /  ADMIN",17,WHITE,true));
-        add(brand,label("Controlul licențelor și calculatoarelor",11,MUTED,false));
+        add(brand,label("Cont personal · stare sistem",11,MUTED,false));
         header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));add(root,header);
         space(root,12);
         feedback=label("",12,MUTED,false);feedback.setVisibility(View.GONE);add(root,feedback);
@@ -219,7 +221,7 @@ public final class AdminConsoleActivity extends Activity {
         ownerLicense=label("O singură licență SB Radar",17,GREEN,true);add(info,ownerLicense);
         ownerExpiry=label("Calculatoarele Chrome sunt incluse în abonament.",12,MUTED,false);add(info,ownerExpiry);
         space(info,8);
-        add(info,label("Niciun tarif separat pentru extensii. Fiecare calculator nou se aprobă securizat cu un cod.",12,MUTED,false));
+        add(info,label("Acces protejat. Licența și datele dispozitivului rămân neschimbate.",12,MUTED,false));
 
         LinearLayout pulseCard=panel(dashboard,false);
         TextView pulseHeader=label("◉  SYSTEM PULSE   ▾",14,PURPLE_LIGHT,true);
@@ -238,7 +240,7 @@ public final class AdminConsoleActivity extends Activity {
         });
 
         LinearLayout stats=horizontal();padding(stats,0,7,0,9);
-        pcCount=addCount(stats,"Calculatoare");phoneCount=addCount(stats,"Telefoane");betCount=addCount(stats,"Bilete");add(dashboard,stats);
+        pcCount=label("—",12,MUTED,false);phoneCount=addCount(stats,"Dispozitive Android");betCount=label("—",12,MUTED,false);add(dashboard,stats);
 
         LinearLayout toolbar=horizontal();
         TextView reload=action("↻  Actualizează",false,this::refresh);
@@ -250,12 +252,13 @@ public final class AdminConsoleActivity extends Activity {
         signParams.leftMargin=dp(8);toolbar.addView(signOut,signParams);add(dashboard,toolbar);
         space(dashboard,15);
         tabsRow=horizontal();add(dashboard,tabsRow);
-        String[] titles={"PC","Android","Bilete","Ferestre"};
+        String[] titles={"PC","Telefon","Bilete","Ferestre"};
         for(int i=0;i<4;i++){
             final int id=i;TextView t=action(titles[i],false,()->switchTab(id));t.setTextSize(12);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(2),0,dp(2),0);
             tabsRow.addView(t,lp);tabs[i]=t;
         }
+        advancedButton=action("Instrumente avansate ▾",false,()->{advanced=!advanced;switchTab(advanced?selectedTab:1);if(advanced)refresh();});add(dashboard,advancedButton);
         space(dashboard,10);
 
         sectionPC=vertical();add(dashboard,sectionPC);
@@ -265,7 +268,7 @@ public final class AdminConsoleActivity extends Activity {
 
         sectionPhones=vertical();add(dashboard,sectionPhones);
         add(sectionPhones,label("TELEFOANE ANDROID",13,PURPLE_LIGHT,true));
-        add(sectionPhones,label("Administrează separat accesul telefoanelor de utilizatori. Extensiile nu au abonament propriu.",12,MUTED,false));
+        add(sectionPhones,label("Dispozitive autorizate și administrarea accesului.",12,MUTED,false));
         phoneList=vertical();add(sectionPhones,phoneList);
 
         sectionBets=vertical();add(dashboard,sectionBets);
@@ -278,19 +281,19 @@ public final class AdminConsoleActivity extends Activity {
         add(sectionDialogs,label("După notificarea pe Samsung citește mesajul și aprobă explicit un singur clic. Cererile expiră după 3 minute. Alte dialoguri necesită intervenție la PC.",12,MUTED,false));
         dialogsList=vertical();add(sectionDialogs,dialogsList);
 
-        LinearLayout footer=panel(dashboard,false);
-        add(footer,label("Abonamente SB Radar",14,WHITE,true));
-        add(footer,label("Lunar 39 lei · Anual 349 lei. Extensiile Chrome sunt incluse în licența contului. Stripe este încă în modul TEST; nu înregistra plăți reale aici.",11,MUTED,false));
-        switchTab(getIntent()!=null&&getIntent().getBooleanExtra("SBR_OPEN_DIALOGS",false)?3:0);state(false);
+        switchTab(getIntent()!=null&&getIntent().getBooleanExtra("SBR_OPEN_DIALOGS",false)?3:1);state(false);
         request(()->api("/api/admin/state",null),j->{
             state(j.optBoolean("authenticated"));
             if(logged)refresh();else notify("Autentifică-te pentru a administra SB Radar.",false);
         });
     }
     void switchTab(int id){
+        if(id!=1)advanced=true;
         selectedTab=id;
+        if(advancedButton!=null)advancedButton.setText(advanced?"Instrumente avansate ▴":"Instrumente avansate ▾");
         for(int i=0;i<tabs.length;i++){
-            tabs[i].setBackground(shape(i==id?0xFF603779:0xFF282033,i==id?PURPLE:STROKE,12));
+            tabs[i].setVisibility(advanced||i==1?View.VISIBLE:View.GONE);
+            tabs[i].setBackground(shape(i==id?0xFF294663:0xFF1A2534,i==id?PURPLE:STROKE,12));
             tabs[i].setTextColor(i==id?WHITE:MUTED);
         }
         sectionPC.setVisibility(id==0?View.VISIBLE:View.GONE);
@@ -302,10 +305,9 @@ public final class AdminConsoleActivity extends Activity {
         if(!logged||busy)return;
         request(()->{
             JSONObject data=new JSONObject();
-            data.put("chrome",api("/api/chrome/admin/devices",null));
             data.put("android",api("/api/admin/devices",null));
-            data.put("bets",api("/api/chrome/admin/claims",null));
-            data.put("dialogs",api("/api/chrome/admin/dialogs",null));
+            try{data.put("chrome",api("/api/chrome/admin/devices",null));}catch(Exception ignored){}
+            if(advanced){try{data.put("bets",api("/api/chrome/admin/claims",null));}catch(Exception ignored){}try{data.put("dialogs",api("/api/chrome/admin/dialogs",null));}catch(Exception ignored){}}
             try{data.put("pulse",SystemPulse.snapshot(this));}
             catch(Exception e){data.put("pulse_error",e.getClass().getSimpleName());}
             return data;
@@ -355,10 +357,11 @@ public final class AdminConsoleActivity extends Activity {
     }
     void render(JSONObject response){
         JSONObject chrome=response.optJSONObject("chrome"),android=response.optJSONObject("android"),bets=response.optJSONObject("bets"),dialogs=response.optJSONObject("dialogs");
-        if(chrome==null||android==null||bets==null||dialogs==null){notify("Răspuns incomplet de la server.",true);return;}
+        if(android==null){notify("Dispozitivele Android nu au putut fi verificate.",true);return;}
+        if(chrome==null)chrome=new JSONObject();if(bets==null)bets=new JSONObject();if(dialogs==null)dialogs=new JSONObject();
         JSONArray pcs=chrome.optJSONArray("devices"),phones=android.optJSONArray("devices"),claims=bets.optJSONArray("claims"),approvals=dialogs.optJSONArray("requests");
         int connected=chrome.optInt("online"),total=chrome.optInt("total");
-        serverStatus.setText("SB Radar online · "+connected+"/"+total+" PC");
+        serverStatus.setText("SB Radar · server online");
         pcCount.setText(String.valueOf(total));phoneCount.setText(String.valueOf(phones==null?0:phones.length()));
         int placed=0; if(claims!=null)for(int i=0;i<claims.length();i++){JSONObject x=claims.optJSONObject(i);if(x!=null&&"placed".equals(x.optString("state")))placed++;}
         betCount.setText(String.valueOf(placed));
@@ -366,7 +369,7 @@ public final class AdminConsoleActivity extends Activity {
         boolean active=lic!=null&&lic.optBoolean("active");
         ownerLicense.setText(active?"● Licență SB Radar activă":"● Verifică licența SB Radar");
         ownerLicense.setTextColor(active?GREEN:AMBER);
-        ownerExpiry.setText(active?"Valabilă până la "+timestamp(lic.optString("expires_utc"))+" · Chrome inclus":"Extensiile moștenesc licența activă a contului, fără plată pe PC.");
+        ownerExpiry.setText(active?"Valabilă până la "+timestamp(lic.optString("expires_utc")):lic==null?"Starea licenței nu a putut fi confirmată.":"Verifică accesul contului.");
         tabs[0].setText("PC "+total);tabs[1].setText("Tel. "+(phones==null?0:phones.length()));tabs[2].setText("Bilete "+placed);
         int waiting=0;if(approvals!=null)for(int i=0;i<approvals.length();i++){JSONObject r=approvals.optJSONObject(i);if(r!=null&&"pending".equals(r.optString("status"))&&!r.optBoolean("expired"))waiting++;}
         tabs[3].setText("Ferestre "+waiting);
