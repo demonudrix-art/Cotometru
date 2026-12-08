@@ -55,6 +55,7 @@ final class OrionWinterSleigh {
     Calendar c=Calendar.getInstance(TimeZone.getTimeZone("Europe/Bucharest"));
     return c.get(Calendar.MONTH)==Calendar.DECEMBER||(c.get(Calendar.MONTH)==Calendar.JANUARY&&c.get(Calendar.DAY_OF_MONTH)<=7);
   }
+  void setCompact(boolean compact){float density=host.getResources().getDisplayMetrics().density;FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)sprite.getLayoutParams();lp.width=Math.round((compact?58:240)*density);lp.height=Math.round((compact?25:103)*density);lp.topMargin=Math.round((compact?3:52)*density);sprite.setLayoutParams(lp);}
   void capture(WebView source){
     if(source==null||source.getUrl()==null||!source.getUrl().startsWith(MainActivity.BASE+"/app"))return;
     source.evaluateJavascript("(function(){try{var s=document.querySelector('#sbWinterSleigh svg');return {on:localStorage.getItem('sb-radar-winter-v1')!=='off'&&!matchMedia('(prefers-reduced-motion: reduce)').matches,svg:s?s.outerHTML:''}}catch(e){return null}})()",value->{try{JSONObject d=new JSONObject(value);cachedOn=d.optBoolean("on",false);cached=true;String art=d.optString("svg","");if(art.startsWith("<svg")&&art.length()<120000&&!art.contains("<script")&&!art.contains("<foreignObject"))cachedArt=art;if(active&&!cachedOn)stop();}catch(Exception ignored){}});

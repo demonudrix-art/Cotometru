@@ -471,12 +471,12 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(matchCenterView==null){matchCenterView=new MatchCenterView(this);nativeSurface.addView(matchCenterView,new FrameLayout.LayoutParams(-1,-1));}
     matchCenterView.setVisibility(View.VISIBLE);matchCenterView.bringToFront();matchCenterView.setActive(isAppForeground());showNativeTabs(true);
     if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
-    if(isAppForeground())orionWinterSleigh.start(web);
+    orionWinterSleigh.setCompact(true);if(isAppForeground())orionWinterSleigh.start(web);
     hideNativeSplash();
   }
   private void closeMatchCenter(){
     if(!matchCenterShown)return;
-    matchCenterShown=false;if(orionWinterSleigh!=null)orionWinterSleigh.stop();if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
+    matchCenterShown=false;if(orionWinterSleigh!=null){orionWinterSleigh.stop();orionWinterSleigh.setCompact(false);}if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
     if(web!=null){web.setVisibility(View.VISIBLE);web.onResume();}
   }
   private void showComposeCutremur(String eventId){
