@@ -20,11 +20,47 @@ final class SmartRadar {
  static boolean validId(String id){return id.matches("[0-9]{1,16}");}
  static JSONArray rows(Context c){try{return new JSONArray(p(c).getString("liveRows","[]"));}catch(Exception e){return new JSONArray();}}
  static JSONObject event(Context c){try{return new JSONObject(p(c).getString("event","{}"));}catch(Exception e){return new JSONObject();}}
- static synchronized void acceptRows(Context c,JSONArray rows){
+ static final String[] SCORE_FIELDS={"live_utc","minute","period","home_score","away_score","corners_home","corners_away"};
+ static final String[] STAT_FIELDS={"stats_utc","shots_home","shots_away","shots_on_home","shots_on_away"};
+ static boolean sameMatch(JSONObject a,JSONObject b){
+   long ko=time(text(a,"kickoff_utc"));
+   return a!=null&&b!=null&&validId(text(a,"event_id"))&&text(a,"event_id").equals(text(b,"event_id"))&&ko>0&&ko==time(text(b,"kickoff_utc"));
+ }
+ static boolean validScore(JSONObject r){long t=time(text(r,"live_utc")),k=time(text(r,"kickoff_utc"));return r!=null&&!terminal(r)&&k>0&&t>=k&&t<=now()+10000L&&!"—".equals(num(r,"home_score"))&&!"—".equals(num(r,"away_score"));}
+ static void copyFields(JSONObject to,JSONObject from,String[] keys)throws JSONException{for(String k:keys)to.put(k,from.has(k)?from.opt(k):JSONObject.NULL);}
+ // The primary list owns membership, results and ticket metadata; merge only newer observed sports data.
+ static JSONArray mergeScores(JSONArray primary,JSONArray other){
+   JSONArray out=new JSONArray();
+   for(int i=0;i<primary.length();i++){
+     JSONObject r=primary.optJSONObject(i);if(r==null)continue;
+     try{
+       JSONObject z=new JSONObject(r.toString());
+       if(!terminal(z))for(int j=0;j<other.length();j++){
+         JSONObject b=other.optJSONObject(j);if(!sameMatch(z,b)||!validScore(b))continue;
+         if(!validScore(z)||time(text(b,"live_utc"))>time(text(z,"live_utc")))copyFields(z,b,SCORE_FIELDS);
+         long st=time(text(b,"stats_utc"));if(st>=time(text(z,"kickoff_utc"))&&st<=now()+10000L&&st>time(text(z,"stats_utc")))copyFields(z,b,STAT_FIELDS);
+       }
+       out.put(z);
+     }catch(JSONException e){out.put(r);}
+   }return out;
+ }
+ static synchronized JSONArray acceptRows(Context c,JSONArray rows){
    JSONArray filtered=new JSONArray();
    for(int i=0;i<Math.min(rows.length(),40);i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&validId(text(r,"event_id")))filtered.put(r);}
+   filtered=mergeScores(filtered,rows(c));
    p(c).edit().putString("liveRows",filtered.toString()).putLong("liveAt",now()).putBoolean("error",false).apply();
+   return filtered;
  }
+ static void acceptDnaScores(Context c,JSONArray scores){
+   boolean changed;
+   synchronized(SmartRadar.class){
+     JSONArray old=rows(c),merged=mergeScores(old,scores);changed=!old.toString().equals(merged.toString());
+     if(changed)p(c).edit().putString("liveRows",merged.toString()).apply();
+   }
+   if(changed){SportsMatchWidget.refresh(c);RadarSurface.publish(c);}
+ }
+ static boolean hasTicket(JSONObject r){String sel=text(r,"selection");return Arrays.asList("1","X","2").contains(sel)&&Double.isFinite(r.optDouble("odds",Double.NaN))&&r.optDouble("odds")>1&&Double.isFinite(r.optDouble("stake_lei",Double.NaN))&&r.optDouble("stake_lei")>0;}
+
  static synchronized void unavailable(Context c){p(c).edit().putBoolean("error",true).apply();}
  static void received(Context c,Map<String,String> d,String body){
    String stage=d.getOrDefault("stage",""),id=d.getOrDefault("event_id","");
@@ -84,7 +120,7 @@ final class SmartRadar {
    List<State> states=new ArrayList<>();
    for(JSONObject r:eligible){
      State s=new State();boolean dna="MARKET_DNA".equals(text(r,"source"));String label=dna?"MARKET DNA":"CUTREMUR EXTREM";s.section=dna?"dna":"top3";s.id=text(r,"event_id");s.fixture=fixture(r);long ko=time(text(r,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
-     if(!text(r,"selection").isEmpty()&&Double.isFinite(r.optDouble("odds",Double.NaN))&&r.optDouble("odds")>1)s.ticketLine=ticket(r);
+     if(hasTicket(r))s.ticketLine=ticket(r);
      if(!fresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.stamp=clock(s.observed);s.value="—";s.detail="Sincronizare necesară";}
      else if(live(r)){s.mode="LIVE";s.title=label+" · LIVE";s.value=pair(r,"home_score","away_score");s.observed=time(text(r,"live_utc"));String minute=num(r,"minute");boolean ht="HT".equals(text(r,"period"));s.stamp=ht?"PAUZĂ":"—".equals(minute)?"LIVE":minute+"′";s.progress=ht?50:Math.min(100,Math.max(0,r.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);s.stats=true;s.corners=pair(r,"corners_home","corners_away");if(recent(time(text(r,"stats_utc")),120000L)&&time(text(r,"stats_utc"))>=ko){s.shots=pair(r,"shots_home","shots_away");s.onTarget=pair(r,"shots_on_home","shots_on_away");}}
      else if(ko>now()){s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=clock(ko);s.stamp=eta(ko);}
@@ -116,7 +152,7 @@ final class SmartRadar {
      s.progress=ht?50:Math.min(100,Math.max(0,focus.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);
      s.stats=true;s.corners=pair(focus,"corners_home","corners_away");
      if(recent(time(text(focus,"stats_utc")),120000L)&&time(text(focus,"stats_utc"))>=time(text(focus,"kickoff_utc"))){s.shots=pair(focus,"shots_home","shots_away");s.onTarget=pair(focus,"shots_on_home","shots_on_away");}
-     s.ticketLine=ticket(focus);s.detail=s.ticketLine+" · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+     s.ticketLine=hasTicket(focus)?ticket(focus):"";s.detail=(s.ticketLine.isEmpty()?"Observație fără simulare":s.ticketLine)+" · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
    }
    if(dnaAlert&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
      s.mode="DNA";s.title="MARKET DNA · NOU";s.section="dna";s.id=noticeId;s.fixture=text(notice,"fixture");s.value="DNA";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
@@ -130,7 +166,7 @@ final class SmartRadar {
      long ko=time(text(focus,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
      if(!monitorFresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.value="—";s.stamp=clock(s.observed);s.detail="Ultima stare cunoscută · sincronizare necesară";return s;}
      if(ko>now()){
-       s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.ticketLine=ticket(focus);s.detail=s.ticketLine+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+       s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.ticketLine=hasTicket(focus)?ticket(focus):"";s.detail=(s.ticketLine.isEmpty()?"Observație fără simulare":s.ticketLine)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
      }
      s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(time(text(focus,"live_utc")));s.detail="Date live neconfirmate";return s;
    }

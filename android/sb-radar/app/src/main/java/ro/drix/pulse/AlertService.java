@@ -226,7 +226,7 @@ public class AlertService extends Service {
       try{result=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/monitor-live",token,null));}catch(Exception e){result=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/cutremur-live",token,null));}
       JSONArray rows=result.optJSONArray("rows");
       if(!result.optBoolean("ok")||rows==null)throw new IllegalStateException("Data unavailable");
-      try{RadarSurface.acceptLive(this,rows);}catch(Exception ignored){}
+      try{rows=RadarSurface.acceptLive(this,rows);}catch(Exception ignored){}
       java.util.ArrayList<String> active=new java.util.ArrayList<>(),waiting=new java.util.ArrayList<>(),finished=new java.util.ArrayList<>(),stale=new java.util.ArrayList<>();
       int liveCount=0,focusMinute=-1;
       long nextKickoff=Long.MAX_VALUE,nextEventId=0L;
@@ -246,7 +246,7 @@ public class AlertService extends Service {
           liveCount++;
           int minute=p.isNull("minute")?-1:p.optInt("minute",-1);
           String phase="HT".equals(period)?"PAUZĂ":minute<0?"LIVE":minute+"′";
-          String score=fixture+" · "+p.optInt("home_score")+"–"+p.optInt("away_score")+" · "+phase;
+          String score=fixture+" · "+p.optInt("home_score")+"–"+p.optInt("away_score")+" · "+phase+" · "+SmartRadar.clock(observed);
           if(active.isEmpty()){focusMinute=minute;monitorEventId=p.optLong("event_id",0L);monitorSource=source;}
           active.add(score+statLine(p,"Șuturi","shots_home","shots_away")+statLine(p,"Șuturi pe poartă","shots_on_home","shots_on_away")+statLine(p,"Cornere","corners_home","corners_away"));
         }else if(now>=kickoff){

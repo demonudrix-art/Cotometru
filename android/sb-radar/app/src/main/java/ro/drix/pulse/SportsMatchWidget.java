@@ -26,16 +26,16 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setInt(R.id.score_card,"setBackgroundResource",bg);
    int accent=live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
-   v.setTextViewText(R.id.score_stamp,s.stamp);
+   v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
    v.setTextViewText(R.id.score_home,names[0]);v.setTextViewText(R.id.score_away,names[1]);
-   v.setTextViewText(R.id.score_home_mark,initials(names[0]));v.setTextViewText(R.id.score_away_mark,initials(names[1]));
+   v.setViewVisibility(R.id.score_home_mark,View.GONE);v.setViewVisibility(R.id.score_away_mark,View.GONE);
    v.setViewVisibility(R.id.score_away_group,names[1].isEmpty()?View.GONE:View.VISIBLE);
    v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,0xffffffff);
    v.setProgressBar(R.id.score_progress,100,s.progress,false);v.setViewVisibility(R.id.score_progress,s.bar?View.VISIBLE:View.GONE);
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
-   v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Fără bilet confirmat");v.setTextColor(R.id.score_ticket,hasTicket?0xffddf8e9:0xffd0dbe7);
+   v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,hasTicket?0xffddf8e9:0xffd0dbe7);
    v.setOnClickPendingIntent(R.id.score_card,RadarSurface.open(c,s.section,s.id));return v;
  }
  private static void render(Context c,AppWidgetManager m,int id){

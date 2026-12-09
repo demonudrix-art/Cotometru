@@ -322,13 +322,21 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     var selected by remember{mutableStateOf("")}
     val listState=rememberLazyListState()
     val all=payload?.optJSONArray("items")?.objs().orEmpty()
-    val live=payload?.optJSONArray("live")?.objs().orEmpty()
+    var monitorRows by remember(activity){mutableStateOf(SmartRadar.rows(activity))}
+    DisposableEffect(activity){
+        val prefs=SmartRadar.p(activity)
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,k->if(k=="liveRows")activity.runOnUiThread{monitorRows=SmartRadar.rows(activity)}}
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        monitorRows=SmartRadar.rows(activity)
+        onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
+    val live=SmartRadar.mergeScores(payload?.optJSONArray("live")?:JSONArray(),monitorRows).objs()
     val perf=payload?.optJSONObject("performance")
     val health=payload?.optJSONObject("health")
     LaunchedEffect(token,revision){
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
-            while(true){refreshing=true;try{payload=read("/api/mobile/market-dna",token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{refreshing=false};kotlinx.coroutines.delay(60000)}
+            while(true){refreshing=true;try{val next=read("/api/mobile/market-dna",token);payload=next;SmartRadar.acceptDnaScores(activity,next.optJSONArray("live")?:JSONArray());error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{refreshing=false};kotlinx.coroutines.delay(60000)}
         }
     }
     val ordered=all.sortedWith(compareBy<JSONObject>{r->when(sportState(r,live.find{identity(it)==identity(r)})){"LIVE"->0;"AWAITING_SCORE"->1;"UPCOMING"->2;"UNKNOWN"->3;else->4}}.thenBy{millis(it.txt("kickoff_utc"))})
@@ -415,11 +423,7 @@ private fun sportState(r:JSONObject,l:JSONObject?):String{
 }
 private fun sportGroup(s:String)=when(s){"LIVE"->"● MECIURI LIVE";"UPCOMING"->"URMEAZĂ · ORA STARTULUI";"AWAITING_SCORE"->"AȘTEPTARE SCOR";"FINAL"->"REZULTATE FINALE";"VOID"->"ANULATE / AMÂNATE";else->"NECONFIRMAT"}
 @Composable private fun SportsTeamFace(name:String,tint:Color,modifier:Modifier=Modifier){
-    Column(modifier, horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-        val ini=name.split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
-        Box(Modifier.size(43.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha=.20f)).border(1.dp,tint.copy(alpha=.45f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){Text(ini.ifBlank{"—"},fontSize=15.sp,color=White,fontWeight=FontWeight.Bold)}
-        Text(name.ifBlank{"—"},fontSize=12.sp,fontWeight=FontWeight.SemiBold,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis)
-    }
+    Text(name.ifBlank{"—"},modifier=modifier.padding(vertical=8.dp),fontSize=15.sp,fontWeight=FontWeight.Bold,color=White,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis)
 }
 @Composable private fun DnaMatchCard(r:JSONObject,l:JSONObject?,open:(()->Unit)?=null){
     val sport=sportState(r,l);val fresh=sport=="LIVE";val final=sport=="FINAL";val state=r.txt("result_status");val nm=teams(r.txt("fixture"));val ticket=r.txt("selection").isNotBlank()
@@ -441,7 +445,7 @@ private fun sportGroup(s:String)=when(s){"LIVE"->"● MECIURI LIVE";"UPCOMING"->
         if(fresh){
             val progress by animateFloatAsState((if(l?.txt("period")=="HT") .5f else (l?.optInt("minute",0)?:0)/90f).coerceIn(0f,1f),label="live progress")
             LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=Green,trackColor=Color.White.copy(alpha=.12f))
-            Text("Cornere "+l?.txt("corners_home").orEmpty().ifBlank{"—"}+" – "+l?.txt("corners_away").orEmpty().ifBlank{"—"},fontSize=11.sp,color=Soft)
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Cornere "+l?.txt("corners_home").orEmpty().ifBlank{"—"}+" – "+l?.txt("corners_away").orEmpty().ifBlank{"—"},fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Text("Scor la "+clock(l?.txt("live_utc").orEmpty()),fontSize=10.sp,color=Soft)}
         }
         if(ticket){
             val tint=if(state=="LOSS")Red else if(state=="VOID")Soft else Green
@@ -513,7 +517,7 @@ private fun rarityLabel(s:String)=when(s){"ANOMALY_CALIBRATION_REJECTED"->"Calib
         Text("Ordinea mișcărilor observate",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
         val moves=f.optJSONArray("movement_order")?.objs().orEmpty()
         if(moves.isEmpty())Text("Nicio mișcare peste prag",fontSize=11.sp,color=Soft)
-        moves.forEach{m->Text(m.txt("selection")+" · "+(if(m.txt("direction")=="UP")"Probabilitate în creștere"else "Probabilitate în scădere")+" · "+dateTime(m.txt("observed_utc")),fontSize=11.sp,color=Soft)}
+        moves.groupBy{it.txt("observed_utc")}.toSortedMap().forEach{(at,group)->Text(dateTime(at)+" · "+group.joinToString(" + "){m->m.txt("selection")+" "+if(m.txt("direction")=="UP")"↑"else "↓"}+if(group.size>1)" · aceeași captură"else "",fontSize=11.sp,color=Soft)}
         val inv=f.optJSONObject("inversion");val first=inv?.optJSONObject("first")
         Text("Inversări observate: "+(inv?.txt("count")?:"—"),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
         if(first!=null){Text(first.txt("from")+" → "+first.txt("to")+" · între "+dateTime(first.txt("interval_start_utc"))+" și "+dateTime(first.txt("observed_utc")),fontSize=11.sp,color=DnaBlue)}
@@ -638,16 +642,26 @@ private fun observationStatus(r:JSONObject):String=when(r.txt("sport_state")){"F
     PanelCard{
         SectionTitle("Ce a observat motorul","Interpretare")
         if(f==null||o?.txt("status")!="EVALUATED"){Text("Analiza temporală nu este disponibilă.",fontSize=12.sp,color=Soft);return@PanelCard}
-        Text(fusionLabel(fusion?.txt("state").orEmpty()),fontSize=21.sp,fontWeight=FontWeight.Bold,color=if(fusion?.txt("state")=="KNOWN_PATTERN")Green else DnaBlue)
-        val d=sim.number("distance");val threshold=sim.number("threshold")
-        if(d!=null&&threshold!=null)Text("Distanța față de tiparele istorice este "+number(d,3)+", iar limita calibrată este "+number(threshold,3)+". "+if(d<=threshold)"Se încadrează în referință."else "Nu se încadrează în referință.",fontSize=13.sp,color=Soft)
-        val lang=l?.txt("status").orEmpty()
-        if(lang=="MATCHED")Text("Familie statistică: "+l?.txt("family").orEmpty()+".",fontSize=13.sp,color=Soft)
-        else if(lang=="UNKNOWN")Text("Comportamentul nu se încadrează suficient de bine într-o familie învățată.",fontSize=13.sp,color=Soft)
+        val lang=l?.txt("status").orEmpty();val d=sim.number("distance");val threshold=sim.number("threshold");val rarity=fusion?.optJSONObject("temporal")
+        Text("Market Language",fontSize=12.sp,color=DnaBlue,fontWeight=FontWeight.Bold)
+        Text(when(lang){"MATCHED"->"Familie recunoscută · "+l?.txt("family").orEmpty();"UNKNOWN"->"Nicio familie confirmată";else->"Clasificare indisponibilă"},fontSize=18.sp,fontWeight=FontWeight.Bold,color=if(lang=="MATCHED")Green else Soft)
+        Text("DNA Similarity",fontSize=12.sp,color=DnaBlue,fontWeight=FontWeight.Bold)
+        Text(when(sim?.txt("status")){"KNOWN_PATTERN"->"Exemple individuale apropiate";"NOT_CLOSE"->"Fără exemple suficient de apropiate";"LOW_MOVEMENT"->"Mișcare redusă";else->"Comparație indisponibilă"},fontSize=14.sp,color=Soft)
+        if(d!=null&&threshold!=null)Text("Distanță "+number(d,3)+" / limită "+number(threshold,3),fontSize=11.sp,color=Soft)
+        if(lang=="MATCHED"&&sim?.txt("status")=="NOT_CLOSE")Text("Familia generală este recunoscută, dar detaliile traiectoriei diferă de exemplele individuale.",fontSize=12.sp,color=Soft)
+        Text("Temporal Anomaly",fontSize=12.sp,color=DnaBlue,fontWeight=FontWeight.Bold)
+        Text(rarityLabel(rarity?.txt("status").orEmpty()),fontSize=13.sp,color=Gold)
+        val experimental=f.optJSONObject("rarity_candidate")
+        if(experimental?.txt("status")=="PROVISIONAL_RESEARCH")Text("V5 experimental · fără vot în Fusion. Scor "+number(experimental.number("score"),3)+" / prag "+number(experimental.number("threshold"),3),fontSize=11.sp,color=Soft)
+        Text("Fusion: "+fusionLabel(fusion?.txt("state").orEmpty()),fontSize=12.sp,color=Soft)
         val delta=f.optJSONArray("delta_odds_pct");val orig=f.optJSONArray("first_odds");val cur=f.optJSONArray("last_odds")
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("1","X","2").forEachIndexed{j,n->val v=delta?.optDouble(j)?.takeIf{it.isFinite()};Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(0xFF101A27)).padding(8.dp)){Text(n,fontSize=10.sp,color=Soft);Text(signed(v,1)+"%",fontSize=16.sp,fontWeight=FontWeight.Bold,color=DnaBlue);Text(number(orig?.optDouble(j)?.takeIf{it.isFinite()},2)+" → "+number(cur?.optDouble(j)?.takeIf{it.isFinite()},2),fontSize=10.sp,color=Soft)}}}
         val move=f.optJSONArray("movement_order")?.objs().orEmpty()
-        if(move.isNotEmpty())Text("Ordinea modificărilor observate: "+move.joinToString(" → "){it.txt("selection")+". "+dateTime(it.txt("observed_utc"))}+".",fontSize=12.sp,color=Soft)
+        if(move.isNotEmpty()){
+            Text("Debuturi observate (probabilități normalizate)",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+            move.groupBy{it.txt("observed_utc")}.toSortedMap().forEach{(at,group)->Text(dateTime(at)+" · "+group.joinToString(" + "){it.txt("selection")}+if(group.size>1)" · aceeași captură"else "",fontSize=12.sp,color=Soft)}
+            Text("Ordinea este cea a capturilor, nu a debutului exact al mișcărilor.",fontSize=10.sp,color=Soft)
+        }
         val inv=f.optJSONObject("inversion");val n=inv?.optInt("count",0)?:0
         if(n>0)Text("Au fost observate "+n+" inversări între 1 și 2.",fontSize=12.sp,color=Soft)
         val quality=f.optJSONObject("quality")

@@ -58,8 +58,8 @@ final class RadarSurface{
    return m!=null&&m.getAppWidgetIds(new ComponentName(c,SportsMatchWidget.class)).length>0;
  }
  static long time(String v){try{return Instant.parse(v).toEpochMilli();}catch(Exception e){return 0L;}}
- static synchronized void acceptLive(Context c,JSONArray rows){
-   if(!enabled(c)&&!hasWidget(c))return;
+ static synchronized JSONArray acceptLive(Context c,JSONArray rows){
+   rows=SmartRadar.acceptRows(c,rows);
    int live=0,waiting=0;long now=System.currentTimeMillis();
    for(int i=0;i<rows.length();i++){
      JSONObject r=rows.optJSONObject(i);if(r==null)continue;
@@ -69,8 +69,7 @@ final class RadarSurface{
      else if(t>=ko&&now>=t&&now-t<120000L&&java.util.Arrays.asList("R1","R2","HT","1H","2H").contains(period))live++;
    }
    prefs(c).edit().putInt("live",live).putInt("waiting",waiting).putLong("liveAt",now).apply();
-   SmartRadar.acceptRows(c,rows);
-   SportsMatchWidget.refresh(c);publish(c);
+   SportsMatchWidget.refresh(c);publish(c);return rows;
  }
  static void poll(Context c){
    if(!enabled(c)&&prefs(c).getBoolean("enabled",false))setEnabled(c,false);
