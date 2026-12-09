@@ -137,7 +137,7 @@ object SportsNativeHome {
         when(screen){
             "dna"->MarketDnaPage(activity,token,{page="monitor"})
             "top3","extrem","calendar"->SportsSection(activity,token,screen,{page="monitor"},navigate)
-            else->MonitorPage(activity,token,navigate,classic){page=it}
+            else->if(screen.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},screen.substringAfter(":")) else MonitorPage(activity,token,navigate,classic){page=it}
         }
     }
 }
@@ -311,7 +311,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     }
 }
 @Composable private fun DnaStat(label:String,value:String,modifier:Modifier,tint:Color=DnaBlue){Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF101A27)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(label,fontSize=10.sp,color=Soft);AnimatedContent(targetState=value,label="stat"){v->Text(v,fontSize=20.sp,fontWeight=FontWeight.Bold,color=tint,maxLines=2)}}}
-@Composable private fun MarketDnaPage(activity:MainActivity,token:String,back:()->Unit){
+@Composable private fun MarketDnaPage(activity:MainActivity,token:String,back:()->Unit,initialEvent:String=""){
     var payload by remember{mutableStateOf<JSONObject?>(null)}
     var error by remember{mutableStateOf("")}
     var refreshing by remember{mutableStateOf(false)}
@@ -330,6 +330,8 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
         }
     }
     val ordered=all.sortedWith(compareBy<JSONObject>{r->when(sportState(r,live.find{identity(it)==identity(r)})){"LIVE"->0;"AWAITING_SCORE"->1;"UPCOMING"->2;"UNKNOWN"->3;else->4}}.thenBy{millis(it.txt("kickoff_utc"))})
+    var initialHandled by remember(initialEvent){mutableStateOf(initialEvent.isBlank())}
+    LaunchedEffect(payload,initialEvent){if(!initialHandled&&payload!=null){initialHandled=true;val matches=all.filter{it.txt("event_id")==initialEvent};if(matches.size==1)selected=identity(matches.first())}}
     val chosen=all.find{identity(it)==selected}
     BackHandler(enabled=selected.isNotEmpty()){selected=""}
     AnimatedContent(targetState=selected,transitionSpec={
