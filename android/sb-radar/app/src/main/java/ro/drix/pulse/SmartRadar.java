@@ -67,6 +67,7 @@ final class SmartRadar {
  static String eta(long t){long m=Math.max(0,(t-now()+59999)/60000);return m>=60?(m/60)+"h "+m%60+"m":m+" min";}
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
+   String ticketLine="";
    int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
    String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
@@ -94,7 +95,7 @@ final class SmartRadar {
      s.progress=ht?50:Math.min(100,Math.max(0,focus.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);
      s.stats=true;s.corners=pair(focus,"corners_home","corners_away");
      if(recent(time(text(focus,"stats_utc")),120000L)&&time(text(focus,"stats_utc"))>=time(text(focus,"kickoff_utc"))){s.shots=pair(focus,"shots_home","shots_away");s.onTarget=pair(focus,"shots_on_home","shots_on_away");}
-     s.detail=ticket(focus)+" · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+     s.ticketLine=ticket(focus);s.detail=s.ticketLine+" · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
    }
    if(dnaAlert&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
      s.mode="DNA";s.title="MARKET DNA · NOU";s.section="dna";s.id=noticeId;s.fixture=text(notice,"fixture");s.value="DNA";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
@@ -108,7 +109,7 @@ final class SmartRadar {
      long ko=time(text(focus,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
      if(!monitorFresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.value="—";s.stamp=clock(s.observed);s.detail="Ultima stare cunoscută · sincronizare necesară";return s;}
      if(ko>now()){
-       s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.detail=ticket(focus)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+       s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.ticketLine=ticket(focus);s.detail=s.ticketLine+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
      }
      s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(time(text(focus,"live_utc")));s.detail="Date live neconfirmate";return s;
    }
