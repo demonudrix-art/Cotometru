@@ -50,7 +50,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   final TextView[] nativeTabGlyphs=new TextView[6];
   final TextView[] nativeTabLabels=new TextView[6];
   static final String[] NATIVE_ROUTES={"cutremur","live","orion","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"CUTREMUR","DOSARE","ORION","SLIP","PORTOFEL","PROFIL"};
+  static final String[] NATIVE_LABELS={"RADAR","DOSARE","ORION","SLIP","PORTOFEL","PROFIL"};
   static final String[] NATIVE_GLYPHS={"〽","▤","✧","▤","▱","♙"};
   boolean nativeTabsVisible=false;
   String nativeActiveRoute="cutremur";
@@ -151,6 +151,9 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.setWebViewClient(new WebViewClient(){
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){
         Uri u=r.getUrl();if("https".equals(u.getScheme())&&"ghost-equal-alert-v1.drix-beast-xray.workers.dev".equals(u.getHost())){
+          if(r.isForMainFrame()&&isAppWebPage(u.toString())&&"cutremur".equals(u.getQueryParameter("tab"))&&u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))&&prefs.getBoolean("native_home_v24",true)&&!token(MainActivity.this).isEmpty()){
+            String section=u.getQueryParameter("section");if(section==null)section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","dna","top3","extrem","calendar").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return true;}
+          }
           if(r.isForMainFrame()&&isAppWebPage(u.toString())&&!u.toString().equals(view.getUrl())&&sportsMotion!=null)
             sportsMotion.begin(view,1);
           return false;
@@ -330,7 +333,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeBottomTabs.setOrientation(LinearLayout.HORIZONTAL);
     nativeBottomTabs.setGravity(Gravity.CENTER_VERTICAL);
     nativeBottomTabs.setPadding(dp(8),dp(5),dp(8),dp(5));
-    nativeBottomTabs.setBackgroundColor(0xff17121c);
+    nativeBottomTabs.setBackgroundColor(0xff101923);
     for(int i=0;i<NATIVE_ROUTES.length;i++){
       final int n=i;
       if("orion".equals(NATIVE_ROUTES[i])||"slip".equals(NATIVE_ROUTES[i]))continue;
@@ -360,11 +363,11 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       });
       if("cutremur".equals(NATIVE_ROUTES[n]))cell.setOnLongClickListener(v->{
         if(!nativeTabsVisible)return false;
-        boolean active=prefs.getBoolean("native_home_enabled",false);
+        boolean active=prefs.getBoolean("native_home_v24",true);
         new android.app.AlertDialog.Builder(this).setTitle("SB Radar · Home nativ")
           .setMessage(active?"Revino la monitorul clasic Sports Pro?":"Activează Home-ul nativ în aceeași aplicație. Fișele și celelalte secțiuni rămân cele existente.")
           .setNegativeButton("Renunță",null).setPositiveButton(active?"Monitor clasic":"Activează",(d,w)->{
-            prefs.edit().putBoolean("native_home_enabled",!active).apply();
+            prefs.edit().putBoolean("native_home_v24",!active).apply();
             if(active)openLegacyCutremur(null);else showComposeCutremur(null);
           }).show();
         return true;
@@ -380,10 +383,10 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       boolean active=NATIVE_ROUTES[i].equals(nativeActiveRoute)||("roi".equals(NATIVE_ROUTES[i])&&"slip".equals(nativeActiveRoute));
       if(nativeTabCells[i]==null)continue;
       boolean changed=nativeTabCells[i].isSelected()!=active;
-      nativeTabCells[i].setBackground(nativeBackground(active?0xff172832:0xff19141f,
-          active?0xff7ee5cf:0,14));
+      nativeTabCells[i].setBackground(nativeBackground(active?0xff20374a:0xff101923,
+          active?0xff7fbcdf:0,14));
       nativeTabCells[i].setElevation(active?dp(5):0f);
-      int tint=active?0xffe5fff6:0xffb6a6b7;
+      int tint=active?0xffe5f4ff:0xffa4afbf;
       nativeTabGlyphs[i].setTextColor(tint);
       nativeTabLabels[i].setTextColor(tint);
       nativeTabCells[i].setSelected(active);
@@ -424,9 +427,9 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     routeGeneration++;
     closeNativeMatch();
     closeMatchCenter();
-    if("cutremur".equals(route)&&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
+    if("cutremur".equals(route)&&prefs.getBoolean("native_home_v24",true)&&!token(this).isEmpty()){
       if(orionWinterSleigh!=null&&isAppWebPage(web.getUrl()))orionWinterSleigh.capture(web);
-      showComposeCutremur(null);return;
+      closeComposeCutremur();showComposeCutremur(null);return;
     }
     boolean fromNative=nativeSportsView!=null;
     if(sportsMotion!=null&&(fromNative||!route.equals(nativeActiveRoute)||isCutremurPage(web.getUrl())))
@@ -491,7 +494,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.stopLoading();web.loadUrl("about:blank");web.setVisibility(View.GONE);web.onPause();
     hideNativeSplash();
     nativeSportsView=SportsNativeHome.create(this,section->openSportsSection(section),()->{
-      prefs.edit().putBoolean("native_home_enabled",false).apply();
       openLegacyCutremur(null);
     },initialSection);
     nativeSurface.addView(nativeSportsView,new FrameLayout.LayoutParams(-1,-1));
@@ -532,15 +534,17 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(sportsMotion!=null)sportsMotion.reveal(web);
   }
   private void openSportsSection(String section){
-    if(section==null||!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna").contains(section))return;
+    if(section==null)return;
+    String path;
+    if(section.startsWith("event:")&&section.substring(6).matches("[0-9]{1,16}"))path="/app?tab=cutremur&cutremur=1&event_id="+section.substring(6)+"&native_classic=1";
+    else{String target=section.startsWith("legacy:")?section.substring(7):section;if(!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna","calendar").contains(target))return;path="/app?tab=cutremur&section="+target+"&native_classic=1";}
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
-    closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
-    web.loadUrl(BASE+"/app?tab=cutremur&section="+section);
+    closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();web.loadUrl(BASE+path);
   }
   private void openLegacyCutremur(String eventId){
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView!=null?nativeSportsView:web,-1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
-    String path="/app?tab=cutremur";
+    String path="/app?tab=cutremur&native_classic=1";
     if(eventId!=null&&eventId.matches("[0-9]{1,16}"))path+="&cutremur=1&event_id="+eventId;
     web.loadUrl(BASE+path);
   }
@@ -581,6 +585,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     Uri u=intent==null?null:intent.getData();
     boolean dnaIntent=(intent!=null&&"MARKET_DNA_INFO".equals(intent.getStringExtra("stage")))||(u!=null&&isAppWebPage(u.toString())&&"dna".equals(u.getQueryParameter("section")));
     if(dnaIntent&&!token(this).isEmpty()){closeComposeCutremur();showComposeCutremur(null,"dna");return;}
+    if(u!=null&&isAppWebPage(u.toString())&&"cutremur".equals(u.getQueryParameter("tab"))&&u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))&&!token(this).isEmpty()&&prefs.getBoolean("native_home_v24",true)){String section=u.getQueryParameter("section");if(section==null)section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","top3","extrem","calendar").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return;}}
     if(u!=null){tab="cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))?"cutremur":"slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
     else if(intent!=null){
       // FCM notification payloads from Android's system tray have extras, not a URI.
@@ -600,7 +605,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     else if(bet!=null&&bet.matches("[0-9]{1,16}"))path+="&bet_id="+bet;
     if("cutremur".equals(tab)&&id==null&&u==null&&bet==null
         &&(intent==null||(intent.getStringExtra("stage")==null&&intent.getStringExtra("tab")==null))
-        &&prefs.getBoolean("native_home_enabled",false)&&!token(this).isEmpty()){
+        &&prefs.getBoolean("native_home_v24",true)&&!token(this).isEmpty()){
       showComposeCutremur(null);return;
     }
     if(sportsMotion!=null&&nativeTabsVisible)sportsMotion.begin(nativeSportsView!=null?nativeSportsView:web,1);
@@ -622,7 +627,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(web!=null&&web.getUrl()!=null&&web.getUrl().startsWith(BASE)&&!isAppWebPage(web.getUrl())){
       // Android back from Chrome/Admin returns to the profile in the SB Radar app.
       selectNativeTab("profile");
-    }else if(web!=null&&isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_enabled",false)){
+    }else if(web!=null&&isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_v24",true)){
       web.evaluateJavascript("(function(){try{return !!document.querySelector('.sb-sheet')||new URLSearchParams(location.search).has('event_id')}catch(e){return true}})()",value->{
         if("false".equals(value))showComposeCutremur(null);
         else if(web.canGoBack())web.goBack();
@@ -731,7 +736,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     }
     @JavascriptInterface public void sportsHome(){
       runOnUiThread(()->{
-        if(isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_enabled",false))showComposeCutremur(null);
+        if(isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_v24",true)){Uri u=Uri.parse(web.getUrl());if(u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))){String section=u.getQueryParameter("section");if(section==null)section="monitor";if(java.util.Arrays.asList("monitor","dna","top3","extrem","calendar").contains(section))showComposeCutremur(null,section);}}
       });
     }
     @JavascriptInterface public String getToken(){return token(MainActivity.this);}

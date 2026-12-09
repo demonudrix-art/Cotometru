@@ -22,10 +22,10 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setProgressBar(R.id.smart_progress,100,s.progress,false);v.setViewVisibility(R.id.smart_progress,s.bar?View.VISIBLE:View.GONE);
    v.setViewVisibility(R.id.smart_stats,s.stats?View.VISIBLE:View.GONE);
    v.setTextViewText(R.id.smart_shots,s.shots);v.setTextViewText(R.id.smart_ontarget,s.onTarget);v.setTextViewText(R.id.smart_corners,s.corners);
-   v.setOnClickPendingIntent(R.id.smart_header,RadarSurface.open(c,"top3",""));
+   v.setOnClickPendingIntent(R.id.smart_header,RadarSurface.open(c,s.section,""));
    v.setOnClickPendingIntent(R.id.smart_match,RadarSurface.open(c,s.section,s.id));
    v.setOnClickPendingIntent(R.id.smart_radar,RadarSurface.open(c,"radar",""));
-   v.setOnClickPendingIntent(R.id.smart_news,RadarSurface.open(c,"breaking",""));
+   v.setOnClickPendingIntent(R.id.smart_news,RadarSurface.open(c,"top3",""));
    m.updateAppWidget(id,v);
  }
 }
