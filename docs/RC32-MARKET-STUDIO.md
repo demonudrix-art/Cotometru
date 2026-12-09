@@ -1,0 +1,2 @@
+# RC32 Market Studio
+Separate Radar, Limbaj, Arhivă, Motor. Compact observation cards and native full dossier. Statistical interpretations based only on observed changes and existing model evidence. Archive bounded to last 50 observations. Preserve previous virtual simulations and all detector thresholds, collectors, notifications and widget. No new alerts, betting functionality or causal claims. Server observation_only and fusion_archive endpoints are authenticated through existing route.
