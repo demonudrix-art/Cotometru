@@ -293,9 +293,9 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=back,contentPadding=PaddingValues(horizontal=4.dp)){Text("‹ Monitor",color=tint,fontSize=13.sp)};Spacer(Modifier.weight(1f));Text(title,fontSize=12.sp,color=Soft,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));TextButton(onClick=reload,modifier=Modifier.size(42.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=24.sp,color=tint)}}
 }
 @Composable private fun PanelCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
-    Column(modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(Color(0xFF1C2C3D),Color(0xFF14202D)))).border(1.dp,Color.White.copy(alpha=.07f),CardShape).padding(14.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+    Column(modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(Color(0xFF1A2A3A),Color(0xFF151F2B)))).border(1.dp,Color.White.copy(alpha=.06f),CardShape).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp),content=content)
 }
-@Composable private fun SectionTitle(s:String,detail:String=""){Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(s,fontWeight=FontWeight.Bold,fontSize=15.sp,color=White,maxLines=3,overflow=TextOverflow.Ellipsis);if(detail.isNotBlank())Text(detail,fontSize=10.sp,color=Soft,maxLines=2,overflow=TextOverflow.Ellipsis)}}
+@Composable private fun SectionTitle(s:String,detail:String=""){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(s,modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=15.sp,color=White,maxLines=3,overflow=TextOverflow.Ellipsis);if(detail.isNotBlank())Text(detail,modifier=Modifier.widthIn(max=110.dp),fontSize=10.sp,color=Soft,maxLines=2,overflow=TextOverflow.Ellipsis)}}
 @Composable private fun Chip(label:String,tint:Color){Text(label,modifier=Modifier.clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)).padding(horizontal=8.dp,vertical=5.dp),fontSize=10.sp,color=tint,fontWeight=FontWeight.SemiBold,maxLines=1)}
 @Composable private fun Segments(values:List<String>,selected:String,set:(String)->Unit){Row(Modifier.fillMaxWidth().clip(R).background(Color(0xFF111C2A)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){values.forEach{v->Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if(v==selected)Color(0xFF2A435A)else Color.Transparent).clickable{set(v)}.heightIn(min=38.dp).padding(horizontal=3.dp,vertical=9.dp),contentAlignment=Alignment.Center){Text(v,color=if(v==selected)White else Soft,fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1)}}}}
 @Composable private fun TeamLine(name:String,score:String,tint:Color=White){
@@ -441,6 +441,125 @@ private fun freshLive(l:JSONObject?):Boolean=l!=null&&!l.isNull("home_score")&&!
         Text(if(verified)"Axă temporală verificată · apasă pe grafic"else "Ordinea capturilor · ore neconfirmate",fontSize=9.sp,color=Soft)
     }
 }
+
+private val ClubColors=listOf(Color(0xFF73DABD),Color(0xFFE7BD77),Color(0xFF91B7FF))
+private fun prettyDate(v:String)=if(v.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")))v.substring(8,10)+"."+v.substring(5,7) else dateTime(v)
+private fun priceDelta(a:Double?,b:Double?)=if(a!=null&&b!=null&&a>1&&b>1)100*(b/a-1)else null
+private fun pct(v:Double?)=if(v==null)"—" else signed(v,2)+"%"
+private fun pctColor(v:Double?)=when{v==null||kotlin.math.abs(v)<.00001->Soft;v<0->Green;else->Red}
+private fun matchCount(n:Int)=if(n==1)"1 meci" else "$n meciuri"
+private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_id").ifBlank{r.txt("event_id") }+":"+view
+@Composable private fun MiniTeam(name:String,side:String,tint:Color=Soft){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        val ini=name.split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
+        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(ini.ifBlank{"—"},fontSize=10.sp,color=tint,fontWeight=FontWeight.Bold)}
+        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(side,fontSize=10.sp,color=Soft)
+    }
+}
+@Composable private fun SmallAction(label:String,modifier:Modifier=Modifier,action:()->Unit){
+    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF26394A)).clickable(onClick=action).heightIn(min=37.dp).padding(horizontal=5.dp,vertical=9.dp),contentAlignment=Alignment.Center){Text(label,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=DnaBlue,maxLines=1)}
+}
+@Composable private fun OddsStrip(origin:List<Double?>,current:List<Double?>){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        listOf("1","X","2").forEachIndexed{j,n->
+            val d=priceDelta(origin.getOrNull(j),current.getOrNull(j))
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0F1B28)).padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(n,fontSize=10.sp,color=ClubColors[j],fontWeight=FontWeight.Bold)
+                Text(number(current.getOrNull(j),2),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                Text("Inițial "+number(origin.getOrNull(j),2),fontSize=9.sp,color=Soft,maxLines=1)
+                Text(pct(d),fontSize=12.sp,color=pctColor(d),fontWeight=FontWeight.SemiBold)
+            }
+        }
+    }
+}
+@Composable private fun RankCard(r:JSONObject,index:Int,navigate:(String)->Unit){
+    var expanded by remember(r.txt("sb_event_id")){mutableStateOf(false)}
+    val origin=listOf("o1","ox","o2").map{r.number(it)}
+    val current=listOf("current1","currentx","current2").map{r.number(it)}
+    val peak=listOf("p1","px","p2").map{r.number(it)}
+    val names=teams(r.txt("fixture"))
+    val objectives=r.optJSONObject("objectives")?.optJSONArray("sides")?.objs().orEmpty()
+    val tint=if(index==0)Gold else DnaBlue
+    PanelCard(Modifier.animateContentSize()){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Chip("#"+(index+1)+(if(index==0)" · LIDER" else ""),tint)
+            Spacer(Modifier.weight(1f));Text("VÂRF INTERVAL",fontSize=9.sp,color=Soft);Spacer(Modifier.width(6.dp));Text(number(r.number("progress"),1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
+        }
+        val progress by animateFloatAsState(((r.number("progress")?:0.0)/100).toFloat().coerceIn(0f,1f),label="rank progress")
+        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=tint,trackColor=Color(0xFF344859))
+        MiniTeam(names[0],"1",ClubColors[0]);MiniTeam(names[1],"2",ClubColors[2])
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Start "+dateTime(r.txt("kickoff_utc")),fontSize=10.sp,color=Soft);Text("Vârf "+clock(r.txt("ts")),fontSize=10.sp,color=Soft)}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            val dropTeam=if(r.txt("side")=="HOME")names[0]else if(r.txt("side")=="AWAY")names[1]else "Scădere"
+            val riseTeam=if(r.txt("side")=="HOME")names[1]else if(r.txt("side")=="AWAY")names[0]else "Creștere"
+            Column(Modifier.weight(1f).clip(R).background(Green.copy(alpha=.075f)).padding(9.dp)){Text(dropTeam,fontSize=10.sp,color=Soft,maxLines=2);Text(pct(r.number("drop_pct")?.let{-it}),fontWeight=FontWeight.Bold,fontSize=22.sp,color=Green);Text("Scădere la vârf",fontSize=9.sp,color=Soft)}
+            Column(Modifier.weight(1f).clip(R).background(Red.copy(alpha=.075f)).padding(9.dp)){Text(riseTeam,fontSize=10.sp,color=Soft,maxLines=2);Text(pct(r.number("rise_pct")),fontWeight=FontWeight.Bold,fontSize=22.sp,color=Red);Text("Creștere la vârf",fontSize=9.sp,color=Soft)}
+        }
+        SectionTitle("Ultimele cote",clock(r.txt("current_utc")))
+        OddsStrip(origin,current)
+        Text((r.txt("current_source").ifBlank{"Sursă neconfirmată"})+" · "+if(r.txt("observed_utc").isNotBlank())"Ofertă confirmată "+clock(r.txt("observed_utc"))else "Disponibilitate neconfirmată",fontSize=10.sp,color=Soft)
+        HorizontalDivider(color=Color.White.copy(alpha=.07f))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            listOf("HOME","AWAY").forEachIndexed{j,side->val x=objectives.find{it.txt("side")==side};Column(Modifier.weight(1f)){Text(if(j==0)"GAZDE" else "OASPEȚI",fontSize=9.sp,color=Soft);Text(x?.txt("label")?.ifBlank{"Necercetat"}?:"Necercetat",fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=3)}}
+        }
+        Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.heightIn(min=32.dp),verticalAlignment=Alignment.CenterVertically){Text("Obiective și date tehnice",modifier=Modifier.weight(1f),fontSize=11.sp,color=DnaBlue);Text(if(expanded)"⌃" else "⌄",color=DnaBlue)}
+        AnimatedVisibility(expanded){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){Text("Cote la vârf · "+peak.joinToString(" / "){number(it,2)},fontSize=11.sp,color=Soft);objectives.forEach{x->Text(x.txt("club")+" · "+x.txt("label"),fontSize=12.sp,fontWeight=FontWeight.SemiBold);Text(x.txt("summary").ifBlank{"Fără detalii confirmate"},fontSize=11.sp,color=Soft);Text(x.txt("confidence")+" · "+dateTime(x.txt("checked_utc")),fontSize=9.sp,color=Soft)}}}
+        Text(if(r.optInt("news_count")>0)r.optInt("news_count").toString()+" știri asociate" else "Știri în cercetare",fontSize=11.sp,color=Soft)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf("Fișă" to "live","Grafic" to "chart","Știri" to "news","Replay" to "replay").forEach{(n,v)->SmallAction(n,Modifier.weight(1f)){navigate(eventLink(r,v))}}}
+    }
+}
+@Composable private fun QuoteSpark(rows:List<JSONObject>,modifier:Modifier=Modifier){
+    val p=rows.filter{r->millis(r.txt("captured_utc"))>0&&listOf("p1","px","p2").all{k->(r.number(k)?:0.0)>1}}.sortedBy{millis(it.txt("captured_utc"))}
+    if(p.size<2){Text(if(p.isEmpty())"Istoric indisponibil"else "O singură captură disponibilă",fontSize=10.sp,color=Soft);return}
+    val keys=listOf("p1","px","p2");val all=p.flatMap{r->keys.map{r.number(it)!!.toFloat()}};val lo=all.minOrNull()!!;val hi=all.maxOrNull()!!;val span=(hi-lo).coerceAtLeast(.10f);val t0=millis(p.first().txt("captured_utc"));val duration=(millis(p.last().txt("captured_utc"))-t0).coerceAtLeast(1)
+    Canvas(modifier.fillMaxWidth().height(78.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF0E1926))){
+        val inset=7.dp.toPx()
+        for(i in 0..3){val y=inset+(size.height-2*inset)*i/3f;drawLine(Soft.copy(alpha=.13f),Offset(inset,y),Offset(size.width-inset,y))}
+        keys.forEachIndexed{j,k->val line=Path().apply{p.forEachIndexed{i,r->val x=inset+(size.width-2*inset)*(millis(r.txt("captured_utc"))-t0).toFloat()/duration.toFloat();val y=size.height-inset-(size.height-2*inset)*(r.number(k)!!.toFloat()-lo)/span;if(i==0)moveTo(x,y)else lineTo(x,y)}};drawPath(line,ClubColors[j],style=Stroke(width=2.dp.toPx(),cap=StrokeCap.Round))}
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(dateTime(p.first().txt("captured_utc")),fontSize=9.sp,color=Soft);Text(dateTime(p.last().txt("captured_utc")),fontSize=9.sp,color=Soft)}
+}
+@Composable private fun CalendarPreview(r:JSONObject,token:String){
+    var d by remember(r.txt("event_id"),r.txt("kickoff_utc")){mutableStateOf<JSONObject?>(null)}
+    var error by remember(r.txt("event_id"),r.txt("kickoff_utc")){mutableStateOf("")}
+    LaunchedEffect(r.txt("event_id"),r.txt("kickoff_utc"),token){
+        try{d=read("/api/mobile/competition-calendar?event_id="+r.txt("event_id")+"&kickoff_utc="+Uri.encode(r.txt("kickoff_utc")),token)}catch(e:CancellationException){throw e}catch(_:Exception){error="Detalii indisponibile"}
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+        if(d==null){Text(error.ifBlank{"Se încarcă istoricul…"},fontSize=11.sp,color=Soft)}
+        else{
+            val rows=d?.optJSONArray("points")?.objs().orEmpty();SectionTitle("Evoluție cote",d?.txt("total").orEmpty()+" capturi")
+            val first=rows.firstOrNull();val last=rows.lastOrNull()
+            OddsStrip(listOf("p1","px","p2").map{first.number(it)},listOf("p1","px","p2").map{last.number(it)})
+            QuoteSpark(rows)
+            val news=d?.optJSONArray("news")?.objs().orEmpty();SectionTitle("Cercetare sportivă")
+            if(news.isEmpty())Text("Nicio știre verificată disponibilă",fontSize=11.sp,color=Soft)
+            news.take(4).forEach{n->Text(n.txt("title"),fontSize=12.sp,fontWeight=FontWeight.SemiBold);Text(n.txt("source")+" · "+dateTime(n.txt("published_utc")),fontSize=10.sp,color=Soft)}
+        }
+    }
+}
+@Composable private fun CalendarAuditCard(a:JSONObject?,busy:Boolean,problem:String,reload:()->Unit,navigate:(String)->Unit){
+    PanelCard{
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("CALENDAR DINAMIC · 48H",fontSize=10.sp,color=Green,fontWeight=FontWeight.Bold);Text("Top 5 fluctuații observate",fontSize=17.sp,fontWeight=FontWeight.Bold)};TextButton(onClick=reload){Text("↻",color=Green,fontSize=22.sp)}}
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Green)
+        if(problem.isNotBlank())Text(problem,fontSize=11.sp,color=Gold)
+        if(a!=null){
+            Text(a.txt("covered")+" meciuri urmărite · "+a.txt("qualifying")+" peste prag",fontSize=11.sp,color=Soft)
+            Text("Prag vizual "+a.txt("display_min_pp")+" pp · "+dateTime(a.txt("as_of")),fontSize=10.sp,color=Soft)
+            if(a.optBoolean("limited"))Text("Acoperire limitată la primele 121 de meciuri.",fontSize=10.sp,color=Gold)
+            val rows=a.optJSONArray("top")?.objs().orEmpty()
+            if(rows.isEmpty())Text("Nicio fluctuație peste prag",fontSize=12.sp,color=Soft)
+            rows.forEachIndexed{j,r->
+                HorizontalDivider(color=Color.White.copy(alpha=.08f));Row(Modifier.fillMaxWidth().clickable{navigate(eventLink(r))},verticalAlignment=Alignment.CenterVertically){Text("#"+(j+1),fontSize=12.sp,color=Green,fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));Text(r.txt("fixture").replace("·"," — "),modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text("›",color=Green)}
+                Text(dateTime(r.txt("kickoff_utc"))+" · cumul "+number(r.number("cumulative_pp"),2)+" pp · salt 60m "+number(r.number("max_step_pp"),2)+" pp",fontSize=10.sp,color=Soft)
+                if(r.optInt("audit_priority")>0||r.txt("state_integrity")=="IDENTITY_MISMATCH")Text("Date de verificat · "+r.txt("state_integrity"),fontSize=10.sp,color=Gold)
+                val history=r.optJSONArray("history")?.objs().orEmpty();if(r.txt("state_integrity")!="IDENTITY_MISMATCH"){val f=history.firstOrNull();val l=history.lastOrNull();if(f!=null&&l!=null)OddsStrip(listOf("p1","px","p2").map{f.number(it)},listOf("p1","px","p2").map{l.number(it)});QuoteSpark(history)}
+            }
+            Text("Fluctuații observate, nu predicții. Prima captură nu înseamnă deschidere certificată.",fontSize=10.sp,color=Soft)
+        }
+    }
+}
 @Composable private fun SportsSection(activity:MainActivity,token:String,page:String,back:()->Unit,navigate:(String)->Unit){
     var payload by remember(page){mutableStateOf<JSONObject?>(null)}
     var error by remember(page){mutableStateOf("")}
@@ -448,24 +567,42 @@ private fun freshLive(l:JSONObject?):Boolean=l!=null&&!l.isNull("home_score")&&!
     var hours by remember{mutableStateOf("6")}
     var tab by remember(page){mutableStateOf("Toate")}
     var family by remember(page){mutableStateOf("")}
+    var preview by remember(page){mutableStateOf("")}
+    var filter by remember(page){mutableStateOf("Toate")}
     var loading by remember(page){mutableStateOf(false)}
+    var audit by remember(page){mutableStateOf<JSONObject?>(null)}
+    var auditError by remember(page){mutableStateOf("")}
+    var auditBusy by remember(page){mutableStateOf(false)}
+    var auditRev by remember(page){mutableIntStateOf(0)}
     val path=when(page){"top3"->"/api/mobile/cutremur-ranking?hours="+hours;"extrem"->"/api/mobile/cutremur-overview";else->"/api/mobile/competition-calendar"}
     val tint=if(page=="extrem")Red else if(page=="calendar")Green else DnaBlue
     LaunchedEffect(page,token,revision,hours){
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
-        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){loading=true;try{payload=read(path,token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{loading=false};kotlinx.coroutines.delay(if(page=="calendar")300000 else 60000)}}
+        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){loading=true;try{payload=read(path,token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{loading=false};kotlinx.coroutines.delay(if(page=="calendar")300000 else if(page=="top3"&&hours.toInt()<=6)30000 else 60000)}}
     }
-    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(if(page=="extrem")Color(0xFF392A39) else Color(0xFF1A354B),PageBg,PageBg),endY=750f)),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-        item{SectionBar(when(page){"top3"->"TOP 3";"extrem"->"EXTREM";else->"CALENDAR"},back,{revision++},tint)}
-        item{PanelCard{Text(when(page){"top3"->"Mișcări de cote";"extrem"->"Cutremur Extrem";else->"Calendar competițional"},fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint);Text(when(page){"top3"->"Clasament Superbet · vârf istoric pe interval";"extrem"->"Detectorul original · −50% / +100%";else->"Program și acoperire competițională"},fontSize=11.sp,color=Soft)}}
-        if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=tint)}
+    // Same audit endpoint as the original calendar; no new collectors or background polling.
+    LaunchedEffect(page,token,auditRev){if(page=="calendar"&&token.isNotBlank()){auditBusy=true;try{audit=read("/api/mobile/competition-calendar?audit=1",token);auditError=""}catch(e:CancellationException){throw e}catch(_:Exception){auditError="Audit indisponibil"}finally{auditBusy=false}}}
+    BackHandler(enabled=page=="calendar"&&family.isNotBlank()){family="";preview=""}
+    val allFamilies=payload?.optJSONArray("families")?.objs().orEmpty()
+    fun within(r:JSONObject):Boolean{
+        if(filter=="Toate")return true
+        if(r.txt("editorial_state")=="NEEDS_RECHECK")return false
+        val now=System.currentTimeMillis();val days=if(filter=="48h")2L else 7L
+        val ko=millis(r.txt("kickoff_utc"))
+        if(ko>0)return ko in now..(now+days*86400000L)
+        val day=r.txt("match_date");val zone=ZoneId.of("Europe/Bucharest");val today=Instant.ofEpochMilli(now).atZone(zone).toLocalDate();return day.isNotBlank()&&r.txt("match_date_end").ifBlank{day}>=today.toString()&&day<=today.plusDays(days).toString()
+    }
+    val selectedFamily=allFamilies.find{it.txt("family_key")==family}
+    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(if(page=="extrem")Color(0xFF342735) else Color(0xFF1B3448),PageBg,PageBg),endY=650f)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        item{SectionBar(when(page){"top3"->"TOP 3";"extrem"->"EXTREM";else->"CALENDAR"},if(selectedFamily!=null){{family="";preview=""}}else back,{revision++},tint)}
+        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(when(page){"top3"->"Mișcări de cote";"extrem"->"Cutremur Extrem";else->selectedFamily?.txt("competition")?:"Calendar competițional"},fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(when(page){"top3"->"Clasament Superbet · vârf pe interval";"extrem"->"Detectorul original · −50% / +100%";else->"Program și acoperire competițională"},fontSize=11.sp,color=Soft)}}
+        if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
         if(error.isNotBlank())item{Text(error,fontSize=12.sp,color=Gold)}
         if(page=="top3"){
-            item{Segments(listOf("1","3","6","12","24","48"),hours){hours=it;payload=null};Text("Interval în ore",fontSize=10.sp,color=Soft)}
-            val rows=payload?.optJSONArray("rows")?.objs().orEmpty()
-            if(rows.isEmpty())item{PanelCard{Text("Nicio mișcare disponibilă",color=Soft,fontSize=12.sp)}}
-            items(rows){r->PanelCard{SectionTitle(r.txt("fixture").replace("·"," — "),dateTime(r.txt("kickoff_utc")));Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){DnaStat("Scădere",signed(r.number("drop_pct")?.let{-it})+"%",Modifier.weight(1f),Green);DnaStat("Creștere",signed(r.number("rise_pct"))+"%",Modifier.weight(1f),Red)};Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("1","X","2").forEachIndexed{j,n->val a=r.number(listOf("o1","ox","o2")[j]);val b=r.number(listOf("p1","px","p2")[j]);Column(Modifier.weight(1f).clip(R).background(Color(0xFF101A27)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){Text("Cota "+n,fontSize=10.sp,color=Soft);Text(number(b,2),fontSize=20.sp,fontWeight=FontWeight.Bold);Text("de la "+number(a,2),fontSize=10.sp,color=Soft)}}};Text("Vârf "+clock(r.txt("ts"))+" · progres "+number(r.number("progress"),1)+"%",fontSize=11.sp,color=Soft);TextButton(onClick={navigate("event:"+r.txt("sb_event_id"))}){Text("Fișa meciului ›",color=DnaBlue)}}}
-            item{TextButton(onClick={navigate("legacy:top3")}){Text("Clasamentul complet · versiunea originală",fontSize=11.sp,color=Soft)}}
+            item{Segments(listOf("1","3","6","12","24","48"),hours){hours=it;payload=null};val feed=payload?.optJSONObject("feeds")?.optJSONObject("SUPERBET");Text(hours+"h · Superbet "+(feed?.txt("status")?:"—")+" · "+clock(feed?.txt("last_scan").orEmpty()),fontSize=10.sp,color=Soft)}
+            val rows=payload?.optJSONArray("rows")?.objs().orEmpty().take(3)
+            if(rows.isEmpty())item{PanelCard{Text("Nicio inversare eligibilă în interval",color=Soft,fontSize=12.sp)}}
+            rows.forEachIndexed{idx,r->item(key=r.txt("sb_event_id")){RankCard(r,idx,navigate)}}
         }else if(page=="extrem"){
             item{Performance(payload?.optJSONObject("performance"))}
             item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",number(payload.number("pending")),Modifier.weight(1f),Green);DnaStat("Detecții",number(payload.number("total")),Modifier.weight(1f),Red)}}
@@ -474,13 +611,21 @@ private fun freshLive(l:JSONObject?):Boolean=l!=null&&!l.isNull("home_score")&&!
             val points=payload?.optJSONArray("points")?.objs().orEmpty().filter{if(tab=="Active")it.txt("status")!="VERIFICAT" else if(tab=="Arhivă")it.txt("status")=="VERIFICAT" else true}
             val tickets=payload?.optJSONArray("paperTickets")?.objs().orEmpty()
             if(tab!="Arhivă"&&tickets.isNotEmpty())item{PanelCard{SectionTitle("Simulări în curs");tickets.forEach{r->Text(r.txt("fixture").replace("·"," — "),fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("50 lei virtuali · "+r.txt("selection")+" @ "+number(r.number("odds"),2),fontSize=11.sp,color=Soft);if(freshLive(r))Text(r.txt("home_score")+"–"+r.txt("away_score")+" · "+r.txt("minute")+"′",fontSize=17.sp,color=Green)}}}
-            items(points){r->PanelCard{SectionTitle(r.txt("fixture").replace("·"," — "),if(r.txt("status")=="VERIFICAT")"Încheiat" else "În așteptare");Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Scădere",signed(r.number("drop")?.let{-it})+"%",Modifier.weight(1f),Green);DnaStat("Creștere",signed(r.number("rise"))+"%",Modifier.weight(1f),Red)};Text("Detectat "+dateTime(r.txt("detected_utc")),color=Soft,fontSize=11.sp);TextButton(onClick={navigate("event:"+r.txt("event_id"))}){Text("Fișa meciului ›",color=Green)}}}
+            items(points){r->PanelCard{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip("EXTREM",Red);Spacer(Modifier.weight(1f));Text(if(r.txt("status")=="VERIFICAT")"Încheiat" else "În așteptare",fontSize=10.sp,color=Soft)};val names=teams(r.txt("fixture"));MiniTeam(names[0],"1");MiniTeam(names[1],"2");Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(pct(r.number("drop")?.let{-it}),fontSize=20.sp,fontWeight=FontWeight.Bold,color=Green);Text(pct(r.number("rise")),fontSize=20.sp,fontWeight=FontWeight.Bold,color=Red)};Text("Detectat "+dateTime(r.txt("detected_utc")),color=Soft,fontSize=10.sp);SmallAction("Fișa meciului",Modifier.fillMaxWidth()){navigate(eventLink(r))}}}
             item{TextButton(onClick={navigate("legacy:extrem")}){Text("Arhivă completă · radarul original",fontSize=11.sp,color=Soft)}}
         }else{
-            val families=payload?.optJSONArray("families")?.objs().orEmpty()
-            item{PanelCard{SectionTitle("Competiții",families.size.toString());Text("Selectează o competiție pentru programul disponibil.",fontSize=11.sp,color=Soft)}}
-            items(families){f->val id=f.txt("family_key");PanelCard{Row(Modifier.fillMaxWidth().clickable{family=if(family==id)"" else id},verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(f.txt("competition"),fontSize=15.sp,fontWeight=FontWeight.Bold);Text(f.txt("country")+" · "+(f.optJSONArray("fixtures")?.length()?:0)+" meciuri",fontSize=11.sp,color=Soft)};Text(if(family==id)"⌃" else "›",fontSize=22.sp,color=Green)};if(family==id){f.optJSONArray("fixtures")?.objs().orEmpty().forEach{r->HorizontalDivider(color=Color.White.copy(alpha=.09f));Text(r.txt("fixture").replace("·"," — "),fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text(dateTime(r.txt("kickoff_utc").ifBlank{r.txt("match_date")})+" · "+if(r.txt("kind")=="external")"Program extern" else "Catalog SB",fontSize=11.sp,color=Soft);if(r.txt("event_id").matches(Regex("[0-9]{1,16}")))TextButton(onClick={navigate("event:"+r.txt("event_id"))}){Text("Fișa meciului ›",color=Green)}}}}}
-            item{TextButton(onClick={navigate("legacy:calendar")}){Text("Calendar complet · surse și grafice originale",fontSize=11.sp,color=Soft)}}
+            item{Segments(listOf("48h","7 zile","Toate"),filter){filter=it;family="";preview=""}}
+            if(selectedFamily==null){
+                item{PanelCard{val counts=payload?.optJSONObject("counts");Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){DnaStat("Competiții",allFamilies.size.toString(),Modifier.weight(1f),Green);DnaStat("Catalog",number(counts.number("catalog")),Modifier.weight(1f),Green);DnaStat("Externe",number(counts.number("external")),Modifier.weight(1f),Green)}}}
+                item{CalendarAuditCard(audit,auditBusy,auditError,{auditRev++},navigate)}
+                allFamilies.filter{f->filter=="Toate"||f.optJSONArray("fixtures")?.objs().orEmpty().any{within(it)}||within(JSONObject().put("match_date",f.txt("upcoming_window")).put("match_date_end",f.txt("next_end_date")))}.forEach{f->val id=f.txt("family_key");val matches=f.optJSONArray("fixtures")?.objs().orEmpty().filter{within(it)};item(key="family:"+id){PanelCard(Modifier.clickable{family=id;preview=""}){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(35.dp).clip(RoundedCornerShape(10.dp)).background(Green.copy(alpha=.13f)),contentAlignment=Alignment.Center){Text(f.txt("country").take(2).uppercase(Locale.ROOT),fontSize=12.sp,color=Green,fontWeight=FontWeight.Bold)};Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)){Text(f.txt("competition"),fontSize=14.sp,fontWeight=FontWeight.Bold);Text(f.txt("country")+" · "+matchCount(matches.size),fontSize=11.sp,color=Soft);Text("Istoric "+f.optInt("historical_count")+" Extrem · "+prettyDate(f.txt("first_fixture").ifBlank{f.txt("upcoming_window")}),fontSize=10.sp,color=Soft)};Text("›",fontSize=21.sp,color=Green)}}}}
+            }else{
+                val matches=selectedFamily.optJSONArray("fixtures")?.objs().orEmpty().filter{within(it)}
+                item{TextButton(onClick={family="";preview=""}){Text("‹ Toate competițiile",color=Green)}}
+                if(matches.isEmpty())item{PanelCard{Text("Niciun meci disponibil în interval",color=Soft,fontSize=12.sp)}}
+                items(matches){r->val id=r.txt("event_id");val k=id+"|"+r.txt("kickoff_utc");val linked=id.matches(Regex("[0-9]{1,16}"));PanelCard(Modifier.animateContentSize()){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(prettyDate(r.txt("kickoff_utc").ifBlank{r.txt("match_date")}),fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Chip(if(linked)"CATALOG SB" else if(r.txt("editorial_state")=="NEEDS_RECHECK")"De reverificat" else "Program extern",if(linked)Green else Gold)};val n=teams(r.txt("fixture"));MiniTeam(n[0],"1");MiniTeam(n[1],"2");if(linked){Text("ID SB "+id+" · "+r.txt("market_status"),fontSize=10.sp,color=Soft);if(r.optInt("has_news")==1||r.optBoolean("has_news"))Text("Știri în dosar",fontSize=10.sp,color=DnaBlue);if(r.optInt("has_lineups")==1||r.optBoolean("has_lineups"))Text("Echipe disponibile",fontSize=10.sp,color=Green);Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){SmallAction(if(preview==k)"Ascunde"else "Grafic / știri",Modifier.weight(1f)){preview=if(preview==k)""else k};SmallAction("Fișă",Modifier.weight(1f)){navigate(eventLink(r))}};AnimatedVisibility(preview==k){CalendarPreview(r,token)}}else{Text("Fără asociere SB confirmată",fontSize=11.sp,color=Soft)}}}
+            }
+            item{TextButton(onClick={navigate("legacy:calendar")}){Text("Calendar complet · surse originale",fontSize=11.sp,color=Soft)}}
         }
     }
 }
