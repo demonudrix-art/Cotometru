@@ -353,7 +353,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
         item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp)).background(Brush.linearGradient(listOf(Color(0xFF22536B),Color(0xFF302A50)))).border(1.dp,DnaBlue.copy(alpha=.25f),RoundedCornerShape(23.dp)).padding(18.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
             Text("SB RADAR · MARKET INTELLIGENCE",fontSize=10.sp,color=DnaBlue,fontWeight=FontWeight.Bold,letterSpacing=1.1.sp)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Market DNA",fontSize=30.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Canvas(Modifier.size(46.dp)){for(i in 0..10){val t=i/10f;val x=size.width*(.5f+.31f*kotlin.math.sin(t*6.283185f));val y=size.height*t;drawCircle(DnaBlue,2.dp.toPx(),Offset(x,y));drawCircle(DnaBlue,2.dp.toPx(),Offset(size.width-x,y));if(i%2==0)drawLine(DnaBlue.copy(alpha=.6f),Offset(x,y),Offset(size.width-x,y),1.3.dp.toPx())}}}
-            Text("Anomaly · Similarity · Matrix Profile",fontSize=12.sp,color=Soft)
+            Text("Fusion V3 · Similarity · Temporal · Matrix",fontSize=12.sp,color=Soft)
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){Chip(if(payload==null)"Neconfirmat" else if(health?.txt("status")=="OK"&&payload?.optJSONObject("config")?.optInt("enabled")==1)"● Activ · sincronizat" else health?.txt("status")?.ifBlank{"Neconfirmat"}?:"Neconfirmat",if(health?.txt("status")=="OK")Green else Gold);Text(clock(health?.txt("checked_utc").orEmpty()),fontSize=10.sp,color=Soft)}
         }}
         if(refreshing)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=DnaBlue)}
@@ -363,6 +363,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
             Text(number(perf.number("total"))+" detecții · "+number(perf.number("simulations"))+" simulări",fontSize=11.sp,color=Soft)
             Text("Referință statistică: favorit curent. Exclusiv virtual; fără predicție validată.",fontSize=10.sp,color=Soft)
         }}
+        item{FusionStatus(payload?.optJSONObject("temporal"),token)}
         item{Segments(listOf("Meciuri","LIVE","Urmează","Arhivă"),tab){tab=it}}
         if(shown.isEmpty())item{PanelCard{Text(if(payload==null)"Date indisponibile" else "Nicio înregistrare în această secțiune",color=Soft,fontSize=13.sp)}}
         shown.groupBy{r->sportState(r,live.find{identity(it)==identity(r)})}.forEach{(state,rows)->
@@ -448,6 +449,83 @@ private fun sportGroup(s:String)=when(s){"LIVE"->"● MECIURI LIVE";"UPCOMING"->
         Text("Context documentat, nu explicație cauzală demonstrată a mișcării cotelor.",fontSize=10.sp,color=Soft)
     }
 }
+
+private fun fusionLabel(s:String)=when(s){"KNOWN_PATTERN"->"Tipar cunoscut";"MIXED_EVIDENCE"->"Dovezi mixte";"CORROBORATED_ANOMALY"->"Anomalie coroborată";"TEMPORAL_ANOMALY"->"Raritate temporală";"CHECKPOINT_ANOMALY"->"Anomalie la checkpoint";"DATA_INSUFFICIENT"->"Date insuficiente";else->"Neclasificat"}
+private fun rarityLabel(s:String)=when(s){"ANOMALY_CALIBRATION_REJECTED"->"Calibrare respinsă · fără vot";"RARE_TEMPORAL_PATTERN"->"Raritate peste prag";"WITHIN_REFERENCE"->"În intervalul de referință";"INSUFFICIENT_FEATURES"->"Caracteristici insuficiente";else->"Necalibrat / indisponibil"}
+@Composable private fun FusionEvidence(f:JSONObject?){
+    val similarity=f?.optJSONObject("similarity");val temporal=f?.optJSONObject("temporal");val checkpoint=f?.optJSONObject("checkpoint");val matrix=f?.optJSONObject("matrix");val cp=f?.optJSONObject("change_point")
+    PanelCard{
+        SectionTitle("DNA Fusion V3","Dovezi separate")
+        if(f==null){Text("Fuziune încă indisponibilă",color=Soft,fontSize=12.sp);return@PanelCard}
+        Text(fusionLabel(f.txt("state")),fontSize=22.sp,fontWeight=FontWeight.Bold,color=if(f.txt("state")=="KNOWN_PATTERN")Green else DnaBlue)
+        Text("Temporal Anomaly · "+rarityLabel(temporal?.txt("status").orEmpty()),fontSize=12.sp,color=Gold)
+        Text("DNA Similarity · "+when(similarity?.txt("status")){"KNOWN_PATTERN"->"Tipar cunoscut";"NOT_CLOSE"->"Niciun tipar suficient de apropiat";else->"Date insuficiente"},fontSize=12.sp,color=Green)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){DnaStat("Distanță",number(similarity.number("distance"),3),Modifier.weight(1f));DnaStat("Prag",number(similarity.number("threshold"),3),Modifier.weight(1f))}
+        if(checkpoint!=null){Text("IF / LOF / DTW · "+checkpoint.txt("votes")+"/3 · "+if(checkpoint.optBoolean("contemporary"))"Contemporan"else "Dovadă istorică",fontSize=12.sp,color=DnaBlue);Text("Captură "+dateTime(checkpoint.txt("quote_utc")),fontSize=10.sp,color=Soft)}
+        if(cp!=null)Text("Change Point · "+number(cp.number("value"),3)+" / "+number(cp.number("threshold"),3)+" · descriptiv",fontSize=11.sp,color=Soft)
+        matrix?.optJSONArray("windows")?.objs().orEmpty().forEach{w->Text("Matrix "+w.txt("window_min")+" min · "+matrixLabel(w.txt("status"))+" · descriptiv",fontSize=11.sp,color=Soft)}
+        val n=similarity?.optJSONArray("neighbors")?.objs().orEmpty()
+        if(n.isNotEmpty()){Text("Vecini temporali istorici",fontSize=12.sp,fontWeight=FontWeight.SemiBold);n.forEach{q->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(q.txt("fixture").ifBlank{"Meci #"+q.txt("event_id")},fontSize=11.sp,modifier=Modifier.weight(1f));Text(number(q.number("distance"),3),fontSize=11.sp,color=Soft)}}}
+        Text("Observație statistică, nu predicție. Fără alertă sau simulare nouă din Fusion.",fontSize=10.sp,color=Soft)
+    }
+}
+@Composable private fun TemporalPanel(t:JSONObject?){
+    val o=t?.optJSONObject("observation");val f=o?.optJSONObject("features")
+    PanelCard{
+        SectionTitle("ADN temporal","1 · X · 2")
+        if(o?.txt("status")!="EVALUATED"||f==null){Text("Capturi insuficiente sau analiză încă indisponibilă.",fontSize=12.sp,color=Soft);return@PanelCard}
+        val quality=f.optJSONObject("quality")
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(quality?.txt("captures").orEmpty()+" capturi",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Chip(if(quality?.txt("origin")=="ORIGIN_VERIFIED")"Origine verificată" else "Origine neconfirmată",Gold)}
+        Text("Evaluat "+dateTime(o.txt("checked_utc"))+" · Cote "+dateTime(o.txt("quote_utc")),fontSize=10.sp,color=Soft)
+        val rows=listOf("Viteză maximă · pp/min" to f.optJSONObject("velocity")?.optJSONArray("max_abs_pp_min"),"Viteză cote · %/min" to f.optJSONObject("velocity")?.optJSONArray("max_abs_odds_pct_min"),"Accelerație · pp/min²" to f.optJSONObject("acceleration")?.optJSONArray("max_abs_pp_min2"),"Oscilații/oră" to f.optJSONObject("oscillation")?.optJSONArray("per_hour"),"Stabilizare · minute" to f.optJSONObject("stabilization")?.optJSONArray("per_selection_minutes"))
+        rows.forEach{(n,a)->Text(n,fontSize=11.sp,color=Soft,fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("1","X","2").forEachIndexed{j,label->Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27)).padding(8.dp)){Text(label,fontSize=10.sp,color=Soft);Text(number(a?.optDouble(j)?.takeIf{it.isFinite()},3),fontSize=16.sp,fontWeight=FontWeight.Bold,color=DnaBlue)}}}}
+        HorizontalDivider(color=Color.White.copy(alpha=.08f))
+        Text("Ordinea mișcărilor observate",fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+        val moves=f.optJSONArray("movement_order")?.objs().orEmpty()
+        if(moves.isEmpty())Text("Nicio mișcare peste prag",fontSize=11.sp,color=Soft)
+        moves.forEach{m->Text(m.txt("selection")+" · "+(if(m.txt("direction")=="UP")"Probabilitate în creștere"else "Probabilitate în scădere")+" · "+dateTime(m.txt("observed_utc")),fontSize=11.sp,color=Soft)}
+        val inv=f.optJSONObject("inversion");val first=inv?.optJSONObject("first")
+        Text("Inversări observate: "+(inv?.txt("count")?:"—"),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+        if(first!=null){Text(first.txt("from")+" → "+first.txt("to")+" · între "+dateTime(first.txt("interval_start_utc"))+" și "+dateTime(first.txt("observed_utc")),fontSize=11.sp,color=DnaBlue)}
+        Text("Momentul exact dintre două capturi nu poate fi confirmat.",fontSize=10.sp,color=Soft)
+        val c=f.optJSONObject("correlation");val m=f.optJSONObject("margin")
+        Text("Corelații 1–X / 1–2 / X–2",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+        Text(listOf("one_x","one_two","x_two").joinToString("  /  "){number(c.number(it),3)},fontSize=16.sp,color=DnaBlue,fontWeight=FontWeight.Bold)
+        Text("Marjă · "+number(m.number("first_pct"),2)+"% → "+number(m.number("last_pct"),2)+"% · "+signed(m.number("delta_pp"),2)+" pp",fontSize=12.sp,color=Soft)
+        Text("Stabilizare observată: "+number(f.optJSONObject("stabilization").number("observed_minutes"),1)+" min. Pauze >30 min: "+quality?.txt("gaps_over_30min").orEmpty()+".",fontSize=10.sp,color=Soft)
+        if(quality?.optBoolean("truncated")==true)Text("Istoric trunchiat: analiza nu este completă.",fontSize=11.sp,color=Gold)
+    }
+    FusionEvidence(f?.optJSONObject("fusion"))
+}
+@Composable private fun FusionStatus(t:JSONObject?,token:String){
+    val models=t?.optJSONArray("models")?.objs().orEmpty();val beats=t?.optJSONArray("heartbeat")?.objs().orEmpty();val findings=t?.optJSONArray("findings")?.objs().orEmpty();val health=t?.optJSONObject("health")
+    var expanded by remember{mutableStateOf(false)}
+    PanelCard{
+        SectionTitle("DNA Fusion V3","Motor temporal")
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){DnaStat("Similarity",models.count{it.optInt("similarity_validated")==1}.toString()+"/3",Modifier.weight(1f),Green);DnaStat("Anomaly",models.count{it.optInt("anomaly_validated")==1}.toString()+"/3",Modifier.weight(1f),Gold);DnaStat("Puls 1 min",beats.count{it.txt("trigger_kind")=="CRON_MINUTE"&&it.txt("status")=="OK"}.toString()+"/"+beats.size,Modifier.weight(1f))}
+        Text("Ultima evaluare "+dateTime(health?.txt("checked_utc").orEmpty())+" · "+health?.txt("status").orEmpty(),fontSize=10.sp,color=Soft)
+        Text("Raritatea nevalidată nu votează. Similaritatea este informativă.",fontSize=10.sp,color=Soft)
+        TextButton(onClick={expanded=!expanded}){Text(if(expanded)"Ascunde modelele"else "Calibrare și validare ›",color=DnaBlue)}
+        if(expanded)models.forEach{m->val a=m.optJSONObject("metrics");Text(when(m.txt("band")){"T0_30"->"0–30 min";"T30_180"->"30–180 min";else->"3–24h"},fontWeight=FontWeight.Bold,fontSize=12.sp);Text("Train "+m.optJSONObject("metrics")?.txt("train").orEmpty()+" · Test "+a?.txt("holdout").orEmpty()+" · Similarity "+number(a.number("similarity_rate")?.times(100),1)+"%",fontSize=10.sp,color=Soft);Text("Raritate în test "+number(a.number("anomaly_rate")?.times(100),1)+"% · "+if(m.optInt("anomaly_validated")==1)"Validată"else "Respinsă",fontSize=10.sp,color=Gold)}
+    }
+    if(findings.isNotEmpty()){
+        Text("OBSERVAȚII FUSION · FĂRĂ BILET NOU",fontSize=11.sp,color=DnaBlue,fontWeight=FontWeight.Bold)
+        findings.forEach{r->
+            var open by remember(identity(r)){mutableStateOf(false)}
+            var detail by remember(identity(r)){mutableStateOf<JSONObject?>(null)}
+            var problem by remember(identity(r)){mutableStateOf("")}
+            LaunchedEffect(open,identity(r),r.txt("checked_utc")){if(open){try{detail=read("/api/mobile/market-dna?temporal_only=1&event_id="+r.txt("event_id")+"&kickoff_utc="+Uri.encode(r.txt("kickoff_utc")),token).optJSONObject("temporal");problem=""}catch(e:CancellationException){throw e}catch(_:Exception){problem="Fișa temporală indisponibilă"}}}
+            PanelCard(Modifier.clickable{open=!open}){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(fusionLabel(r.txt("state")),fontSize=11.sp,color=Green,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(hourStamp(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)}
+                Text(r.txt("fixture").replace("·"," — "),fontSize=16.sp,fontWeight=FontWeight.Bold)
+                Text("Dovezi observate · "+dateTime(r.txt("checked_utc")),fontSize=10.sp,color=Soft)
+                Text(if(open)"Închide fișa temporală"else "Fișa temporală ›",fontSize=11.sp,color=DnaBlue)
+            }
+            if(open){if(problem.isNotBlank())Text(problem,fontSize=11.sp,color=Gold);TemporalPanel(detail)}
+        }
+    }
+}
+
 @Composable private fun DnaDetail(r:JSONObject,l:JSONObject?,token:String,back:()->Unit){
     var detail by remember(identity(r)){mutableStateOf<JSONObject?>(null)}
     var problem by remember(identity(r)){mutableStateOf("")}
@@ -459,6 +537,7 @@ private fun sportGroup(s:String)=when(s){"LIVE"->"● MECIURI LIVE";"UPCOMING"->
         item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=back){Text("‹ Market DNA",color=DnaBlue)};Spacer(Modifier.weight(1f));Text("FIȘA ADN",fontSize=12.sp,color=Soft);TextButton(onClick={retry++}){Text("↻",color=DnaBlue)}}}
         item{DnaMatchCard(r,l)}
         item{Segments(listOf("Rezumat","Cote","ADN","Știri","XI"),section){section=it}}
+        if(section=="ADN")item{TemporalPanel(detail?.optJSONObject("temporal"))}
         if(section=="Rezumat"||section=="Știri"||section=="XI")item{EditorialPanel(detail?.optJSONObject("editorial"),section)}
         if(problem.isNotBlank())item{Text(problem,color=Gold,fontSize=11.sp)}
         if(section=="Rezumat"||section=="Cote")item{PanelCard{SectionTitle("Prima detecție","T−"+r.txt("cut_min")+" min");Text("Consens "+r.txt("votes")+"/3",fontSize=20.sp,fontWeight=FontWeight.Bold,color=DnaBlue);Text(if(p?.txt("origin_quality")=="ORIGIN_VERIFIED")"Origine verificată" else "Prima captură disponibilă · origine neconfirmată",fontSize=11.sp,color=Soft)
