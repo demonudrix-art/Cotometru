@@ -1,0 +1,2 @@
+# RC31 Market Language
+Native dictionary fetched on demand from the existing authenticated API. Match ADN panel displays statistical family membership, distances, profile, source timestamps, and model revision. Historical recognition is not predictive accuracy. No changes to detectors, odds collection, notifications, or virtual simulations. RC30 widget retained.
