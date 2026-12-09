@@ -14,7 +14,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static void render(Context c,AppWidgetManager m,int id){
    SmartRadar.State s=SmartRadar.current(c);RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.sports_match_widget);
    v.setInt(R.id.radar_widget_root,"setBackgroundResource",RadarSurface.transparent(c)?android.R.color.transparent:R.drawable.sports_widget_bg);
-   int accent="EXTREME".equals(s.mode)?0xffff8f97:"STALE".equals(s.mode)||"SCHEDULED".equals(s.mode)?0xffffcb80:0xff9bebd6;
+   int accent="dna".equals(s.section)?0xff83d7ff:"EXTREME".equals(s.mode)?0xffff8f97:"STALE".equals(s.mode)||"SCHEDULED".equals(s.mode)?0xffffcb80:0xff9bebd6;
    v.setTextViewText(R.id.smart_title,s.title);v.setTextColor(R.id.smart_title,accent);
    v.setTextViewText(R.id.smart_stamp,s.stamp);
    v.setTextViewText(R.id.smart_fixture,s.fixture);v.setTextViewText(R.id.smart_value,s.value);v.setTextColor(R.id.smart_value,accent);

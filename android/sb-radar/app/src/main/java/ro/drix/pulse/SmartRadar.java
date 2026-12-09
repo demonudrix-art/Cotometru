@@ -22,7 +22,7 @@ final class SmartRadar {
  static JSONObject event(Context c){try{return new JSONObject(p(c).getString("event","{}"));}catch(Exception e){return new JSONObject();}}
  static synchronized void acceptRows(Context c,JSONArray rows){
    JSONArray filtered=new JSONArray();
-   for(int i=0;i<Math.min(rows.length(),20);i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&validId(text(r,"event_id")))filtered.put(r);}
+   for(int i=0;i<Math.min(rows.length(),40);i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&validId(text(r,"event_id")))filtered.put(r);}
    p(c).edit().putString("liveRows",filtered.toString()).putLong("liveAt",now()).putBoolean("error",false).apply();
  }
  static synchronized void unavailable(Context c){p(c).edit().putBoolean("error",true).apply();}
@@ -31,7 +31,8 @@ final class SmartRadar {
    if(!validId(id))return;
    boolean paper="PAPER_WIN".equals(stage)||"PAPER_LOSS".equals(stage);
    if(paper&&(!"true".equals(d.get("paper_only"))||!"CUTREMUR".equals(d.get("filter_id"))))return;
-   if(!paper&&!"CUTREMUR_PREMATCH_INFO".equals(stage)&&!"CUTREMUR_MATCH_START".equals(stage))return;
+   boolean dna="MARKET_DNA_INFO".equals(stage)&&"MARKET_DNA".equals(d.get("source"))&&"true".equals(d.get("paper_only"))&&"true".equals(d.get("no_auto_bet"));
+   if(!paper&&!dna&&!"CUTREMUR_PREMATCH_INFO".equals(stage)&&!"CUTREMUR_MATCH_START".equals(stage))return;
    if("CUTREMUR_MATCH_START".equals(stage)&&!"true".equals(d.get("paper_only")))return;
    try{
      JSONObject obj=new JSONObject().put("stage",stage).put("id",id).put("at",now())
@@ -67,7 +68,7 @@ final class SmartRadar {
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
    int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
-   String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"Radar");}
+   String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
  }
  static State current(Context c){
@@ -83,10 +84,11 @@ final class SmartRadar {
      active++;
      if(q<rank||(q==rank&&focus!=null&&ko<time(text(focus,"kickoff_utc")))){rank=q;focus=r;}
    }
+   boolean dnaAlert=recent(at,600000L)&&"MARKET_DNA_INFO".equals(stage);
    boolean newAlert=recent(at,600000L)&&"CUTREMUR_PREMATCH_INFO".equals(stage);
    boolean startNotice=recent(at,300000L)&&"CUTREMUR_MATCH_START".equals(stage);
    if(focus!=null&&rank==0){
-     s.mode="LIVE";s.title="CUTREMUR · LIVE";s.fixture=fixture(focus);s.id=text(focus,"event_id");s.extra=Math.max(0,active-1);
+     boolean dna="MARKET_DNA".equals(text(focus,"source"));s.mode="LIVE";s.title=dna?"MARKET DNA · LIVE":"CUTREMUR · LIVE";if(dna)s.section="dna";s.fixture=fixture(focus);s.id=text(focus,"event_id");s.extra=Math.max(0,active-1);
      s.value=pair(focus,"home_score","away_score");s.observed=time(text(focus,"live_utc"));String minute=num(focus,"minute");
      boolean ht="HT".equals(text(focus,"period"));s.stamp=ht?"PAUZĂ":"—".equals(minute)?"LIVE":minute+"′";
      s.progress=ht?50:Math.min(100,Math.max(0,focus.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);
@@ -94,18 +96,21 @@ final class SmartRadar {
      if(recent(time(text(focus,"stats_utc")),120000L)&&time(text(focus,"stats_utc"))>=time(text(focus,"kickoff_utc"))){s.shots=pair(focus,"shots_home","shots_away");s.onTarget=pair(focus,"shots_on_home","shots_on_away");}
      s.detail=ticket(focus)+" · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
    }
+   if(dnaAlert&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
+     s.mode="DNA";s.title="MARKET DNA · NOU";s.section="dna";s.id=noticeId;s.fixture=text(notice,"fixture");s.value="DNA";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
+   }
    if((newAlert||startNotice)&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
      s.mode="EXTREME";s.title=newAlert?"CUTREMUR EXTREM · NOU":"CUTREMUR · START";s.id=noticeId;s.fixture=text(notice,"fixture");if(s.fixture.isEmpty())s.fixture="Detecție #"+noticeId;
      s.value=newAlert?"EXTREM":"START";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
    }
    if(focus!=null){
-     s.id=text(focus,"event_id");s.fixture=fixture(focus);s.extra=Math.max(0,active-1);
+     boolean dna="MARKET_DNA".equals(text(focus,"source"));if(dna)s.section="dna";String label=dna?"MARKET DNA":"CUTREMUR";s.id=text(focus,"event_id");s.fixture=fixture(focus);s.extra=Math.max(0,active-1);
      long ko=time(text(focus,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
-     if(!monitorFresh){s.mode="STALE";s.title="CUTREMUR · DATE VECHI";s.value="—";s.stamp=clock(s.observed);s.detail="Ultima stare cunoscută · sincronizare necesară";return s;}
+     if(!monitorFresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.value="—";s.stamp=clock(s.observed);s.detail="Ultima stare cunoscută · sincronizare necesară";return s;}
      if(ko>now()){
-       s.mode="SCHEDULED";s.title="CUTREMUR · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.detail=ticket(focus)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
+       s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=eta(ko);s.stamp=clock(ko);s.detail=ticket(focus)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
      }
-     s.mode="STALE";s.title="CUTREMUR · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(time(text(focus,"live_utc")));s.detail="Date live neconfirmate";return s;
+     s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(time(text(focus,"live_utc")));s.detail="Date live neconfirmate";return s;
    }
    if(finalNotice){
      s.mode="FINAL";s.title="PAPER_WIN".equals(stage)?"REZULTAT SIMULAT · WIN":"REZULTAT SIMULAT · LOSS";

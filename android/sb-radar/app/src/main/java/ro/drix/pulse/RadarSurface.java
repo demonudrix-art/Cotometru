@@ -146,7 +146,8 @@ final class RadarSurface{
  }
  static PendingIntent open(Context c,String section,String event){
    String url=MainActivity.BASE+"/app?tab=cutremur&section="+section;
-   if(event.matches("[0-9]{1,16}"))url=MainActivity.BASE+"/app?tab=cutremur&cutremur=1&event_id="+event;
+   if("dna".equals(section))url=MainActivity.BASE+"/app?tab=cutremur&section=dna";
+   else if(event.matches("[0-9]{1,16}"))url=MainActivity.BASE+"/app?tab=cutremur&cutremur=1&event_id="+event;
    Intent i=new Intent(c,MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
    return PendingIntent.getActivity(c,(section+event).hashCode(),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
  }

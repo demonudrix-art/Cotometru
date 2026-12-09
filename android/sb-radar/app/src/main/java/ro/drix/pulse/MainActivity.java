@@ -479,7 +479,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     matchCenterShown=false;if(orionWinterSleigh!=null){orionWinterSleigh.stop();orionWinterSleigh.setCompact(false);}if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
     if(web!=null){web.setVisibility(View.VISIBLE);web.onResume();}
   }
-  private void showComposeCutremur(String eventId){
+  private void showComposeCutremur(String eventId){showComposeCutremur(eventId,"monitor");}
+  private void showComposeCutremur(String eventId,String initialSection){
     closeNativeMatch();
     if(nativeSurface==null||isFinishing()||token(this).isEmpty())return;
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
@@ -492,7 +493,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeSportsView=SportsNativeHome.create(this,section->openSportsSection(section),()->{
       prefs.edit().putBoolean("native_home_enabled",false).apply();
       openLegacyCutremur(null);
-    });
+    },initialSection);
     nativeSurface.addView(nativeSportsView,new FrameLayout.LayoutParams(-1,-1));
     if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeSportsView;next.post(()->{if(next==nativeSportsView)sportsMotion.reveal(next);});}
     showNativeTabs(true);
@@ -531,7 +532,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(sportsMotion!=null)sportsMotion.reveal(web);
   }
   private void openSportsSection(String section){
-    if(section==null||!java.util.Arrays.asList("top3","breaking","news","radar","archive").contains(section))return;
+    if(section==null||!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna").contains(section))return;
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
     web.loadUrl(BASE+"/app?tab=cutremur&section="+section);
@@ -578,6 +579,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
     String tab="cutremur",id=null,bet=null;
     Uri u=intent==null?null:intent.getData();
+    boolean dnaIntent=(intent!=null&&"MARKET_DNA_INFO".equals(intent.getStringExtra("stage")))||(u!=null&&isAppWebPage(u.toString())&&"dna".equals(u.getQueryParameter("section")));
+    if(dnaIntent&&!token(this).isEmpty()){closeComposeCutremur();showComposeCutremur(null,"dna");return;}
     if(u!=null){tab="cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))?"cutremur":"slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
     else if(intent!=null){
       // FCM notification payloads from Android's system tray have extras, not a URI.
@@ -590,7 +593,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     String path="/app?tab="+tab;
     if(u!=null&&"cutremur".equals(tab)&&id==null){
       String section=u.getQueryParameter("section");
-      if(section!=null&&java.util.Arrays.asList("top3","breaking","news","radar","archive").contains(section))path+="&section="+section;
+      if(section!=null&&java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna").contains(section))path+="&section="+section;
     }
     if(id!=null&&id.matches("[0-9]{1,16}"))path+="&event_id="+id;
     if("cutremur".equals(tab)&&id!=null&&id.matches("[0-9]{1,16}"))path+="&cutremur=1";
