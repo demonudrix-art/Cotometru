@@ -555,7 +555,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   private void openSportsSection(String section){
     if(section==null)return;
     String path;
-    if(section.startsWith("event:")){String[] target=section.substring(6).split(":",2);if(!target[0].matches("[0-9]{1,16}"))return;String view=target.length>1&&java.util.Arrays.asList("live","chart","news","replay").contains(target[1])?target[1]:"live";if(nativeSportsView!=null){showNativeMatch(target[0],target[0],view);return;}path="/app?tab=cutremur&cutremur=1&event_id="+target[0]+"&native_classic=1&view="+view;}
+    if(section.startsWith("event:")){String[] target=section.substring(6).split(":",2);if(!target[0].matches("[0-9]{1,16}"))return;String view=target.length>1&&java.util.Arrays.asList("live","chart","news","replay").contains(target[1])?target[1]:"live";path="/app?tab=cutremur&cutremur=1&event_id="+target[0]+"&native_classic=1&view="+view;}
     else{String target=section.startsWith("legacy:")?section.substring(7):section;if(!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna","calendar").contains(target))return;path="/app?tab=cutremur&section="+target+"&native_classic=1";}
     if(nativeSportsView!=null)nativeSportsReturnSection=nativeSportsSection;
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
