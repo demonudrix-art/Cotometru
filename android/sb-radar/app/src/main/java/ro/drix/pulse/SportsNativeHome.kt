@@ -135,11 +135,12 @@ object SportsNativeHome {
     // Exactly one route is composed at a time: no outgoing BackHandler remains active.
     key(page){
         when(page){
-            "dna"->MarketDnaPage(activity,token,{page="monitor"})
+            "dna"->MarketDnaPage(activity,token,{page="monitor"},openPuls={page="puls"})
+            "puls"->PulsV5Page(activity,token,{page="monitor"},navigate)
             "external"->ExternalExtremePage(activity,token,{page="monitor"},navigate)
             "news-intelligence"->NewsIntelligencePage(activity,token,{page="monitor"},navigate)
             "top3","extrem","calendar"->SportsSection(activity,token,page,{page="monitor"},navigate)
-            else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},page.substringAfter(":")) else MonitorPage(activity,token,navigate,classic){page=it}
+            else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},page.substringAfter(":"),openPuls={page="puls"}) else MonitorPage(activity,token,navigate,classic){page=it}
         }
     }
 }
@@ -162,7 +163,7 @@ object SportsNativeHome {
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
-    fun open(p:String){if(p in listOf("dna","top3","extrem","calendar","external","news-intelligence"))selectPage(p) else if(p!="monitor")navigate(p)}
+    fun open(p:String){if(p in listOf("dna","puls","top3","extrem","calendar","external","news-intelligence"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -210,6 +211,7 @@ object SportsNativeHome {
                     AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
                         hItems.chunked(2).forEach{items->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){items.forEach{item->Column(Modifier.weight(1f).clip(R).background(Panel).padding(8.dp)){Text(item.txt("label"),fontSize=11.sp,fontWeight=FontWeight.Bold);Text(stateText(item.txt("status")),color=stateColor(item.txt("status")),fontSize=10.sp);Text(item.txt("detail"),color=Soft,fontSize=10.sp)}};if(items.size==1)Spacer(Modifier.weight(1f))}}}}
                     NavCard("dna","Market DNA","Anomaly · Similarity · Matrix",Color(0xFF246A85),Color(0xFF302553),Color(0xFFB0E8FF)){open("dna")}
+                    NavCard("dna","PULS V5","Experimental · 50 lei virtuali · arhivă",Color(0xFF493768),Color(0xFF302553),PulsPurple){open("puls")}
                     NavCard("top3","Top 3 · Mișcări de cote","Clasament · fișe · replay",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
                     NavCard("external","Cutremur Extrem · Extern","Alți operatori · dosare · arhivă",Color(0xFF485477),Color(0xFF233F58),Color(0xFFC1D8FF)){open("external")}
@@ -316,7 +318,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     }
 }
 @Composable private fun DnaStat(label:String,value:String,modifier:Modifier,tint:Color=DnaBlue){Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF101A27)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(label,fontSize=10.sp,color=Soft);AnimatedContent(targetState=value,label="stat"){v->Text(v,fontSize=20.sp,fontWeight=FontWeight.Bold,color=tint,maxLines=2)}}}
-@Composable private fun MarketDnaPage(activity:MainActivity,token:String,back:()->Unit,initialEvent:String=""){
+@Composable private fun MarketDnaPage(activity:MainActivity,token:String,back:()->Unit,initialEvent:String="",openPuls:()->Unit={}){
     var payload by remember{mutableStateOf<JSONObject?>(null)}
     var error by remember{mutableStateOf("")}
     var refreshing by remember{mutableStateOf(false)}
@@ -421,6 +423,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
             item{FusionArchive(token,revision){r->observation=r}}
         }
         if(area=="Motor"){
+            item{PanelCard(Modifier.sportsTap{openPuls()}){SectionTitle("PULS V5  ›","Cercetare");Text("Arhivă proprie · validare prospectivă · 50 lei virtuali",fontSize=12.sp,color=PulsPurple)}}
             item{ShadowLab(token,revision)}
             item{FusionStatus(payload?.optJSONObject("temporal"),token)}
             item{PanelCard{SectionTitle("Actualitatea motorului","Nu este test FCM");Text("Checkpoint · "+if(engineFresh)"actualizat" else "neconfirmat sau expirat",fontSize=13.sp,color=if(engineFresh)Green else Gold);Text("Temporal · "+if(temporalFresh)"actualizat" else "neconfirmat sau expirat",fontSize=13.sp,color=if(temporalFresh)Green else Gold);Text("Sănătatea motorului nu confirmă livrarea notificărilor pe telefon.",fontSize=11.sp,color=Soft)}}
@@ -1280,6 +1283,91 @@ private fun newsOrigin(s:String)=when(s){
     val progress by animateFloatAsState((count.toFloat()/target.coerceAtLeast(1)).coerceIn(0f,1f),label="lab sample")
     LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),color=tint,trackColor=Color(0xFF29394B))
 }
+
+private val PulsPurple=Color(0xFFA78BFA)
+private fun pulsDirection(v:String)=when(v){"1"->"A · Gazde";"X"->"X · Egal";"2"->"B · Oaspeți";else->"—"}
+@Composable private fun PulsV5Page(activity:MainActivity,token:String,back:()->Unit,navigate:(String)->Unit){
+    var data by remember(token){mutableStateOf<JSONObject?>(null)}
+    var error by remember(token){mutableStateOf("")}
+    var refreshing by remember{mutableStateOf(false)}
+    var revision by remember{mutableIntStateOf(0)}
+    var filter by remember{mutableStateOf("Toate")}
+    LaunchedEffect(token,revision){
+        if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
+        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            while(true){
+                refreshing=true
+                try{val next=read("/api/mobile/market-dna?puls=1",token).optJSONObject("puls")?:error("PULS indisponibil");check(next.txt("source")=="PULS V5"&&next.txt("mode")=="EXPERIMENTAL_VIRTUAL_ONLY");data=next;error=""}
+                catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{refreshing=false}
+                kotlinx.coroutines.delay(60000)
+            }
+        }
+    }
+    val summary=data?.optJSONObject("summary")
+    val stats=data?.optJSONArray("stats")?.objs().orEmpty()
+    val archive=data?.optJSONArray("archive")?.objs().orEmpty()
+    val shown=archive.filter{when(filter){"În curs"->it.txt("status")=="PENDING";"Final"->it.txt("status") in listOf("WIN","LOSS");else->true}}
+    val all=stats.find{it.txt("component")=="ALL"}
+    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF29203D),PageBg,PageBg),endY=700f)),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        item{SectionBar("PULS V5",back,{revision++},PulsPurple)}
+        item{
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF302442),Color(0xFF192635)))).border(1.dp,PulsPurple.copy(alpha=.3f),RoundedCornerShape(22.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){Text("SHADOW · CERCETARE",fontSize=10.sp,fontWeight=FontWeight.Bold,color=PulsPurple,letterSpacing=1.1.sp);Text("PULS V5",fontSize=30.sp,fontWeight=FontWeight.Bold,color=White);Text("Temporal Anomaly · DNA Fusion",fontSize=12.sp,color=Soft)}
+                    Chip("Experimental",PulsPurple)
+                }
+                Canvas(Modifier.fillMaxWidth().height(36.dp)){
+                    val pts=listOf(0f to .65f,.14f to .65f,.19f to .52f,.24f to .65f,.38f to .65f,.43f to .25f,.47f to .88f,.52f to .05f,.57f to .78f,.63f to .43f,.68f to .65f,1f to .65f)
+                    for(i in 0 until pts.lastIndex)drawLine(PulsPurple,Offset(size.width*pts[i].first,size.height*pts[i].second),Offset(size.width*pts[i+1].first,size.height*pts[i+1].second),2.dp.toPx(),cap=StrokeCap.Round)
+                }
+                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Simulări",number(summary.number("total")),Modifier.weight(1f),PulsPurple);DnaStat("În curs",number(summary.number("pending")),Modifier.weight(1f),PulsPurple);DnaStat("Verificate",number(summary.number("verified")),Modifier.weight(1f),PulsPurple)}
+                Text("50 lei virtuali / observație · fără miză reală",fontSize=11.sp,color=Soft)
+                Text("Sincronizare: "+dateTime(data?.txt("now").orEmpty()),fontSize=10.sp,color=Soft)
+            }
+        }
+        if(refreshing)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=PulsPurple)}
+        if(error.isNotBlank())item{PanelCard{Text(error,color=Gold,fontSize=12.sp);if(data!=null)Text("Afișare cache · date neconfirmate ca actuale",fontSize=11.sp,color=Soft)}}
+        item{PanelCard{
+            SectionTitle("Rezultate virtuale","Arhivă separată")
+            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("WIN",number(summary.number("wins")),Modifier.weight(1f),Green);DnaStat("LOSS",number(summary.number("losses")),Modifier.weight(1f),Red);DnaStat("ROI",summary.number("virtual_roi_pct")?.let{signed(it,1)+"%"}?:"—",Modifier.weight(1f),PulsPurple)}
+            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Net virtual",summary.number("virtual_net_lei")?.let{signed(it,2)+" lei"}?:"—",Modifier.weight(1f),PulsPurple);DnaStat("Volum decontat",summary.number("settled_virtual_stake")?.let{number(it)+" lei"}?:"—",Modifier.weight(1f),PulsPurple)}
+            Text("Rezultatele sunt calculate numai din scoruri finale verificate.",fontSize=11.sp,color=Soft)
+        }}
+        item{PanelCard{
+            SectionTitle("Validare prospectivă","A / X / B")
+            listOf("1","X","2").forEach{c->
+                val r=stats.find{it.txt("component")==c}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text(pulsDirection(c),modifier=Modifier.weight(1f),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                    Text(number(r.number("matches"))+"/"+number(r.number("verified"))+" · "+(r.number("concordance_pct")?.let{number(it,1)+"%"}?:"—"),color=PulsPurple,fontSize=12.sp)
+                }
+            }
+            HorizontalDivider(color=Color.White.copy(alpha=.09f))
+            SectionTitle("Comparație","Aceleași meciuri")
+            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("PULS V5",all.number("paired_shadow_pct")?.let{number(it,1)+"%"}?:"—",Modifier.weight(1f),PulsPurple);DnaStat("Favorit cote",all.number("paired_baseline_pct")?.let{number(it,1)+"%"}?:"—",Modifier.weight(1f),Soft)}
+            Text("Eșantion comparabil: "+number(all.number("paired_n"))+" · model nevalidat",fontSize=11.sp,color=Soft)
+        }}
+        item{SectionTitle("Arhivă PULS V5","Ultimele 100")}
+        item{Segments(listOf("Toate","În curs","Final"),filter){filter=it}}
+        if(shown.isEmpty())item{PanelCard{Text(if(data==null)"Arhivă indisponibilă" else "Nicio observație în această secțiune.",fontSize=13.sp,color=Soft)}}
+        items(shown,key={identity(it)}){r->
+            val state=r.txt("status")
+            val tint=when(state){"WIN"->Green;"LOSS"->Red;else->PulsPurple}
+            PanelCard(Modifier.sportsTap{navigate(eventLink(r))}){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Chip(statusLabel(state),tint)}
+                val names=teams(r.txt("fixture"))
+                Text(names[0],fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                if(names[1].isNotBlank())Text(names[1],fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                HorizontalDivider(color=Color.White.copy(alpha=.07f))
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Componentă experimentală",fontSize=10.sp,color=Soft);Text(pulsDirection(r.txt("component")),fontSize=14.sp,color=PulsPurple,fontWeight=FontWeight.Bold)};Column(horizontalAlignment=Alignment.End){Text("Rezultat verificat",fontSize=10.sp,color=Soft);Text(pulsDirection(r.txt("actual")),fontSize=13.sp,color=tint)}}
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("50 lei virtuali · cotă "+number(r.number("virtual_odds"),2),fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Text(r.number("virtual_net_lei")?.let{signed(it,2)+" lei"}?:"—",fontWeight=FontWeight.Bold,color=tint,fontSize=13.sp)}
+                Text("Captură prospectivă: "+dateTime(r.txt("frozen_utc"))+" · Fișă meci ›",fontSize=10.sp,color=Soft)
+            }
+        }
+        item{Text("PULS V5 · cercetare statistică, fără predicție validată și fără pariuri reale.",fontSize=10.sp,color=Soft)}
+    }
+}
+
 @Composable private fun ShadowLab(token:String,revision:Int){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
@@ -1289,7 +1377,7 @@ private fun newsOrigin(s:String)=when(s){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("SHADOW LAB",fontSize=10.sp,fontWeight=FontWeight.Bold,color=Gold,letterSpacing=1.2.sp);Text("Validare în curs",fontSize=23.sp,fontWeight=FontWeight.Bold)};Chip("Cercetare",Gold)}
         if(error.isNotBlank())Text(error,fontSize=12.sp,color=Gold)
         if(data==null){Text("Datele se încarcă…",fontSize=12.sp,color=Soft);return@PanelCard}
-        Text("Fără voturi, alerte noi sau simulări.",fontSize=11.sp,color=Soft)
+        Text("Precursor, Temporal și Matrix rămân cercetare; PULS V5 are arhivă experimentală separată.",fontSize=11.sp,color=Soft)
         val st=p?.optJSONObject("last7d")
         SectionTitle("Precursor","Ultimele 7 zile")
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){DnaStat("Observații",st?.txt("observations")?:"—",Modifier.weight(1f));DnaStat("Meciuri",st?.txt("events")?:"—",Modifier.weight(1f));DnaStat("Secvențe",st?.txt("sequences")?:"—",Modifier.weight(1f))}

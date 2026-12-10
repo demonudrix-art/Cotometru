@@ -605,6 +605,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
     String tab="cutremur",id=null,bet=null;
     Uri u=intent==null?null:intent.getData();
+    if(intent!=null&&"PULS_V5_INFO".equals(intent.getStringExtra("stage"))&&!token(this).isEmpty()){closeComposeCutremur();showComposeCutremur(null,"puls");return;}
     boolean dnaIntent=(intent!=null&&"MARKET_DNA_INFO".equals(intent.getStringExtra("stage")))||(u!=null&&isAppWebPage(u.toString())&&"dna".equals(u.getQueryParameter("section")));
     if(dnaIntent&&!token(this).isEmpty()){String focus=u!=null?u.getQueryParameter("dna_event_id"):intent.getStringExtra("event_id");closeComposeCutremur();showComposeCutremur(null,focus!=null&&focus.matches("[0-9]{1,16}")?"dna:"+focus:"dna");return;}
     if(u!=null&&isAppWebPage(u.toString())&&"cutremur".equals(u.getQueryParameter("tab"))&&u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))&&!token(this).isEmpty()&&prefs.getBoolean("native_home_v24",true)){String section=u.getQueryParameter("section");if(section==null)section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","top3","extrem","calendar","external","news-intelligence").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return;}}
