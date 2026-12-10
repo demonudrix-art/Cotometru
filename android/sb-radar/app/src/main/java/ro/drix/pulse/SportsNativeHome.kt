@@ -136,6 +136,7 @@ object SportsNativeHome {
     },label="sports navigation"){screen->
         when(screen){
             "dna"->MarketDnaPage(activity,token,{page="monitor"})
+            "external"->ExternalExtremePage(activity,token,{page="monitor"},navigate)
             "top3","extrem","calendar"->SportsSection(activity,token,screen,{page="monitor"},navigate)
             else->if(screen.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},screen.substringAfter(":")) else MonitorPage(activity,token,navigate,classic){page=it}
         }
@@ -160,7 +161,7 @@ object SportsNativeHome {
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
-    fun open(p:String){if(p in listOf("dna","top3","extrem","calendar"))selectPage(p) else if(p!="monitor")navigate(p)}
+    fun open(p:String){if(p in listOf("dna","top3","extrem","calendar","external"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -210,6 +211,7 @@ object SportsNativeHome {
                     NavCard("dna","Market DNA","Anomaly · Similarity · Matrix",Color(0xFF246A85),Color(0xFF302553),Color(0xFFB0E8FF)){open("dna")}
                     NavCard("top3","Top 3 · Mișcări de cote","Clasament · fișe · replay",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
+                    NavCard("external","Cutremur Extrem · Extern","Alți operatori · dosare · arhivă",Color(0xFF485477),Color(0xFF233F58),Color(0xFFC1D8FF)){open("external")}
                     NavCard("calendar","Calendar competițional","Program · acoperire · grafice",Color(0xFF196B62),Color(0xFF1D405B),Green){open("calendar")}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -797,7 +799,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
 }
 @Composable private fun OddsStrip(origin:List<Double?>,current:List<Double?>){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        listOf("1","X","2").forEachIndexed{j,n->
+        listOf("A","X","B").forEachIndexed{j,n->
             val d=priceDelta(origin.getOrNull(j),current.getOrNull(j))
             Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0F1B28)).padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(n,fontSize=10.sp,color=ClubColors[j],fontWeight=FontWeight.Bold)
@@ -819,7 +821,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     PanelCard(Modifier.animateContentSize().clickable{navigate(eventLink(r))}){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Chip("#"+(index+1)+(if(index==0)" · LIDER" else ""),tint)
-            Spacer(Modifier.weight(1f));Text("VÂRF INTERVAL",fontSize=9.sp,color=Soft);Spacer(Modifier.width(6.dp));Text(number(r.number("progress"),1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
+            Spacer(Modifier.weight(1f));Text(if(r.number("inversion_amplitude_pp")!=null)"INVERSARE" else "VÂRF INTERVAL",fontSize=9.sp,color=Soft);Spacer(Modifier.width(6.dp));Text(if(r.number("inversion_amplitude_pp")!=null)number(r.number("inversion_amplitude_pp"),2)+" pp" else number(r.number("progress"),1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
         }
         val progress by animateFloatAsState(((r.number("progress")?:0.0)/100).toFloat().coerceIn(0f,1f),label="rank progress")
         LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=tint,trackColor=Color(0xFF344859))
@@ -908,6 +910,49 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         }
     }
 }
+
+@Composable private fun ExternalExtremePage(activity:MainActivity,token:String,back:()->Unit,navigate:(String)->Unit){
+    var payload by remember{mutableStateOf<JSONObject?>(null)}
+    var error by remember{mutableStateOf("")}
+    var revision by remember{mutableIntStateOf(0)}
+    var tab by remember{mutableStateOf("Toate")}
+    var loading by remember{mutableStateOf(false)}
+    val tint=Color(0xFFB6C7FF)
+    LaunchedEffect(token,revision){
+        if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
+        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            while(true){loading=true;try{payload=read("/api/mobile/external-extreme",token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date externe indisponibile"}finally{loading=false};kotlinx.coroutines.delay(60000)}
+        }
+    }
+    val all=payload?.optJSONArray("rows")?.objs().orEmpty()
+    val rows=all.filter{tab=="Toate"||(tab=="Active"&&it.txt("phase")=="PREMATCH")||(tab=="Arhivă"&&it.txt("phase")=="ARCHIVE")}
+    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF273C61),Color(0xFF142437),PageBg),endY=650f)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        item{SectionBar("EXTERN",back,{revision++},tint)}
+        item{Text("Cutremur Extrem · Extern",fontSize=25.sp,fontWeight=FontWeight.Bold);Text("Date de la alți operatori · registru separat",fontSize=12.sp,color=Soft)}
+        if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
+        if(error.isNotBlank())item{Text(error,color=Gold,fontSize=12.sp)}
+        item{Segments(listOf("Toate","Active","Arhivă"),tab){tab=it}}
+        item{PanelCard{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",all.count{it.txt("phase")=="PREMATCH"}.toString(),Modifier.weight(1f),tint);DnaStat("Arhivă",all.count{it.txt("phase")=="ARCHIVE"}.toString(),Modifier.weight(1f),Soft)};payload?.optJSONArray("runs")?.objs().orEmpty().forEach{r->Text((if(r.txt("reviewer")=="CHATGPT_SCAN")"Scanare" else "Control independent")+" · "+dateTime(r.txt("run_utc"))+" · "+r.txt("status"),fontSize=10.sp,color=Soft)}}}
+        if(payload!=null&&rows.isEmpty())item{PanelCard{Text("Niciun caz extern verificat în această secțiune",color=Soft,fontSize=12.sp)}}
+        items(rows,key={it.txt("event_id")+"|"+it.txt("kickoff_utc")}){r->
+            PanelCard{
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip("EXTERN · "+(if(r.txt("phase")=="PREMATCH")"PREMATCH" else "ARHIVĂ"),tint);Spacer(Modifier.weight(1f));Text(number(r.number("amplitude_pp"),2)+" pp",fontSize=20.sp,fontWeight=FontWeight.Bold,color=tint)}
+                val names=teams(r.txt("fixture"));MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
+                Text(r.txt("bookmaker")+" · "+r.txt("provider")+" · "+r.optInt("operators")+" operator(i)",color=tint,fontSize=12.sp)
+                Text("Start "+dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)
+                SectionTitle("Cote externe",dateTime(r.txt("current_utc")))
+                OddsStrip(listOf("opening_1","opening_x","opening_2").map{r.number(it)},listOf("p1","px","p2").map{r.number(it)})
+                Text("Prima captură "+dateTime(r.txt("opening_utc")),fontSize=11.sp,color=Soft)
+                Text("ID Superbet "+r.txt("event_id")+" · "+(if(r.optInt("superbet_detected")==1)"Detectat și în Superbet" else "Fără detecție Superbet înregistrată"),fontSize=11.sp,color=Soft)
+                SmallAction("Fișa meciului",Modifier.fillMaxWidth()){navigate(eventLink(r))}
+                val source=r.txt("source_url")
+                if(source.startsWith("https://"))TextButton(onClick={runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(source)))}}){Text("Sursa furnizorului",color=tint,fontSize=11.sp)}
+            }
+        }
+        item{Text("Cotele externe nu modifică referințele sau detectorul Superbet.",fontSize=11.sp,color=Soft)}
+    }
+}
+
 @Composable private fun SportsSection(activity:MainActivity,token:String,page:String,back:()->Unit,navigate:(String)->Unit){
     var payload by remember(page){mutableStateOf<JSONObject?>(null)}
     var error by remember(page){mutableStateOf("")}
