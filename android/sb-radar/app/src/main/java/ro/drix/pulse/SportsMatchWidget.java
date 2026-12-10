@@ -14,7 +14,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
  @Override public void onDeleted(Context c,int[] ids){for(int id:ids)prefs(c).edit().remove("page"+id).apply();}
  @Override public void onReceive(Context c,Intent i){super.onReceive(c,i);if(PAGE.equals(i.getAction())){int id=i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1);AppWidgetManager m=AppWidgetManager.getInstance(c);if(id<0||m.getAppWidgetInfo(id)==null)return;int n=SmartRadar.widgetStates(c).size(),count=capacity(m,id);int pages=Math.max(1,(n+count-1)/count);int old=prefs(c).getInt("page"+id,0);prefs(c).edit().putInt("page"+id,Math.floorMod(old+i.getIntExtra("delta",1),pages)).apply();render(c,m,id);}}
  static void refresh(Context c){AppWidgetManager m=AppWidgetManager.getInstance(c);if(m==null)return;for(int id:m.getAppWidgetIds(new ComponentName(c,SportsMatchWidget.class)))render(c,m,id);}
- private static int capacity(AppWidgetManager m,int id){int h=m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,150);return h>=395?3:h>=265?2:1;}
+ private static int capacity(AppWidgetManager m,int id){int h=m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,150);return h>=480?3:h>=320?2:1;}
  private static PendingIntent arrow(Context c,int id,int delta){Intent i=new Intent(c,SportsMatchWidget.class).setAction(PAGE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("delta",delta);return PendingIntent.getBroadcast(c,id*31+delta,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static String[] teams(String f){String[] a=f.split("\\s*[·–—]\\s*|\\s+-\\s+",2);return a.length==2?a:new String[]{f,""};}
  private static String initials(String s){StringBuilder b=new StringBuilder();for(String t:s.trim().split("\\s+")){if(!t.isEmpty()&&b.length()<3)b.append(t.substring(0,1).toUpperCase(Locale.ROOT));}return b.length()==0?"—":b.toString();}
@@ -29,9 +29,13 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
    v.setTextViewText(R.id.score_home,names[0]);v.setTextViewText(R.id.score_away,names[1]);
-   v.setViewVisibility(R.id.score_home_mark,View.GONE);v.setViewVisibility(R.id.score_away_mark,View.GONE);
+   v.setTextViewText(R.id.score_home_mark,initials(names[0]));v.setTextViewText(R.id.score_away_mark,initials(names[1]));v.setViewVisibility(R.id.score_home_mark,View.VISIBLE);v.setViewVisibility(R.id.score_away_mark,View.VISIBLE);
    v.setViewVisibility(R.id.score_away_group,names[1].isEmpty()?View.GONE:View.VISIBLE);
-   v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,0xffffffff);
+   v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,"TOP 1 · SUPERBET".equals(s.title)?0xffffd383:0xffffffff);
+   v.setTextViewText(R.id.score_value_label,s.valueLabel);v.setTextViewText(R.id.score_home_metric,s.homeMetric);v.setTextViewText(R.id.score_away_metric,s.awayMetric);
+   v.setTextColor(R.id.score_home_metric,s.homeMetric.startsWith("-")?0xff80dfc3:0xfff18a95);v.setTextColor(R.id.score_away_metric,s.awayMetric.startsWith("-")?0xff80dfc3:0xfff18a95);
+   v.setViewVisibility(R.id.score_home_metric,s.homeMetric.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_metric,s.awayMetric.isEmpty()?View.GONE:View.VISIBLE);
+   v.setTextViewText(R.id.score_context,s.contextLine);v.setViewVisibility(R.id.score_context,s.contextLine.isEmpty()?View.GONE:View.VISIBLE);
    v.setProgressBar(R.id.score_progress,100,s.progress,false);v.setViewVisibility(R.id.score_progress,s.bar?View.VISIBLE:View.GONE);
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);

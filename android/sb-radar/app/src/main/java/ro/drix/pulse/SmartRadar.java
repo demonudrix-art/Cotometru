@@ -115,7 +115,7 @@ final class SmartRadar {
  static String eta(long t){long m=Math.max(0,(t-now()+59999)/60000);return m>=60?(m/60)+"h "+m%60+"m":m+" min";}
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
-   String ticketLine="";
+   String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="";
    int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
    String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
@@ -139,7 +139,11 @@ final class SmartRadar {
      else{s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(ko);s.detail="Scor neconfirmat";}
      states.add(s);
    }
-   states.addAll(externalStates(c));if(states.isEmpty())states.add(current(c));else if(RadarSurface.fresh(c)&&RadarSurface.rows(c).length()>0)states.add(topState(c));return states;
+   states.addAll(externalStates(c));int ext=0,dna=0,own=0;for(State x:states){if("external".equals(x.section))ext++;else if("dna".equals(x.section))dna++;else own++;}
+   if(states.isEmpty())states.add(current(c));else if(RadarSurface.fresh(c)&&RadarSurface.rows(c).length()>0)states.add(topState(c));
+   String context=(fresh?"Extrem "+own+" · DNA "+dna:"Monitor neconfirmat")+" · "+(recent(pref.getLong("externalAt",0),300000L)?"Extern "+ext:"Extern —");
+   for(State x:states){x.contextLine=context;if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":("SCHEDULED".equals(x.mode)||"EXTERNAL".equals(x.mode)?"Start":"Stare");}
+   return states;
  }
  static State current(Context c){
    State s=new State();SharedPreferences pref=p(c);JSONArray arr=rows(c);JSONObject notice=event(c);
@@ -194,7 +198,7 @@ final class SmartRadar {
    State s=new State();JSONObject top=RadarSurface.rows(c).optJSONObject(0);s.observed=RadarSurface.prefs(c).getLong("rankAt",0);
    s.title=RadarSurface.fresh(c)?"SB RADAR · PRIMA POZIȚIE":"SB RADAR · DATE VECHI";
    s.stamp=clock(s.observed)+" · 6h";s.detail=RadarSurface.pulse(c);
-   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP 1 · PROGRES EXTREM":"SB RADAR · DATE VECHI";if(fresh&&top.has("amplitude"))s.detail=String.format(Locale.forLanguageTag("ro-RO"),"Inversare %.2f pp · %s",top.optDouble("amplitude"),RadarSurface.pulse(c));}
+   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP 1 · SUPERBET":"SB RADAR · DATE VECHI";s.valueLabel="Praguri Extrem";if(fresh&&top.has("aDelta")&&top.has("bDelta")){s.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("aDelta"));s.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("bDelta"));}long ko=time(text(top,"kickoff"));if(ko>now())s.stamp="Start "+clock(ko);if(fresh&&top.has("amplitude"))s.detail="Verificat "+clock(s.observed)+" · "+RadarSurface.pulse(c);}
    return s;
  }
 }
