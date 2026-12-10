@@ -135,6 +135,7 @@ object SportsNativeHome {
         when(page){
             "dna"->MarketDnaPage(activity,token,{page="monitor"})
             "external"->ExternalExtremePage(activity,token,{page="monitor"},navigate)
+            "news-intelligence"->NewsIntelligencePage(activity,token,{page="monitor"},navigate)
             "top3","extrem","calendar"->SportsSection(activity,token,page,{page="monitor"},navigate)
             else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},page.substringAfter(":")) else MonitorPage(activity,token,navigate,classic){page=it}
         }
@@ -159,7 +160,7 @@ object SportsNativeHome {
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
-    fun open(p:String){if(p in listOf("dna","top3","extrem","calendar","external"))selectPage(p) else if(p!="monitor")navigate(p)}
+    fun open(p:String){if(p in listOf("dna","top3","extrem","calendar","external","news-intelligence"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -174,7 +175,7 @@ object SportsNativeHome {
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF244B65),Color(0xFF172E4B),Color(0xFF101D32),Ink),endY=1400f))){
+    Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14))){
         val scroll=rememberScrollState(activity.nativeHomeScroll)
         DisposableEffect(scroll){onDispose{activity.nativeHomeScroll=scroll.value}}
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
@@ -211,6 +212,7 @@ object SportsNativeHome {
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
                     NavCard("external","Cutremur Extrem · Extern","Alți operatori · dosare · arhivă",Color(0xFF485477),Color(0xFF233F58),Color(0xFFC1D8FF)){open("external")}
                     NavCard("calendar","Calendar competițional","Program · acoperire · grafice",Color(0xFF196B62),Color(0xFF1D405B),Green){open("calendar")}
+                    NavCard("news-intelligence","News Intelligence","Știri · surse · proveniență",Color(0xFF18212C),Color(0xFF18212C),Color(0xFF4DA3FF)){open("news-intelligence")}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · stare contextuală",fontSize=10.sp,color=Soft)}
@@ -239,12 +241,13 @@ object SportsNativeHome {
         Spacer(Modifier.width(6.dp));Column{Text(name,fontWeight=FontWeight.Bold,fontSize=12.sp);Text((if(status=="ok")if(sse)"Conectat" else "HTTP 200" else stateText(status))+(item?.number("age_s")?.let{" · "+number(it)+"s"}?:""),fontSize=10.sp,color=Soft)}
     }
 }
-@Composable private fun NavCard(key:String,label:String,count:String,a:Color,b:Color,tint:Color,onClick:()->Unit){
+@Composable private fun NavCard(key:String,label:String,count:String,a:Color,b:Color,accent:Color,onClick:()->Unit){
+    val tint=if(key=="top3")Gold else Color(0xFF4DA3FF)
     val interactions=remember{MutableInteractionSource()}
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed).97f else 1f,animationSpec=spring(dampingRatio=.8f,stiffness=550f),label="card press")
     val haptic=LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().heightIn(min=if(key=="dna")88.dp else 68.dp).graphicsLayer{scaleX=scale;scaleY=scale}.clip(RoundedCornerShape(19.dp)).background(Brush.linearGradient(listOf(a,a.copy(alpha=.88f),b))).border(1.dp,tint.copy(alpha=.30f),RoundedCornerShape(19.dp)).clickable(interactionSource=interactions,indication=null){haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().heightIn(min=72.dp).graphicsLayer{scaleX=scale;scaleY=scale}.clip(RoundedCornerShape(19.dp)).background(Color(0xFF18212C)).border(1.dp,Color(0xFF263241),RoundedCornerShape(19.dp)).clickable(interactionSource=interactions,indication=null){haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha=.075f)),contentAlignment=Alignment.Center){
             Canvas(Modifier.size(20.dp)){
                 val w=size.width;val h=size.height;val stroke=1.8.dp.toPx()
@@ -252,12 +255,12 @@ object SportsNativeHome {
                     "top3"->{val points=listOf(.08f to .5f,.25f to .5f,.37f to .20f,.54f to .80f,.67f to .5f,.92f to .5f);for(j in 1 until points.size)drawLine(tint,Offset(w*points[j-1].first,h*points[j-1].second),Offset(w*points[j].first,h*points[j].second),stroke)}
                     "dna"->{for(j in 0..10){val t=j/10f;val x=w*(.5f+.31f*kotlin.math.sin(t*6.283185f));val xx=w-x;drawCircle(tint,1.3.dp.toPx(),Offset(x,h*t));drawCircle(tint,1.3.dp.toPx(),Offset(xx,h*t));if(j%2==0)drawLine(tint.copy(alpha=.7f),Offset(x,h*t),Offset(xx,h*t),stroke)}}
                     "calendar"->{drawRect(tint,Offset(w*.10f,h*.18f),androidx.compose.ui.geometry.Size(w*.80f,h*.72f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke));drawLine(tint,Offset(w*.10f,h*.39f),Offset(w*.90f,h*.39f),stroke);for(j in 0..2)drawCircle(tint,1.3.dp.toPx(),Offset(w*(.3f+j*.2f),h*.6f))}
-                    "breaking"->{drawRect(tint,Offset(w*.18f,h*.18f),androidx.compose.ui.geometry.Size(w*.64f,h*.64f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke));for(j in 1..3)drawLine(tint,Offset(w*.30f,h*(.22f+j*.14f)),Offset(w*.70f,h*(.22f+j*.14f)),stroke)}
+                    "breaking","news-intelligence"->{drawRect(tint,Offset(w*.18f,h*.18f),androidx.compose.ui.geometry.Size(w*.64f,h*.64f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke));for(j in 1..3)drawLine(tint,Offset(w*.30f,h*(.22f+j*.14f)),Offset(w*.70f,h*(.22f+j*.14f)),stroke)}
                     else->{for(r in listOf(.40f,.25f,.10f))drawCircle(tint,w*r,style=androidx.compose.ui.graphics.drawscope.Stroke(stroke));drawLine(tint,center,Offset(w*.9f,h*.1f),stroke)}
                 }
             }
         }
-        Spacer(Modifier.width(13.dp));Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(label,fontWeight=FontWeight.Bold,fontSize=if(key=="dna")22.sp else 17.sp,color=White);Text(count,color=Color(0xFFB4C2CF),fontSize=11.sp)};Spacer(Modifier.width(8.dp));Text("›",fontSize=24.sp,color=Soft)
+        Spacer(Modifier.width(13.dp));Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(label,fontWeight=FontWeight.Bold,fontSize=17.sp,color=White);Text(count,color=Color(0xFFB4C2CF),fontSize=11.sp)};Spacer(Modifier.width(8.dp));Text("›",fontSize=24.sp,color=Soft)
     }
 }
 @Composable private fun Performance(p:JSONObject?){
@@ -997,6 +1000,105 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         SmallAction("Fișa meciului",Modifier.fillMaxWidth()){navigate(eventLink(r))}
     }
 }
+
+private fun newsOrigin(s:String)=when(s){
+    "CHATGPT_ON_DEMAND"->"ChatGPT · la cerere"
+    "CHATGPT_AUTO"->"ChatGPT · automat"
+    "ORION_AUTO"->"ORION · automat"
+    "RADAR_AUTO"->"Radar · automat"
+    "MANUAL_USER"->"Utilizator · manual"
+    "ALL"->"Toate sursele de descoperire"
+    else->"Origine neînregistrată"
+}
+@Composable private fun NewsIntelligencePage(activity:MainActivity,token:String,back:()->Unit,navigate:(String)->Unit){
+    val blue=Color(0xFF4DA3FF)
+    val context=LocalContext.current
+    var payload by remember{mutableStateOf<JSONObject?>(null)}
+    var error by remember{mutableStateOf("")}
+    var revision by remember{mutableIntStateOf(0)}
+    var offset by remember{mutableIntStateOf(0)}
+    var origin by remember{mutableStateOf("ALL")}
+    var expanded by remember{mutableStateOf(false)}
+    var loading by remember{mutableStateOf(false)}
+    val listState=rememberLazyListState()
+    LaunchedEffect(origin,offset){listState.scrollToItem(0)}
+    LaunchedEffect(token,origin,offset,revision){
+        payload=null;error=""
+        if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
+        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            while(true){
+                loading=true
+                try{payload=read("/api/mobile/news-intelligence?origin="+origin+"&offset="+offset,token);error=""}
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){error="Știrile nu au putut fi actualizate. Reîncearcă."}
+                finally{loading=false}
+                kotlinx.coroutines.delay(60000)
+            }
+        }
+    }
+    val rows=payload?.optJSONArray("items")?.objs().orEmpty()
+    val total=payload?.optInt("total")?:0
+    val counts=payload?.optJSONArray("counts")?.objs().orEmpty()
+    val known=counts.filter{it.txt("origin")!="UNKNOWN"}.sumOf{it.optInt("n")}
+    val unknown=counts.firstOrNull{it.txt("origin")=="UNKNOWN"}?.optInt("n")?:0
+    val options=listOf("ALL","CHATGPT_ON_DEMAND","CHATGPT_AUTO","ORION_AUTO","RADAR_AUTO","MANUAL_USER","UNKNOWN")
+    LazyColumn(state=listState,modifier=Modifier.fillMaxSize().background(Color(0xFF0B0F14)),contentPadding=PaddingValues(horizontal=15.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        item{SectionBar("NEWS",back,{revision++},blue)}
+        item{
+            Text("News Intelligence",fontSize=29.sp,fontWeight=FontWeight.Bold,color=White)
+            Text("Arhivă editorială · Dosare",fontSize=13.sp,color=Soft)
+        }
+        if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp),color=blue)}
+        if(error.isNotBlank())item{Text(error,color=Gold,fontSize=12.sp)}
+        item{
+            Row(Modifier.fillMaxWidth().clip(R).background(Color(0xFF121821)).padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween){
+                Column{Text("Știri în arhivă",fontSize=11.sp,color=Soft);Text(if(payload==null)"—" else (known+unknown).toString(),fontSize=25.sp,fontWeight=FontWeight.Bold)}
+                Column{Text("Origine documentată",fontSize=11.sp,color=Soft);Text(if(payload==null)"—" else known.toString(),fontSize=25.sp,fontWeight=FontWeight.Bold,color=blue)}
+            }
+        }
+        item{
+            Box{
+                Row(Modifier.fillMaxWidth().clip(R).background(Color(0xFF18212C)).clickable{expanded=true}.padding(14.dp),verticalAlignment=Alignment.CenterVertically){Text(newsOrigin(origin),Modifier.weight(1f),fontSize=14.sp,color=blue);Text("⌄",color=Soft)}
+                DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){options.forEach{o->DropdownMenuItem(text={Text(newsOrigin(o))},onClick={origin=o;offset=0;expanded=false})}}
+            }
+        }
+        if(payload!=null&&rows.isEmpty())item{Text("Nicio știre pentru acest filtru.",color=Soft,fontSize=13.sp)}
+        items(rows,key={it.txt("id")}){n->
+            val source=n.txt("source").ifBlank{"Sursă neprecizată"}
+            val provenance=n.txt("discovered_by")
+            val categories=runCatching{JSONArray(n.txt("categories"))}.getOrNull()
+            val watch=categories?.let{a->(0 until a.length()).any{a.optString(it)=="WATCH"}}?:false
+            Column(Modifier.fillMaxWidth().clip(CardShape).background(Color(0xFF121821)).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text(source,Modifier.weight(1f),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=blue)
+                    Text(dateTime(n.txt("published_utc")),fontSize=11.sp,color=Soft)
+                }
+                Text(n.txt("title"),fontSize=18.sp,fontWeight=FontWeight.SemiBold,color=White)
+                Text(n.txt("fixture"),fontSize=13.sp,color=White)
+                Text("Start programat · "+dateTime(n.txt("kickoff_utc")),fontSize=11.sp,color=Soft)
+                if(watch)Text("Informație în monitorizare",fontSize=11.sp,color=Gold)
+                HorizontalDivider(color=Color(0xFF263241))
+                Text("Identificată · "+dateTime(n.txt("first_seen_utc")),fontSize=11.sp,color=Soft)
+                Text("Salvată · "+dateTime(n.txt("indexed_utc")),fontSize=11.sp,color=Soft)
+                Text(newsOrigin(provenance),fontSize=12.sp,color=if(provenance=="UNKNOWN")Soft else blue,fontWeight=FontWeight.Medium)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    val url=n.txt("url")
+                    if(url.startsWith("https://")||url.startsWith("http://"))SmallAction("Articol original",Modifier.weight(1f)){runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}}
+                    if(n.txt("event_id").matches(Regex("[0-9]{1,16}")))SmallAction("Fișa meciului",Modifier.weight(1f)){navigate(eventLink(n,"news"))}
+                }
+            }
+        }
+        if(payload!=null&&total>0)item{
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                TextButton(enabled=offset>0&&!loading,onClick={offset=(offset-100).coerceAtLeast(0)}){Text("‹ Înapoi",color=if(offset>0)blue else Soft)}
+                Text((offset+1).toString()+"–"+(offset+rows.size)+" / "+total,Modifier.weight(1f),fontSize=12.sp,color=Soft)
+                TextButton(enabled=offset+100<total&&!loading,onClick={offset+=100}){Text("Înainte ›",color=if(offset+100<total)blue else Soft)}
+            }
+        }
+        item{Text("Proveniența este afișată doar când există o înregistrare explicită. Ora salvării nu dovedește cine a descoperit știrea.",fontSize=11.sp,color=Soft)}
+    }
+}
+
 @Composable private fun ExternalExtremePage(activity:MainActivity,token:String,back:()->Unit,navigate:(String)->Unit){
     var payload by remember{mutableStateOf<JSONObject?>(null)}
     var error by remember{mutableStateOf("")}
