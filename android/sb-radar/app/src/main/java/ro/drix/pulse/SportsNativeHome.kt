@@ -810,6 +810,41 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         }
     }
 }
+
+@Composable private fun ExtremeThresholdStrip(origin:List<Double?>,current:List<Double?>,confirmed:Boolean,kickoff:String){
+    val a=origin.getOrNull(0);val b=origin.getOrNull(2);val ca=current.getOrNull(0);val cb=current.getOrNull(2)
+    val valid=origin.size==3&&current.size==3&&(origin+current).all{it!=null&&it.isFinite()&&it>1.0}&&a!=b
+    val isPrematch=millis(kickoff)>System.currentTimeMillis()
+    if(!valid||!confirmed||!isPrematch){
+        Text("Progres către Extrem · indisponibil / neconfirmat",fontSize=11.sp,color=Soft)
+        return
+    }
+    val awayWasUnderdog=b!!>a!!
+    val under0=if(awayWasUnderdog)b else a
+    val other0=if(awayWasUnderdog)a else b
+    val under=if(awayWasUnderdog)cb!! else ca!!
+    val other=if(awayWasUnderdog)ca!! else cb!!
+    val drop=100.0*(1.0-under/under0)
+    val rise=100.0*(other/other0-1.0)
+    val reversed=under<other
+    val raw=kotlin.math.min(drop/50.0,rise/100.0)*100.0
+    val progress=raw.coerceIn(0.0,100.0)
+    val complete=drop>=50.0&&rise>=100.0&&reversed
+    val tint=if(complete)Green else Gold
+    val bar by animateFloatAsState((progress/100).toFloat(),label="extreme threshold progress")
+    Column(Modifier.fillMaxWidth().clip(R).background(tint.copy(alpha=.065f)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("Progres către Extrem",fontWeight=FontWeight.SemiBold,fontSize=13.sp,modifier=Modifier.weight(1f))
+            Text(number(progress,1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
+        }
+        LinearProgressIndicator(progress={bar},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)),color=tint,trackColor=Color(0xFF344859))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Column(Modifier.weight(1f)){Text((if(awayWasUnderdog)"B" else "A")+" · scădere",color=Soft,fontSize=10.sp);Text(pct(-drop)+" / −50%",fontSize=12.sp,color=if(drop>=50)Green else Soft)}
+            Column(Modifier.weight(1f)){Text((if(awayWasUnderdog)"A" else "B")+" · creștere",color=Soft,fontSize=10.sp);Text(pct(rise)+" / +100%",fontSize=12.sp,color=if(rise>=100)Green else Soft)}
+        }
+        Text(if(complete)"Praguri numerice îndeplinite · detecția este confirmată separat de server" else if(reversed)"Favorit inversat · praguri evaluate la ultimele cote" else "Favorit încă neinversat",fontSize=10.sp,color=if(reversed)Green else Soft)
+    }
+}
 @Composable private fun RankCard(r:JSONObject,index:Int,navigate:(String)->Unit){
     var expanded by remember(r.txt("sb_event_id")){mutableStateOf(false)}
     val origin=listOf("o1","ox","o2").map{r.number(it)}
@@ -821,10 +856,8 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     PanelCard(Modifier.animateContentSize().clickable{navigate(eventLink(r))}){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Chip("#"+(index+1)+(if(index==0)" · LIDER" else ""),tint)
-            Spacer(Modifier.weight(1f));Text(if(r.number("inversion_amplitude_pp")!=null)"INVERSARE" else "VÂRF INTERVAL",fontSize=9.sp,color=Soft);Spacer(Modifier.width(6.dp));Text(if(r.number("inversion_amplitude_pp")!=null)number(r.number("inversion_amplitude_pp"),2)+" pp" else number(r.number("progress"),1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
+            Spacer(Modifier.weight(1f));Text(if(r.number("inversion_amplitude_pp")!=null)"AMPLOARE INVERSARE" else "VÂRF INTERVAL",fontSize=9.sp,color=Soft);Spacer(Modifier.width(6.dp));Text(if(r.number("inversion_amplitude_pp")!=null)number(r.number("inversion_amplitude_pp"),2)+" pp" else number(r.number("progress"),1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
         }
-        val progress by animateFloatAsState(((r.number("progress")?:0.0)/100).toFloat().coerceIn(0f,1f),label="rank progress")
-        LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=tint,trackColor=Color(0xFF344859))
         MiniTeam(names[0],"1",ClubColors[0]);MiniTeam(names[1],"2",ClubColors[2])
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Start "+dateTime(r.txt("kickoff_utc")).let{if(it=="—")it else it+" h"},fontSize=11.sp,color=Soft);Text("Vârf "+hourStamp(r.txt("ts")),fontSize=11.sp,color=Soft)}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -835,6 +868,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         }
         SectionTitle("Ultimele cote",hourStamp(r.txt("current_utc")))
         OddsStrip(origin,current)
+        ExtremeThresholdStrip(origin,current,r.txt("observed_utc").isNotBlank(),r.txt("kickoff_utc"))
         Text((r.txt("current_source").ifBlank{"Sursă neconfirmată"})+" · "+if(r.txt("observed_utc").isNotBlank())"Ofertă confirmată "+hourStamp(r.txt("observed_utc"))else "Disponibilitate neconfirmată",fontSize=10.sp,color=Soft)
         HorizontalDivider(color=Color.White.copy(alpha=.07f))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
