@@ -2,7 +2,7 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android'; id 'o
 android {
  namespace 'ro.drix.pulse'
  compileSdk 35
- defaultConfig { applicationId 'ro.drix.pulse'; minSdk 26; targetSdk 34; versionCode 349; versionName '3.0.0-rc39-back-navigation' }
+ defaultConfig { applicationId 'ro.drix.pulse'; minSdk 26; targetSdk 34; versionCode 350; versionName '3.0.0-rc40-calendar-refresh' }
  buildFeatures { buildConfig true; compose true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = '17' }

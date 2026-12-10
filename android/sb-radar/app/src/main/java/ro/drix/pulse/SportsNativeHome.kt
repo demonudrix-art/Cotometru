@@ -921,11 +921,12 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth(),color=Green)
         if(problem.isNotBlank())Text(problem,fontSize=11.sp,color=Gold)
         if(a!=null){
-            Text(a.txt("covered")+" meciuri urmărite · "+a.txt("qualifying")+" peste prag",fontSize=11.sp,color=Soft)
+            Text(a.txt("covered")+" în calendar · "+a.txt("valid")+" cu ofertă validă · "+a.txt("qualifying")+" peste prag",fontSize=11.sp,color=Soft)
+            if(a.optInt("flagged")>0)Text(a.txt("flagged")+" necesită verificarea datelor",fontSize=11.sp,color=Gold)
             Text("Prag vizual "+a.txt("display_min_pp")+" pp · "+dateTime(a.txt("as_of")),fontSize=10.sp,color=Soft)
             if(a.optBoolean("limited"))Text("Acoperire limitată la primele 121 de meciuri.",fontSize=10.sp,color=Gold)
             val rows=a.optJSONArray("top")?.objs().orEmpty()
-            if(rows.isEmpty())Text("Nicio fluctuație peste prag",fontSize=12.sp,color=Soft)
+            if(rows.isEmpty())Text(if(a.optInt("valid")==0)"Nu există oferte valide confirmate" else "Nicio fluctuație peste prag în ofertele valide",fontSize=12.sp,color=Soft)
             rows.forEachIndexed{j,r->
                 HorizontalDivider(color=Color.White.copy(alpha=.08f));Row(Modifier.fillMaxWidth().clickable{navigate(eventLink(r))},verticalAlignment=Alignment.CenterVertically){Text("#"+(j+1),fontSize=12.sp,color=Green,fontWeight=FontWeight.Bold);Spacer(Modifier.width(8.dp));Text(r.txt("fixture").replace("·"," — "),modifier=Modifier.weight(1f),fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text("›",color=Green)}
                 Text(dateTime(r.txt("kickoff_utc"))+" · cumul "+number(r.number("cumulative_pp"),2)+" pp · salt 60m "+number(r.number("max_step_pp"),2)+" pp",fontSize=10.sp,color=Soft)
@@ -1032,8 +1033,21 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){loading=true;try{payload=read(path,token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{loading=false};kotlinx.coroutines.delay(if(page=="calendar")300000 else if(page=="top3"&&hours.toInt()<=6)30000 else 60000)}}
     }
-    // Same audit endpoint as the original calendar; no new collectors or background polling.
-    LaunchedEffect(page,token,auditRev){if(page=="calendar"&&token.isNotBlank()){auditBusy=true;try{audit=read("/api/mobile/competition-calendar?audit=1",token);auditError=""}catch(e:CancellationException){throw e}catch(_:Exception){auditError="Audit indisponibil"}finally{auditBusy=false}}}
+    // Refresh only while the calendar is visible and the activity is started.
+    LaunchedEffect(page,token,auditRev,revision){
+        if(page=="calendar"&&token.isNotBlank()){
+            activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+                while(true){
+                    auditBusy=true
+                    try{audit=read("/api/mobile/competition-calendar?audit=1",token);auditError=""}
+                    catch(e:CancellationException){throw e}
+                    catch(_:Exception){auditError="Actualizare nereușită · ultima verificare rămâne afișată"}
+                    finally{auditBusy=false}
+                    kotlinx.coroutines.delay(120000)
+                }
+            }
+        }
+    }
     BackHandler(enabled=page=="calendar"&&family.isNotBlank()){family="";preview=""}
     val allFamilies=payload?.optJSONArray("families")?.objs().orEmpty()
     fun within(r:JSONObject):Boolean{
