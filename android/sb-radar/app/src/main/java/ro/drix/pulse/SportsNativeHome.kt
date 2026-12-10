@@ -952,10 +952,12 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
 @Composable private fun ExternalSportCard(r:JSONObject,activity:MainActivity,navigate:(String)->Unit,tint:Color){
     var expanded by remember(identity(r)){mutableStateOf(false)}
     val names=teams(r.txt("fixture"))
+    val source=r.txt("source_url")
+    val documentationOnly=source.contains("/docs/",ignoreCase=true)||source.contains("/documentation",ignoreCase=true)
     PanelCard(Modifier.animateContentSize()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip(if(r.txt("phase")=="PREMATCH")"PROGRAMAT · EXTERN" else "ARHIVĂ · EXTERN",tint);Spacer(Modifier.weight(1f));Text(dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)}
         MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
-        Text("Praguri istorice confirmate la "+r.txt("bookmaker"),fontSize=12.sp,color=tint,fontWeight=FontWeight.SemiBold)
+        Text((if(documentationOnly)"Capturi istorice importate · dovadă publică individuală indisponibilă · " else "Praguri istorice confirmate în registru · ")+r.txt("bookmaker"),fontSize=12.sp,color=if(documentationOnly)Gold else tint,fontWeight=FontWeight.SemiBold)
         OddsStrip(listOf("opening_1","opening_x","opening_2").map{r.number(it)},listOf("p1","px","p2").map{r.number(it)})
         Text(if(r.optInt("superbet_detected")==1)"Confirmat și în Superbet" else "Nu există detecție Superbet înregistrată",fontSize=11.sp,color=Soft)
         SmallAction("Fișa meciului",Modifier.fillMaxWidth()){navigate(eventLink(r))}
@@ -964,8 +966,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
             Text(r.txt("bookmaker")+" · "+r.txt("provider")+" · "+r.optInt("operators")+" operatori",fontSize=11.sp,color=Soft)
             Text("Capturi "+dateTime(r.txt("opening_utc"))+" → "+dateTime(r.txt("current_utc")),fontSize=11.sp,color=Soft)
             Text("Amploare "+number(r.number("amplitude_pp"),2)+" pp · ID SB "+r.txt("event_id"),fontSize=11.sp,color=Soft)
-            val source=r.txt("source_url")
-            if(source.startsWith("https://"))TextButton(onClick={runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(source)))}}){Text("Deschide sursa",color=tint,fontSize=12.sp)}
+            if(source.startsWith("https://"))TextButton(onClick={runCatching{activity.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(source)))}}){Text(if(documentationOnly)"Documentația furnizorului (nu dovadă de meci)" else "Deschide sursa",color=tint,fontSize=12.sp)}
         }}
     }
 }
@@ -1005,7 +1006,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
         if(error.isNotBlank())item{Text(error,color=Gold,fontSize=12.sp)}
         item{Segments(listOf("Toate","Active","Arhivă"),tab){tab=it}}
-        item{PanelCard{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",all.count{it.txt("phase")=="PREMATCH"}.toString(),Modifier.weight(1f),tint);DnaStat("Arhivă",all.count{it.txt("phase")=="ARCHIVE"}.toString(),Modifier.weight(1f),Soft)};payload?.optJSONArray("runs")?.objs().orEmpty().forEach{r->Text((if(r.txt("reviewer")=="CHATGPT_SCAN")"Scanare" else "Control independent")+" · "+dateTime(r.txt("run_utc"))+" · "+r.txt("status"),fontSize=10.sp,color=Soft)}}}
+        item{PanelCard{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",all.count{it.txt("phase")=="PREMATCH"}.toString(),Modifier.weight(1f),tint);DnaStat("Arhivă",all.count{it.txt("phase")=="ARCHIVE"}.toString(),Modifier.weight(1f),Soft)};payload?.optJSONArray("runs")?.objs().orEmpty().forEach{r->Text((if(r.txt("reviewer")=="CHATGPT_SCAN")"Scanare" else if(r.txt("reviewer")=="ORION_AI")"ORION" else "Control independent")+" · "+dateTime(r.txt("run_utc"))+" · "+r.txt("status"),fontSize=10.sp,color=Soft)}}}
         if(payload!=null&&rows.isEmpty())item{PanelCard{Text("Niciun caz extern verificat în această secțiune",color=Soft,fontSize=12.sp)}}
         if(rows.isNotEmpty())item{CompactMatchPager(rows.take(3),if(rows.first().txt("phase")=="PREMATCH")"Următoarele meciuri" else "Ultimele cazuri"){r->ExternalSportCard(r,activity,navigate,tint)}}
         if(rows.size>3)items(rows.drop(3),key={identity(it)}){r->ExternalSportCard(r,activity,navigate,tint)}
