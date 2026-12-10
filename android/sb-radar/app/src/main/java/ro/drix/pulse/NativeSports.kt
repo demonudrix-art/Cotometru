@@ -3,6 +3,8 @@ package ro.drix.pulse
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -638,11 +640,19 @@ private fun timelineItems(d:JSONObject,news:JSONObject?):List<Pair<Long,String>>
         val items=news.optJSONArray("items")?.objects().orEmpty()
         if(items.isEmpty())Text("Nicio știre eligibilă în baza curentă.",color=Muted)
         items.forEach{r->
-            Text(r.str("title"),fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-            Text(r.str("club")+" · "+r.str("source")+" · "+date(r.str("published_utc")),fontSize=11.sp,color=Muted)
-            val url=r.str("url")
-            if(url.startsWith("https://"))TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}}){Text("Sursa originală")}
-            HorizontalDivider(color=Color.White.copy(alpha=.1f))
+            var expanded by remember(r.str("id"),r.str("url")){mutableStateOf(false)}
+            Column(Modifier.fillMaxWidth().clip(Shape).background(Color(0xFF121821)).clickable{expanded=!expanded}.animateContentSize().padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                Text(r.str("title"),fontWeight=FontWeight.SemiBold,fontSize=15.sp,maxLines=if(expanded)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Text(r.str("club")+" · "+r.str("source")+" · "+date(r.str("published_utc")),Modifier.weight(1f),fontSize=11.sp,color=Muted,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    Text(if(expanded)"⌃" else "⌄",color=Mint)
+                }
+                if(expanded){
+                    Text("Identificată · "+date(r.str("first_seen_utc")),fontSize=11.sp,color=Muted)
+                    val url=r.str("url")
+                    if(url.startsWith("https://"))TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}}){Text("Sursa originală")}
+                }
+            }
         }
     }
 }
