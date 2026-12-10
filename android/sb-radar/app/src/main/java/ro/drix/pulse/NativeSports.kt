@@ -82,13 +82,15 @@ private suspend fun request(a: MainActivity, path: String): JSONObject = withCon
 }
 
 object NativeSports {
-    @JvmStatic fun createMatch(activity:MainActivity,id:String,deck:List<String>,close:Runnable,classic:Consumer<String>):ComposeView =
+    @JvmStatic fun createMatch(activity:MainActivity,id:String,deck:List<String>,close:Runnable,classic:Consumer<String>):ComposeView = createMatch(activity,id,deck,close,classic,"chart")
+
+    @JvmStatic fun createMatch(activity:MainActivity,id:String,deck:List<String>,close:Runnable,classic:Consumer<String>,initialView:String):ComposeView =
         ComposeView(activity).apply{
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent{
                 MaterialTheme(colorScheme=darkColorScheme(primary=Mint,onPrimary=Bg,background=Bg,onBackground=Color.White,surface=Panel,onSurface=Color.White,onSurfaceVariant=Muted)){
                     Surface(Modifier.fillMaxSize(),color=Bg,contentColor=Color.White){
-                        MatchExperience(activity,id,deck,{close.run()},{classic.accept(it)})
+                        MatchExperience(activity,id,deck,{close.run()},{classic.accept(it)},initialView)
                     }
                 }
             }
@@ -436,14 +438,14 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
         if(vs.all{it.isFinite()&&it>1})TimedQuote(time,vs)else null
     }.sortedBy{it.t}.distinctBy{it.t}.takeLast(4000)
 }
-@Composable private fun MatchExperience(a:MainActivity,initial:String,deck:List<String>,close:()->Unit,classic:(String)->Unit){
+@Composable private fun MatchExperience(a:MainActivity,initial:String,deck:List<String>,close:()->Unit,classic:(String)->Unit,initialView:String){
     var id by remember{mutableStateOf(initial)}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
     var news by remember{mutableStateOf<JSONObject?>(null)}
     var error by remember{mutableStateOf("")}
     var newsError by remember{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
-    var tab by remember{mutableIntStateOf(1)}
+    var tab by remember{mutableIntStateOf(when(initialView){"chart","replay"->1;"news"->2;else->0})}
     var following by remember{mutableStateOf(SportsLive.isFollowing(a,id))}
     val cache=remember{linkedMapOf<String,Pair<Long,JSONObject>>()}
     val haptic=LocalHapticFeedback.current
@@ -510,11 +512,15 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                         listOf("Rezumat","Cote","Știri","Timeline").forEachIndexed{i,label->FilterChip(selected=tab==i,onClick={tab=i},label={Text(label,fontSize=10.sp)},modifier=Modifier.weight(1f))}
                     }
-                    when(tab){
-                        0->Summary(d)
-                        1->InteractiveHistory(d,news)
-                        2->EditorialNews(news,newsError)
-                        else->MatchTimeline(d,news)
+                    AnimatedContent(tab,transitionSpec={(fadeIn()+slideInHorizontally{if(targetState>initialState)it/10 else -it/10}).togetherWith(fadeOut()+slideOutHorizontally{if(targetState>initialState)-it/10 else it/10})},label="match tabs"){selectedTab->
+                        Column(Modifier.fillMaxWidth()){
+                            when(selectedTab){
+                                0->Summary(d)
+                                1->InteractiveHistory(d,news,initialView=="replay")
+                                2->EditorialNews(news,newsError)
+                                else->MatchTimeline(d,news)
+                            }
+                        }
                     }
                     OutlinedButton(onClick={classic(target)},modifier=Modifier.fillMaxWidth()){Text("Fișa clasică · toate detaliile")}
                 }
@@ -522,7 +528,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
         }
     }
 }
-@Composable private fun InteractiveHistory(d:JSONObject,news:JSONObject?){
+@Composable private fun InteractiveHistory(d:JSONObject,news:JSONObject?,initialReplay:Boolean=false){
     val points=remember(d){matchQuotes(d)}
     if(points.size<2){Text("Istoric insuficient.",color=Muted);return}
     val first=points.first().t;val last=points.last().t
@@ -533,7 +539,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     var zoom by remember{mutableFloatStateOf(1f)}
     var cursor by remember{mutableFloatStateOf(1f)}
     var center by remember{mutableFloatStateOf(1f)}
-    var replay by remember{mutableStateOf(false)}
+    var replay by remember{mutableStateOf(initialReplay)}
     var mask by remember{mutableIntStateOf(7)}
     var changeMode by remember{mutableStateOf(false)}
     val start=(center-(.5f/zoom)).coerceIn(0f,(1f-1f/zoom).coerceAtLeast(0f))
