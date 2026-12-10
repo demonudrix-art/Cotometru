@@ -95,7 +95,7 @@ final class RadarSurface{
        JSONObject item=new JSONObject().put("id",id).put("fixture",r.optString("fixture")).put("progress",progress)
          .put("news",r.optInt("news_count",0)).put("quoteTime",r.optString("current_utc")).put("kickoff",r.optString("kickoff_utc"));
        double amplitude=r.optDouble("inversion_amplitude_pp",Double.NaN);if(Double.isFinite(amplitude))item.put("amplitude",amplitude);
-       if(valid&&confirmedNow){item.put("aDelta",100*(ca/a-1)).put("bDelta",100*(cb/b-1));double drop=100*(1-(a>b?ca/a:cb/b)),rise=100*((a>b?cb/b:ca/a)-1);boolean reversal=a>b?ca<cb:cb<ca;item.put("extreme",Math.max(0,Math.min(100,Math.min(drop*2,rise)))).put("drop",drop).put("rise",rise).put("reversal",reversal);}
+       if(valid&&confirmedNow){item.put("aOdds",ca).put("xOdds",cx).put("bOdds",cb).put("confirmedUtc",r.optString("observed_utc"));item.put("aDelta",100*(ca/a-1)).put("bDelta",100*(cb/b-1));double drop=100*(1-(a>b?ca/a:cb/b)),rise=100*((a>b?cb/b:ca/a)-1);boolean reversal=a>b?ca<cb:cb<ca;item.put("extreme",Math.max(0,Math.min(100,Math.min(drop*2,rise)))).put("drop",drop).put("rise",rise).put("reversal",reversal);}
        clean.put(item);
      }
      JSONObject feeds=d.optJSONObject("feeds");JSONObject sb=feeds==null?null:feeds.optJSONObject("SUPERBET");
