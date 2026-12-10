@@ -513,35 +513,49 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     old.disposeComposition();nativeSurface.removeView(old);
     web.setVisibility(View.VISIBLE);web.onResume();
   }
-  private void showNativeMatch(String id,String deck){
-    if(isFinishing()||nativeMatchView!=null||nativeSportsView!=null||!isCutremurPage(web.getUrl())||token(this).isEmpty())return;
+  private void showNativeMatch(String id,String deck){showNativeMatch(id,deck,"chart");}
+  private void showNativeMatch(String id,String deck,String initialView){
+    if(isFinishing()||nativeMatchView!=null||matchCenterShown||token(this).isEmpty())return;
+    if(nativeSportsView==null&&!isCutremurPage(web.getUrl()))return;
     if(id==null||!id.matches("[0-9]{1,16}"))return;
     java.util.ArrayList<String> ids=new java.util.ArrayList<>();
     if(deck!=null&&deck.length()<100)for(String d:deck.split(","))if(d.matches("[0-9]{1,16}")&&!ids.contains(d)&&ids.size()<3)ids.add(d);
     if(!ids.contains(id)){ids.clear();ids.add(id);}
-    if(sportsMotion!=null)sportsMotion.begin(web,1);
+    final boolean fromNative=nativeSportsView!=null;
+    if(sportsMotion!=null)sportsMotion.begin(fromNative?nativeSportsView:web,1);
+    if(fromNative)nativeSportsView.setVisibility(View.INVISIBLE);
     web.setVisibility(View.INVISIBLE);web.onPause();
     nativeMatchView=NativeSports.createMatch(this,id,ids,()->closeNativeMatch(),selected->{
       closeNativeMatch();
-      if(selected!=null&&selected.matches("[0-9]{1,16}"))
+      if(selected!=null&&selected.matches("[0-9]{1,16}")){
+        if(nativeSportsView!=null){nativeSportsReturnSection=nativeSportsSection;closeComposeCutremur();}
         web.loadUrl(BASE+"/app?tab=cutremur&cutremur=1&event_id="+selected+"&native_classic=1");
-    });
+      }
+    },initialView);
     nativeSurface.addView(nativeMatchView,new FrameLayout.LayoutParams(-1,-1));
     if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeMatchView;next.post(()->{if(next==nativeMatchView)sportsMotion.reveal(next);});}
-    if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);if(isAppForeground())orionWinterSleigh.start(web);
+    if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);if(isAppForeground()){if(fromNative)orionWinterSleigh.startCached();else orionWinterSleigh.start(web);}
   }
   private void closeNativeMatch(){
     if(nativeMatchView==null)return;
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     androidx.compose.ui.platform.ComposeView old=nativeMatchView;nativeMatchView=null;
     if(sportsMotion!=null&&!isFinishing())sportsMotion.begin(old,-1);
-    old.disposeComposition();nativeSurface.removeView(old);web.setVisibility(View.VISIBLE);web.onResume();
-    if(sportsMotion!=null)sportsMotion.reveal(web);
+    old.disposeComposition();nativeSurface.removeView(old);
+    if(nativeSportsView!=null){
+      web.setVisibility(View.GONE);
+      nativeSportsView.setVisibility(View.VISIBLE);nativeSportsView.bringToFront();
+      if(sportsMotion!=null){sportsMotion.raiseCover();sportsMotion.reveal(nativeSportsView);}
+      if(orionWinterSleigh!=null&&isAppForeground())orionWinterSleigh.startCached();
+    }else{
+      web.setVisibility(View.VISIBLE);web.onResume();
+      if(sportsMotion!=null)sportsMotion.reveal(web);
+    }
   }
   private void openSportsSection(String section){
     if(section==null)return;
     String path;
-    if(section.startsWith("event:")){String[] target=section.substring(6).split(":",2);if(!target[0].matches("[0-9]{1,16}"))return;String view=target.length>1&&java.util.Arrays.asList("live","chart","news","replay").contains(target[1])?target[1]:"live";path="/app?tab=cutremur&cutremur=1&event_id="+target[0]+"&native_classic=1&view="+view;}
+    if(section.startsWith("event:")){String[] target=section.substring(6).split(":",2);if(!target[0].matches("[0-9]{1,16}"))return;String view=target.length>1&&java.util.Arrays.asList("live","chart","news","replay").contains(target[1])?target[1]:"live";if(nativeSportsView!=null){showNativeMatch(target[0],target[0],view);return;}path="/app?tab=cutremur&cutremur=1&event_id="+target[0]+"&native_classic=1&view="+view;}
     else{String target=section.startsWith("legacy:")?section.substring(7):section;if(!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna","calendar").contains(target))return;path="/app?tab=cutremur&section="+target+"&native_classic=1";}
     if(nativeSportsView!=null)nativeSportsReturnSection=nativeSportsSection;
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
