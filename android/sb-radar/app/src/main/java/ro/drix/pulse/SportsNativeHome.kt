@@ -1284,14 +1284,70 @@ private fun newsOrigin(s:String)=when(s){
     LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),color=tint,trackColor=Color(0xFF29394B))
 }
 
+
 private val PulsPurple=Color(0xFFA78BFA)
-private fun pulsDirection(v:String)=when(v){"1"->"A · Gazde";"X"->"X · Egal";"2"->"B · Oaspeți";else->"—"}
+private val PulsPanel=Color(0xFF151B28)
+private val PulsMuted=Color(0xFFA6ADC0)
+private fun pulsDirection(v:String)=when(v){"1"->"A";"X"->"X";"2"->"B";else->"—"}
+private fun pulsName(v:String)=when(v){"1"->"Gazde";"X"->"Egal";"2"->"Oaspeți";else->"Necunoscut"}
+@Composable private fun PulsMetric(label:String,value:String,tint:Color=White,modifier:Modifier=Modifier){
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(3.dp)){
+        Text(label,fontSize=11.sp,color=PulsMuted,maxLines=1)
+        AnimatedContent(targetState=value,label="Puls metric"){v->Text(v,fontSize=25.sp,fontWeight=FontWeight.Bold,color=tint,maxLines=1)}
+    }
+}
+@Composable private fun PulsTeam(name:String){
+    val initials=name.trim().split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Box(Modifier.size(29.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF242B3B)),contentAlignment=Alignment.Center){Text(initials.ifBlank{"—"},fontSize=9.sp,color=Color(0xFFD8D5E8),fontWeight=FontWeight.Bold)}
+        Text(name.ifBlank{"—"},fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=White,maxLines=1,overflow=TextOverflow.Ellipsis)
+    }
+}
+@Composable private fun PulsMatchTile(r:JSONObject,navigate:(String)->Unit){
+    val state=r.txt("status")
+    val tint=when(state){"WIN"->Green;"LOSS"->Red;else->PulsPurple}
+    val names=teams(r.txt("fixture"))
+    var expanded by remember(identity(r)){mutableStateOf(false)}
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(PulsPanel).border(1.dp,Color.White.copy(alpha=.055f),RoundedCornerShape(19.dp)).animateContentSize()){
+        Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                Text(dateTime(r.txt("kickoff_utc"))+"  ·  "+when(state){"WIN"->"Confirmat";"LOSS"->"Infirmat";else->if(millis(r.txt("kickoff_utc"))>System.currentTimeMillis())"Programat" else "Rezultat în așteptare"},fontSize=10.sp,color=PulsMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                PulsTeam(names[0]);if(names[1].isNotBlank())PulsTeam(names[1])
+            }
+            Column(Modifier.width(90.dp),horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text("SEMNAL",fontSize=9.sp,letterSpacing=.9.sp,color=PulsMuted)
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(pulsDirection(r.txt("component")),fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint)}
+                Text(pulsName(r.txt("component")),fontSize=10.sp,color=tint,maxLines=1)
+            }
+        }
+        HorizontalDivider(color=Color.White.copy(alpha=.065f))
+        Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("Virtual · 50 lei",fontSize=11.sp,color=PulsMuted)
+            Spacer(Modifier.width(9.dp))
+            Text("× "+number(r.number("virtual_odds"),2),fontSize=12.sp,color=White,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text(r.number("virtual_net_lei")?.let{signed(it,2)+" lei"}?:statusLabel(state),fontSize=12.sp,color=tint,fontWeight=FontWeight.SemiBold)
+            Text(if(expanded)"  ⌃" else "  ⌄",fontSize=14.sp,color=PulsMuted)
+        }
+        AnimatedVisibility(expanded){
+            Column(Modifier.fillMaxWidth().background(Color(0xFF101621)).padding(13.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    Column(Modifier.weight(1f)){Text("Referință",fontSize=10.sp,color=PulsMuted);Text(pulsDirection(r.txt("baseline"))+" · "+pulsName(r.txt("baseline")),fontSize=13.sp,color=White)}
+                    Column(Modifier.weight(1f)){Text("Rezultat verificat",fontSize=10.sp,color=PulsMuted);Text(pulsDirection(r.txt("actual")),fontSize=13.sp,color=tint)}
+                }
+                Text("Înregistrat înainte de start · "+dateTime(r.txt("frozen_utc")),fontSize=11.sp,color=PulsMuted)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PulsPurple.copy(alpha=.13f)).sportsTap{navigate(eventLink(r))}.padding(11.dp),verticalAlignment=Alignment.CenterVertically){Text("Deschide fișa meciului",fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=PulsPurple,modifier=Modifier.weight(1f));Text("›",fontSize=19.sp,color=PulsPurple)}
+            }
+        }
+    }
+}
 @Composable private fun PulsV5Page(activity:MainActivity,token:String,back:()->Unit,navigate:(String)->Unit){
     var data by remember(token){mutableStateOf<JSONObject?>(null)}
     var error by remember(token){mutableStateOf("")}
     var refreshing by remember{mutableStateOf(false)}
     var revision by remember{mutableIntStateOf(0)}
-    var filter by remember{mutableStateOf("Toate")}
+    var filter by remember{mutableStateOf("În curs")}
+    var details by remember{mutableStateOf(false)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -1306,65 +1362,107 @@ private fun pulsDirection(v:String)=when(v){"1"->"A · Gazde";"X"->"X · Egal";"
     val summary=data?.optJSONObject("summary")
     val stats=data?.optJSONArray("stats")?.objs().orEmpty()
     val archive=data?.optJSONArray("archive")?.objs().orEmpty()
-    val shown=archive.filter{when(filter){"În curs"->it.txt("status")=="PENDING";"Final"->it.txt("status") in listOf("WIN","LOSS");else->true}}
+    val shown=archive.filter{when(filter){"În curs"->it.txt("status")=="PENDING";"Final"->it.txt("status") in listOf("WIN","LOSS");else->true}}.let{rows->if(filter=="În curs")rows.sortedBy{millis(it.txt("kickoff_utc"))}else rows.sortedByDescending{millis(it.txt("kickoff_utc"))}}
     val all=stats.find{it.txt("component")=="ALL"}
-    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF29203D),PageBg,PageBg),endY=700f)),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    val wins=summary?.optInt("wins")?:0
+    val losses=summary?.optInt("losses")?:0
+    val pending=summary?.optInt("pending")?:0
+    val total=summary?.optInt("total")?:0
+    val net=summary.number("virtual_net_lei")
+    val verified=wins+losses
+    val percent=if(verified>0)wins.toFloat()/verified else 0f
+    val animatedPercent by animateFloatAsState(percent,label="Puls verified ratio")
+    LazyColumn(Modifier.fillMaxSize().background(Color(0xFF0A0E16)),contentPadding=PaddingValues(horizontal=14.dp,vertical=7.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         item{SectionBar("PULS V5",back,{revision++},PulsPurple)}
         item{
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF302442),Color(0xFF192635)))).border(1.dp,PulsPurple.copy(alpha=.3f),RoundedCornerShape(22.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF28213F),Color(0xFF151B2B),Color(0xFF111827)))).border(1.dp,PulsPurple.copy(alpha=.23f),RoundedCornerShape(24.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(13.dp)){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Column(Modifier.weight(1f)){Text("SHADOW · CERCETARE",fontSize=10.sp,fontWeight=FontWeight.Bold,color=PulsPurple,letterSpacing=1.1.sp);Text("PULS V5",fontSize=30.sp,fontWeight=FontWeight.Bold,color=White);Text("Temporal Anomaly · DNA Fusion",fontSize=12.sp,color=Soft)}
-                    Chip("Experimental",PulsPurple)
+                    Box(Modifier.size(43.dp).clip(RoundedCornerShape(15.dp)).background(PulsPurple.copy(alpha=.16f)),contentAlignment=Alignment.Center){
+                        Canvas(Modifier.size(25.dp)){
+                            val w=size.width;val h=size.height
+                            val pts=listOf(Offset(0f,h*.58f),Offset(w*.23f,h*.58f),Offset(w*.37f,h*.16f),Offset(w*.55f,h*.9f),Offset(w*.72f,h*.34f),Offset(w*.85f,h*.58f),Offset(w,h*.58f))
+                            for(i in 0 until pts.lastIndex)drawLine(PulsPurple,pts[i],pts[i+1],2.dp.toPx(),cap=StrokeCap.Round)
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)){Text("PULS",fontSize=29.sp,fontWeight=FontWeight.Black,color=White,letterSpacing=(-.8).sp);Text("V5  /  TEMPORAL INTELLIGENCE",fontSize=9.sp,color=PulsPurple,letterSpacing=.9.sp,fontWeight=FontWeight.Bold)}
+                    Text("LAB",fontSize=10.sp,fontWeight=FontWeight.Bold,color=PulsPurple,modifier=Modifier.clip(RoundedCornerShape(7.dp)).background(PulsPurple.copy(alpha=.12f)).padding(horizontal=8.dp,vertical=5.dp))
                 }
-                Canvas(Modifier.fillMaxWidth().height(36.dp)){
-                    val pts=listOf(0f to .65f,.14f to .65f,.19f to .52f,.24f to .65f,.38f to .65f,.43f to .25f,.47f to .88f,.52f to .05f,.57f to .78f,.63f to .43f,.68f to .65f,1f to .65f)
-                    for(i in 0 until pts.lastIndex)drawLine(PulsPurple,Offset(size.width*pts[i].first,size.height*pts[i].second),Offset(size.width*pts[i+1].first,size.height*pts[i+1].second),2.dp.toPx(),cap=StrokeCap.Round)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("REZULTAT VIRTUAL",fontSize=10.sp,color=PulsMuted,letterSpacing=1.sp)
+                        AnimatedContent(targetState=if(verified==0)"—" else net?.let{signed(it,2)+" lei"}?:"—",label="Puls net"){v->Text(v,fontSize=32.sp,fontWeight=FontWeight.Bold,color=if(verified==0)White else if((net?:0.0)<0)Red else Green,maxLines=1)}
+                        Text(if(verified==0)"Niciun rezultat final verificat" else "ROI  "+(summary.number("virtual_roi_pct")?.let{signed(it,1)+"%"}?:"—"),fontSize=11.sp,color=PulsMuted)
+                    }
+                    Box(Modifier.size(77.dp),contentAlignment=Alignment.Center){
+                        Canvas(Modifier.fillMaxSize()){
+                            val sw=7.dp.toPx();val inset=sw/2
+                            drawArc(Color.White.copy(alpha=.09f),-90f,360f,false,topLeft=Offset(inset,inset),size=androidx.compose.ui.geometry.Size(size.width-sw,size.height-sw),style=Stroke(sw,cap=StrokeCap.Round))
+                            if(verified>0){
+                                drawArc(Red.copy(alpha=.75f),-90f,360f,false,topLeft=Offset(inset,inset),size=androidx.compose.ui.geometry.Size(size.width-sw,size.height-sw),style=Stroke(sw,cap=StrokeCap.Round))
+                                if(animatedPercent>0)drawArc(Green,-90f,360f*animatedPercent,false,topLeft=Offset(inset,inset),size=androidx.compose.ui.geometry.Size(size.width-sw,size.height-sw),style=Stroke(sw,cap=StrokeCap.Round))
+                            }
+                        }
+                        Column(horizontalAlignment=Alignment.CenterHorizontally){Text(if(verified>0)number(100.0*percent)+"%" else "—",fontSize=19.sp,color=White,fontWeight=FontWeight.Bold);Text("Acuratețe",fontSize=9.sp,color=PulsMuted)}
+                    }
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Simulări",number(summary.number("total")),Modifier.weight(1f),PulsPurple);DnaStat("În curs",number(summary.number("pending")),Modifier.weight(1f),PulsPurple);DnaStat("Verificate",number(summary.number("verified")),Modifier.weight(1f),PulsPurple)}
-                Text("50 lei virtuali / observație · fără miză reală",fontSize=11.sp,color=Soft)
-                Text("Sincronizare: "+dateTime(data?.txt("now").orEmpty()),fontSize=10.sp,color=Soft)
+                HorizontalDivider(color=Color.White.copy(alpha=.075f))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                    PulsMetric("În curs",number(summary.number("pending")),PulsPurple,Modifier.weight(1f))
+                    PulsMetric("WIN",number(summary.number("wins")),Green,Modifier.weight(1f))
+                    PulsMetric("LOSS",number(summary.number("losses")),Red,Modifier.weight(1f))
+                    PulsMetric("Total",number(summary.number("total")),White,Modifier.weight(1f))
+                }
+                Text("Experimental · 50 lei fictivi / observație",fontSize=10.sp,color=PulsMuted)
             }
         }
-        if(refreshing)item{LinearProgressIndicator(Modifier.fillMaxWidth(),color=PulsPurple)}
-        if(error.isNotBlank())item{PanelCard{Text(error,color=Gold,fontSize=12.sp);if(data!=null)Text("Afișare cache · date neconfirmate ca actuale",fontSize=11.sp,color=Soft)}}
-        item{PanelCard{
-            SectionTitle("Rezultate virtuale","Arhivă separată")
-            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("WIN",number(summary.number("wins")),Modifier.weight(1f),Green);DnaStat("LOSS",number(summary.number("losses")),Modifier.weight(1f),Red);DnaStat("ROI",summary.number("virtual_roi_pct")?.let{signed(it,1)+"%"}?:"—",Modifier.weight(1f),PulsPurple)}
-            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Net virtual",summary.number("virtual_net_lei")?.let{signed(it,2)+" lei"}?:"—",Modifier.weight(1f),PulsPurple);DnaStat("Volum decontat",summary.number("settled_virtual_stake")?.let{number(it)+" lei"}?:"—",Modifier.weight(1f),PulsPurple)}
-            Text("Rezultatele sunt calculate numai din scoruri finale verificate.",fontSize=11.sp,color=Soft)
-        }}
-        item{PanelCard{
-            SectionTitle("Validare prospectivă","A / X / B")
-            listOf("1","X","2").forEach{c->
-                val r=stats.find{it.txt("component")==c}
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text(pulsDirection(c),modifier=Modifier.weight(1f),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
-                    Text(number(r.number("matches"))+"/"+number(r.number("verified"))+" · "+(r.number("concordance_pct")?.let{number(it,1)+"%"}?:"—"),color=PulsPurple,fontSize=12.sp)
-                }
-            }
-            HorizontalDivider(color=Color.White.copy(alpha=.09f))
-            SectionTitle("Comparație","Aceleași meciuri")
-            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("PULS V5",all.number("paired_shadow_pct")?.let{number(it,1)+"%"}?:"—",Modifier.weight(1f),PulsPurple);DnaStat("Favorit cote",all.number("paired_baseline_pct")?.let{number(it,1)+"%"}?:"—",Modifier.weight(1f),Soft)}
-            Text("Eșantion comparabil: "+number(all.number("paired_n"))+" · model nevalidat",fontSize=11.sp,color=Soft)
-        }}
-        item{SectionTitle("Arhivă PULS V5","Ultimele 100")}
-        item{Segments(listOf("Toate","În curs","Final"),filter){filter=it}}
-        if(shown.isEmpty())item{PanelCard{Text(if(data==null)"Arhivă indisponibilă" else "Nicio observație în această secțiune.",fontSize=13.sp,color=Soft)}}
-        items(shown,key={identity(it)}){r->
-            val state=r.txt("status")
-            val tint=when(state){"WIN"->Green;"LOSS"->Red;else->PulsPurple}
-            PanelCard(Modifier.sportsTap{navigate(eventLink(r))}){
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Chip(statusLabel(state),tint)}
-                val names=teams(r.txt("fixture"))
-                Text(names[0],fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                if(names[1].isNotBlank())Text(names[1],fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-                HorizontalDivider(color=Color.White.copy(alpha=.07f))
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Componentă experimentală",fontSize=10.sp,color=Soft);Text(pulsDirection(r.txt("component")),fontSize=14.sp,color=PulsPurple,fontWeight=FontWeight.Bold)};Column(horizontalAlignment=Alignment.End){Text("Rezultat verificat",fontSize=10.sp,color=Soft);Text(pulsDirection(r.txt("actual")),fontSize=13.sp,color=tint)}}
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("50 lei virtuali · cotă "+number(r.number("virtual_odds"),2),fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Text(r.number("virtual_net_lei")?.let{signed(it,2)+" lei"}?:"—",fontWeight=FontWeight.Bold,color=tint,fontSize=13.sp)}
-                Text("Captură prospectivă: "+dateTime(r.txt("frozen_utc"))+" · Fișă meci ›",fontSize=10.sp,color=Soft)
+        if(refreshing)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp),color=PulsPurple)}
+        if(error.isNotBlank())item{Text(error+(if(data!=null)" · afișare cache" else ""),fontSize=11.sp,color=Gold)}
+        item{
+            Row(Modifier.fillMaxWidth().padding(top=3.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){Text("Meciuri",fontSize=22.sp,fontWeight=FontWeight.Bold,color=White);Text("Observații prospective · arhivă proprie",fontSize=11.sp,color=PulsMuted)}
+                Text("⏱ "+clock(data?.txt("now").orEmpty()),fontSize=10.sp,color=PulsMuted)
             }
         }
-        item{Text("PULS V5 · cercetare statistică, fără predicție validată și fără pariuri reale.",fontSize=10.sp,color=Soft)}
+        item{
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(PulsPanel).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                listOf("În curs" to pending,"Final" to verified,"Toate" to total).forEach{(label,n)->
+                    val active=filter==label
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if(active)PulsPurple.copy(alpha=.19f)else Color.Transparent).sportsTap{filter=label}.padding(vertical=10.dp),contentAlignment=Alignment.Center){
+                        Text(label+"  "+if(data==null)"—" else n.toString(),fontSize=12.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,color=if(active)Color(0xFFDBCCFF)else PulsMuted,maxLines=1)
+                    }
+                }
+            }
+        }
+        if(shown.isEmpty())item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PulsPanel).padding(20.dp)){Text(if(data==null)"Date indisponibile" else "Nicio observație în această secțiune.",fontSize=13.sp,color=PulsMuted)}}
+        items(shown,key={identity(it)}){r->PulsMatchTile(r,navigate)}
+        item{
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(PulsPanel).animateContentSize()){
+                Row(Modifier.fillMaxWidth().sportsTap{details=!details}.padding(15.dp),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){Text("Laboratorul PULS",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White);Text("A / X / B · reper statistic · performanță",fontSize=11.sp,color=PulsMuted)}
+                    Text(if(details)"⌃" else "⌄",fontSize=19.sp,color=PulsPurple)
+                }
+                AnimatedVisibility(details){
+                    Column(Modifier.padding(start=15.dp,end=15.dp,bottom=15.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        listOf("1","X","2").forEach{c->
+                            val r=stats.find{it.txt("component")==c};val n=r?.optInt("verified")?:0;val pct=r.number("concordance_pct")
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Text(pulsDirection(c),fontSize=17.sp,fontWeight=FontWeight.Bold,color=PulsPurple,modifier=Modifier.width(25.dp))
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){Text(pulsName(c),fontSize=12.sp,color=White);LinearProgressIndicator(progress={(pct?.div(100)?.toFloat()?:0f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(3.dp)),color=PulsPurple,trackColor=Color(0xFF2C3345))}
+                                Spacer(Modifier.width(10.dp))
+                                Text(if(n>0)number(r.number("matches"))+"/"+n+" · "+number(pct,1)+"%" else "Fără rezultate",fontSize=11.sp,color=PulsMuted)
+                            }
+                        }
+                        HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                        Text("COMPARAȚIE PE ACELEAȘI MECIURI",fontSize=10.sp,color=PulsMuted,letterSpacing=.6.sp)
+                        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){PulsMetric("PULS V5",all.number("paired_shadow_pct")?.let{number(it,1)+"%"}?:"—",PulsPurple,Modifier.weight(1f));PulsMetric("Favorit cote",all.number("paired_baseline_pct")?.let{number(it,1)+"%"}?:"—",White,Modifier.weight(1f))}
+                        Text("Eșantion: "+number(all.number("paired_n"))+" · model nevalidat",fontSize=11.sp,color=PulsMuted)
+                        Text("Volum decontat: "+number(summary.number("settled_virtual_stake"))+" lei virtuali",fontSize=11.sp,color=PulsMuted)
+                    }
+                }
+            }
+        }
+        item{Text("PULS V5 este cercetare statistică experimentală, nu o predicție validată. Nicio tranzacție reală.",fontSize=10.sp,color=PulsMuted,modifier=Modifier.padding(bottom=12.dp))}
     }
 }
 
