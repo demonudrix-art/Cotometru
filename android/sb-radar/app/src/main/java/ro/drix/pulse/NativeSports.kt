@@ -374,24 +374,48 @@ private fun safeColor(v:String,fallback:Color):Color {
 
 @Composable private fun HistoryChart(d:JSONObject){
     val snaps=d.optJSONArray("snapshots")?.objects().orEmpty()
-    val points=snaps.mapNotNull { row ->
+    val valid=snaps.mapNotNull { row ->
         val v=listOf("p1","px","p2").map{row.optDouble(it)}
-        if(v.all{it.isFinite()&&it>1})v else null
-    }.takeLast(300)
+        if(v.all{it.isFinite()&&it>1}) Pair(millis(row.str("captured_utc")),v) else null
+    }
+    val complete=valid.isNotEmpty()&&valid.all{it.first!=null}
+    val groups=if(complete)valid.groupBy{it.first!!} else emptyMap()
+    val conflicts=groups.count{(_,rows)->rows.map{it.second}.distinct().size>1}
+    val timed=complete&&conflicts==0
+    val entries=if(timed)groups.toSortedMap().values.map{it.first()}.takeLast(300) else valid.takeLast(300)
+    val points=entries.map{it.second}
     Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(12.dp)){
         Text("Istoric 1X2 · Superbet",fontWeight=FontWeight.Bold)
         if(points.size<2){Text("Istoric insuficient.",color=Muted);return@Column}
-        val min=points.flatten().minOrNull()?:1.0;val max=points.flatten().maxOrNull()?:min+1
+        val lo=points.flatten().minOrNull()?:1.0
+        val hi=points.flatten().maxOrNull()?:lo+1
+        val min=if(hi==lo)lo-.05 else lo
+        val max=if(hi==lo)hi+.05 else hi
+        val first=entries.first().first
+        val last=entries.last().first
+        val timeAxis=timed&&first!=null&&last!=null&&last>first
+        val xs=entries.indices.map{i->if(timeAxis)((entries[i].first!!-first!!).toDouble()/(last!!-first).toDouble()).toFloat() else i.toFloat()/(entries.size-1)}
         val colors=listOf(Mint,Color(0xFFFFCD86),Color(0xFF94B8F4))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            Text(fmt(max),fontSize=10.sp,color=Muted)
+            Text("Cotă zecimală",fontSize=10.sp,color=Muted)
+            Text(fmt(min),fontSize=10.sp,color=Muted)
+        }
         Canvas(Modifier.fillMaxWidth().height(170.dp).padding(vertical=12.dp)){
             for(j in 0..4){val y=size.height*j/4;drawLine(Color.White.copy(alpha=.09f),Offset(0f,y),Offset(size.width,y))}
             for(k in 0..2) for(i in 1 until points.size){
-                fun pt(n:Int)=Offset(size.width*n/(points.size-1),size.height*(1-((points[n][k]-min)/((max-min).coerceAtLeast(.001))).toFloat()))
-                drawLine(colors[k],pt(i-1),pt(i),strokeWidth=3f)
+                fun pt(n:Int)=Offset(size.width*xs[n],size.height*(1-((points[n][k]-min)/(max-min)).toFloat()))
+                drawLine(colors[k],pt(i-1),pt(i),strokeWidth=3.dp.toPx())
+            }
+        }
+        if(timeAxis){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Text(date(Instant.ofEpochMilli(first!!).toString()),fontSize=10.sp,color=Muted)
+                Text(date(Instant.ofEpochMilli(last!!).toString()),fontSize=10.sp,color=Muted)
             }
         }
         OddsRow(points.last())
-        Text("Succesiune capturi · maxim 300 puncte",fontSize=11.sp,color=Muted)
+        Text(if(timeAxis)"Timp real între capturi · maxim 300 puncte" else if(conflicts>0)"Conflict de timestamp · cronologie necertificată" else "Ordinea capturilor · axă temporală neconfirmată",fontSize=11.sp,color=Muted)
     }
 }
 
