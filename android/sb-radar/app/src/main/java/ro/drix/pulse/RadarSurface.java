@@ -88,8 +88,14 @@ final class RadarSurface{
        JSONObject r=rows.optJSONObject(i);if(r==null)continue;
        String id=r.optString("sb_event_id");double progress=r.optDouble("progress",Double.NaN);
        if(!id.matches("[0-9]{1,16}")||!Double.isFinite(progress)||r.optString("fixture").isEmpty())continue;
+       double a=r.optDouble("o1"),x=r.optDouble("ox"),b=r.optDouble("o2"),ca=r.optDouble("current1"),cx=r.optDouble("currentx"),cb=r.optDouble("current2");
+       boolean valid=Double.isFinite(a)&&Double.isFinite(x)&&Double.isFinite(b)&&Double.isFinite(ca)&&Double.isFinite(cx)&&Double.isFinite(cb)&&Math.min(a,Math.min(x,b))>1&&Math.min(ca,Math.min(cx,cb))>1&&a!=b;
+       long confirmed=time(r.optString("observed_utc")),ko=time(r.optString("kickoff_utc"));
+       boolean confirmedNow=confirmed>0&&now-confirmed>=-10000&&now-confirmed<180000&&ko>now;
        JSONObject item=new JSONObject().put("id",id).put("fixture",r.optString("fixture")).put("progress",progress)
-         .put("news",r.optInt("news_count",0)).put("quoteTime",r.optString("current_utc"));
+         .put("news",r.optInt("news_count",0)).put("quoteTime",r.optString("current_utc")).put("kickoff",r.optString("kickoff_utc"));
+       double amplitude=r.optDouble("inversion_amplitude_pp",Double.NaN);if(Double.isFinite(amplitude))item.put("amplitude",amplitude);
+       if(valid&&confirmedNow){double drop=100*(1-(a>b?ca/a:cb/b)),rise=100*((a>b?cb/b:ca/a)-1);boolean reversal=a>b?ca<cb:cb<ca;item.put("extreme",Math.max(0,Math.min(100,Math.min(drop*2,rise)))).put("drop",drop).put("rise",rise).put("reversal",reversal);}
        clean.put(item);
      }
      JSONObject feeds=d.optJSONObject("feeds");JSONObject sb=feeds==null?null:feeds.optJSONObject("SUPERBET");
@@ -104,7 +110,7 @@ final class RadarSurface{
    }
  }
  static JSONArray rows(Context c){try{return new JSONArray(prefs(c).getString("rows","[]"));}catch(Exception e){return new JSONArray();}}
- static String percent(JSONObject r){return String.format(Locale.forLanguageTag("ro-RO"),"%.1f%%",r.optDouble("progress"));}
+ static String percent(JSONObject r){double n=r.optDouble("extreme",Double.NaN);return Double.isFinite(n)?String.format(Locale.forLanguageTag("ro-RO"),"%.1f%%",n):"—";}
  static boolean fresh(Context c){long t=prefs(c).getLong("rankAt",0),age=System.currentTimeMillis()-t;return t>0&&age>=-10000&&age<240000L&&!prefs(c).getBoolean("error",false);}
  static String pulse(Context c){
    SharedPreferences p=prefs(c);

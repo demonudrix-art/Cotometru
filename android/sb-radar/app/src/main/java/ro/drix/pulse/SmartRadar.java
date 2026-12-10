@@ -61,6 +61,18 @@ final class SmartRadar {
  }
  static boolean hasTicket(JSONObject r){String sel=text(r,"selection");return Arrays.asList("1","X","2").contains(sel)&&Double.isFinite(r.optDouble("odds",Double.NaN))&&r.optDouble("odds")>1&&Double.isFinite(r.optDouble("stake_lei",Double.NaN))&&r.optDouble("stake_lei")>0;}
 
+ static synchronized void acceptExternal(Context c,JSONArray rows){
+   JSONArray active=new JSONArray();long now=now();
+   for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&"PREMATCH".equals(text(r,"phase"))&&validId(text(r,"event_id"))&&time(text(r,"kickoff_utc"))>now)active.put(r);}
+   p(c).edit().putString("externalRows",active.toString()).putLong("externalAt",now).apply();
+   SportsMatchWidget.refresh(c);RadarSurface.publish(c);
+ }
+ static List<State> externalStates(Context c){
+   List<State> out=new ArrayList<>();if(!recent(p(c).getLong("externalAt",0),300000L))return out;
+   try{JSONArray a=new JSONArray(p(c).getString("externalRows","[]"));List<JSONObject> ordered=new ArrayList<>();for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r!=null&&time(text(r,"kickoff_utc"))>now())ordered.add(r);}ordered.sort(Comparator.comparingLong(r->time(text(r,"kickoff_utc"))));
+   for(JSONObject r:ordered){State s=new State();s.mode="EXTERNAL";s.section="external";s.title="CUTREMUR EXTREM · EXTERN";s.fixture=fixture(r);s.id=text(r,"event_id");s.value=clock(time(text(r,"kickoff_utc")));s.stamp=eta(time(text(r,"kickoff_utc")));s.detail=text(r,"bookmaker")+" · dovadă externă";s.observed=p(c).getLong("externalAt",0);out.add(s);}}catch(Exception ignored){}
+   return out;
+ }
  static synchronized void unavailable(Context c){p(c).edit().putBoolean("error",true).apply();}
  static void received(Context c,Map<String,String> d,String body){
    String stage=d.getOrDefault("stage",""),id=d.getOrDefault("event_id","");
@@ -127,7 +139,7 @@ final class SmartRadar {
      else{s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(ko);s.detail="Scor neconfirmat";}
      states.add(s);
    }
-   if(states.isEmpty())states.add(current(c));return states;
+   states.addAll(externalStates(c));if(states.isEmpty())states.add(current(c));else if(RadarSurface.fresh(c)&&RadarSurface.rows(c).length()>0)states.add(topState(c));return states;
  }
  static State current(Context c){
    State s=new State();SharedPreferences pref=p(c);JSONArray arr=rows(c);JSONObject notice=event(c);
@@ -175,10 +187,14 @@ final class SmartRadar {
      s.id=noticeId;s.fixture=text(notice,"fixture");if(s.fixture.isEmpty())s.fixture="Meci #"+noticeId;
      s.value="FINAL";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
    }
-   JSONObject top=RadarSurface.rows(c).optJSONObject(0);s.observed=RadarSurface.prefs(c).getLong("rankAt",0);
+   List<State> external=externalStates(c);if(!external.isEmpty())return external.get(0);
+   return topState(c);
+ }
+ static State topState(Context c){
+   State s=new State();JSONObject top=RadarSurface.rows(c).optJSONObject(0);s.observed=RadarSurface.prefs(c).getLong("rankAt",0);
    s.title=RadarSurface.fresh(c)?"SB RADAR · PRIMA POZIȚIE":"SB RADAR · DATE VECHI";
    s.stamp=clock(s.observed)+" · 6h";s.detail=RadarSurface.pulse(c);
-   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");s.value=RadarSurface.percent(top);s.progress=Math.max(0,Math.min(100,(int)top.optDouble("progress",0)));s.bar=true;}
+   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP 1 · PROGRES EXTREM":"SB RADAR · DATE VECHI";if(fresh&&top.has("amplitude"))s.detail=String.format(Locale.forLanguageTag("ro-RO"),"Inversare %.2f pp · %s",top.optDouble("amplitude"),RadarSurface.pulse(c));}
    return s;
  }
 }

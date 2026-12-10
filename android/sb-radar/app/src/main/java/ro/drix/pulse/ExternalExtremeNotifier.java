@@ -27,6 +27,7 @@ final class ExternalExtremeNotifier {
     if(nm.getNotificationChannel(CHANNEL).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
     JSONArray rows=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/external-extreme",token,null)).optJSONArray("rows");
     if(rows==null)return;
+    SmartRadar.acceptExternal(ctx,rows);
     SharedPreferences p=ctx.getSharedPreferences("sb_external_notice_v1",Context.MODE_PRIVATE);
     for(int i=0;i<rows.length();i++){
       JSONObject r=rows.optJSONObject(i);if(r==null||!"PREMATCH".equals(r.optString("phase")))continue;
