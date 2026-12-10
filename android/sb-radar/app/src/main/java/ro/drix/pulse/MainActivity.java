@@ -34,6 +34,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   SharedPreferences prefs;
   FrameLayout nativeSurface;
   androidx.compose.ui.platform.ComposeView nativeSportsView;
+  private String nativeSportsSection="monitor",nativeSportsReturnSection=null;
+  void reportSportsSection(String section){if(nativeSportsView!=null&&section!=null)nativeSportsSection=section;}
   int nativeHomeScroll=0;
   private androidx.compose.ui.platform.ComposeView nativeMatchView;
   private SportsMotion sportsMotion;
@@ -424,6 +426,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     boolean valid=false;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){valid=true;break;}
     if(!valid||web==null)return;
+    nativeSportsReturnSection=null;
     routeGeneration++;
     closeNativeMatch();
     closeMatchCenter();
@@ -489,15 +492,17 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
     if(nativeSportsView!=null)return;
-    if(sportsMotion!=null)sportsMotion.begin(web,-1);
+    nativeSportsSection=initialSection;
+    if(sportsMotion!=null)sportsMotion.clear();
     nativeActiveRoute="cutremur";renderNativeTabState();
     web.stopLoading();web.loadUrl("about:blank");web.setVisibility(View.GONE);web.onPause();
+    // The parking document is deliberately not a navigation destination.
     hideNativeSplash();
     nativeSportsView=SportsNativeHome.create(this,section->openSportsSection(section),()->{
       openLegacyCutremur(null);
     },initialSection);
     nativeSurface.addView(nativeSportsView,new FrameLayout.LayoutParams(-1,-1));
-    if(sportsMotion!=null){sportsMotion.raiseCover();final View next=nativeSportsView;next.post(()->{if(next==nativeSportsView)sportsMotion.reveal(next);});}
+    nativeSportsView.setAlpha(1f);nativeSportsView.setTranslationX(0f);nativeSportsView.bringToFront();
     showNativeTabs(true);
     if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);if(isAppForeground())orionWinterSleigh.startCached();
   }
@@ -538,10 +543,12 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     String path;
     if(section.startsWith("event:")){String[] target=section.substring(6).split(":",2);if(!target[0].matches("[0-9]{1,16}"))return;String view=target.length>1&&java.util.Arrays.asList("live","chart","news","replay").contains(target[1])?target[1]:"live";path="/app?tab=cutremur&cutremur=1&event_id="+target[0]+"&native_classic=1&view="+view;}
     else{String target=section.startsWith("legacy:")?section.substring(7):section;if(!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna","calendar").contains(target))return;path="/app?tab=cutremur&section="+target+"&native_classic=1";}
+    if(nativeSportsView!=null)nativeSportsReturnSection=nativeSportsSection;
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();web.loadUrl(BASE+path);
   }
   private void openLegacyCutremur(String eventId){
+    if(nativeSportsView!=null)nativeSportsReturnSection=nativeSportsSection;
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView!=null?nativeSportsView:web,-1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();
     String path="/app?tab=cutremur&native_classic=1";
@@ -577,6 +584,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.loadDataWithBaseURL(BASE+"/app",page,"text/html","UTF-8",null);
   }
   private void openIntent(Intent intent){
+    nativeSportsReturnSection=null;
     routeGeneration++;closeNativeMatch();closeMatchCenter();
     pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
         &&"orion".equals(intent.getStringExtra("tab"));
@@ -622,19 +630,32 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   @Override public void onBackPressed(){
     if(matchCenterShown){if(matchCenterView!=null&&matchCenterView.back())return;selectNativeTab("cutremur");return;}
     if(nativeMatchView!=null){closeNativeMatch();return;}
-    if(nativeSportsView!=null){super.onBackPressed();return;}
+    if(nativeSportsView!=null){
+      if(getOnBackPressedDispatcher().hasEnabledCallbacks())getOnBackPressedDispatcher().onBackPressed();
+      else if(!"monitor".equals(nativeSportsSection)){closeComposeCutremur();showComposeCutremur(null,"monitor");}
+      else moveTaskToBack(true);
+      return;
+    }
+    if(nativeSportsReturnSection!=null&&prefs.getBoolean("native_home_v24",true)&&!token(this).isEmpty()){
+      String destination=nativeSportsReturnSection;nativeSportsReturnSection=null;routeGeneration++;
+      if(sportsMotion!=null)sportsMotion.clear();web.stopLoading();showComposeCutremur(null,destination);return;
+    }
+    if(web!=null&&"about:blank".equals(web.getUrl())&&!token(this).isEmpty()){selectNativeTab("cutremur");return;}
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){selectNativeTab("live");return;}
     if(web!=null&&web.getUrl()!=null&&web.getUrl().startsWith(BASE)&&!isAppWebPage(web.getUrl())){
       // Android back from Chrome/Admin returns to the profile in the SB Radar app.
       selectNativeTab("profile");
     }else if(web!=null&&isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_v24",true)){
       web.evaluateJavascript("(function(){try{return !!document.querySelector('.sb-sheet')||new URLSearchParams(location.search).has('event_id')}catch(e){return true}})()",value->{
-        if("false".equals(value))showComposeCutremur(null);
-        else if(web.canGoBack())web.goBack();
+        if(nativeSportsView!=null||isFinishing())return;
+        if("false".equals(value)||!token(this).isEmpty())showComposeCutremur(null);
         else openLegacyCutremur(null);
       });
-    }else if(web!=null&&web.canGoBack())web.goBack();
-    else super.onBackPressed();
+    }else if(web!=null&&web.canGoBack()){
+      android.webkit.WebBackForwardList history=web.copyBackForwardList();int prev=history.getCurrentIndex()-1;
+      if(prev>=0&&"about:blank".equals(history.getItemAtIndex(prev).getUrl())&&!token(this).isEmpty())selectNativeTab("cutremur");
+      else web.goBack();
+    }else super.onBackPressed();
   }
   @Override protected void onResume(){
     super.onResume();

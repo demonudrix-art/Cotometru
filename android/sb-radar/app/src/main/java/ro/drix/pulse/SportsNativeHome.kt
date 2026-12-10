@@ -128,17 +128,15 @@ object SportsNativeHome {
 @Composable private fun NativeHome(activity: MainActivity, navigate:(String)->Unit, classic:()->Unit, initialSection:String){
     val token=MainActivity.token(activity)
     var page by remember{mutableStateOf(initialSection)}
-    BackHandler(enabled=page!="monitor"){page="monitor"}
-    AnimatedContent(targetState=page,transitionSpec={
-        val forward=targetState!="monitor"
-        (fadeIn(tween(240))+slideInHorizontally(tween(300)){if(forward)it/7 else -it/7})
-            .togetherWith(fadeOut(tween(150))+slideOutHorizontally(tween(220)){if(forward)-it/10 else it/10})
-    },label="sports navigation"){screen->
-        when(screen){
+    SideEffect{activity.reportSportsSection(page)}
+    BackHandler{if(page!="monitor")page="monitor" else activity.moveTaskToBack(true)}
+    // Exactly one route is composed at a time: no outgoing BackHandler remains active.
+    key(page){
+        when(page){
             "dna"->MarketDnaPage(activity,token,{page="monitor"})
             "external"->ExternalExtremePage(activity,token,{page="monitor"},navigate)
-            "top3","extrem","calendar"->SportsSection(activity,token,screen,{page="monitor"},navigate)
-            else->if(screen.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},screen.substringAfter(":")) else MonitorPage(activity,token,navigate,classic){page=it}
+            "top3","extrem","calendar"->SportsSection(activity,token,page,{page="monitor"},navigate)
+            else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},page.substringAfter(":")) else MonitorPage(activity,token,navigate,classic){page=it}
         }
     }
 }
