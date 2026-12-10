@@ -40,7 +40,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
    v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,hasTicket?0xffddf8e9:0xffb6c8d8);
-   v.setOnClickPendingIntent(R.id.score_card,RadarSurface.open(c,s.section,s.id));return v;
+   v.setOnClickPendingIntent(R.id.score_card,RadarSurface.open(c,s.section,s.id));if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));return v;
  }
  private static void render(Context c,AppWidgetManager m,int id){
    List<SmartRadar.State> states=SmartRadar.widgetStates(c);int count=capacity(m,id),pages=Math.max(1,(states.size()+count-1)/count);

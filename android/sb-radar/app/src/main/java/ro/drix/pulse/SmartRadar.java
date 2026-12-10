@@ -84,7 +84,8 @@ final class SmartRadar {
    if("CUTREMUR_MATCH_START".equals(stage)&&!"true".equals(d.get("paper_only")))return;
    try{
      JSONObject obj=new JSONObject().put("stage",stage).put("id",id).put("at",now())
-       .put("fixture",cap(d.getOrDefault("fixture",""),160)).put("body",cap(body,420));
+       .put("fixture",cap(d.getOrDefault("fixture",""),160)).put("body",cap(body,420))
+       .put("phase",d.getOrDefault("delivery_phase","")).put("selection",d.getOrDefault("paper_selection",""));
      p(c).edit().putString("event",obj.toString()).apply();
      SportsMatchWidget.refresh(c);RadarSurface.publish(c);
    }catch(Exception ignored){}
@@ -115,7 +116,7 @@ final class SmartRadar {
  static String eta(long t){long m=Math.max(0,(t-now()+59999)/60000);return m>=60?(m/60)+"h "+m%60+"m":m+" min";}
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
-   String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="",homeOdds="",awayOdds="";
+   String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="",contextEventId="",homeOdds="",awayOdds="";
    int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
    String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
@@ -140,9 +141,12 @@ final class SmartRadar {
      states.add(s);
    }
    states.addAll(externalStates(c));int ext=0,dna=0,own=0;for(State x:states){if("external".equals(x.section))ext++;else if("dna".equals(x.section))dna++;else own++;}
-   if(states.isEmpty())states.add(current(c));else if(RadarSurface.fresh(c)&&RadarSurface.rows(c).length()>0)states.add(topState(c));
+   boolean rankReady=RadarSurface.fresh(c)&&RadarSurface.rows(c).length()>0;
+   boolean observation="MARKET_DNA_INFO".equals(stage)&&recent(notice.optLong("at",0),600000L)&&!"RECORD_CONFIRMED".equals(text(notice,"phase"))&&text(notice,"selection").isEmpty();
+   if(states.isEmpty()){State fallback=current(c);states.add(rankReady&&observation&&"DNA".equals(fallback.mode)?topState(c):fallback);}
+   else if(rankReady)states.add(topState(c));
    List<String> counts=new ArrayList<>();if(fresh&&own>0)counts.add("Extrem "+own);if(fresh&&dna>0)counts.add("DNA "+dna);if(recent(pref.getLong("externalAt",0),300000L)&&ext>0)counts.add("Extern "+ext);String context=String.join(" · ",counts);
-   for(State x:states){x.contextLine=context;if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":("SCHEDULED".equals(x.mode)||"EXTERNAL".equals(x.mode)?"Start":"Stare");}
+   for(State x:states){x.contextLine=context;if(observation&&"TOP 1 · SUPERBET".equals(x.title)){String name=text(notice,"fixture").replace("·"," — ");x.contextLine="DNA "+clock(notice.optLong("at",0))+" · "+name;x.contextEventId=text(notice,"id");}if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":("SCHEDULED".equals(x.mode)||"EXTERNAL".equals(x.mode)?"Start":"Stare");}
    return states;
  }
  static State current(Context c){
@@ -171,7 +175,7 @@ final class SmartRadar {
      s.ticketLine=hasTicket(focus)?ticket(focus):"";s.detail=(s.ticketLine.isEmpty()?"Observație fără simulare":s.ticketLine)+" · "+clock(s.observed)+(s.extra>0?" · +"+s.extra+" meciuri":"");return s;
    }
    if(dnaAlert&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
-     s.mode="DNA";s.title="MARKET DNA · NOU";s.section="dna";s.id=noticeId;s.fixture=text(notice,"fixture");s.value="DNA";s.stamp=clock(at);s.detail=text(notice,"body");s.observed=at;return s;
+     s.mode="DNA";s.title="MARKET DNA · NOU";s.section="dna";s.id=noticeId;s.fixture=text(notice,"fixture");s.value="INFO";s.valueLabel="Observație statistică";s.stamp=clock(at);String message=text(notice,"body");int divider=message.indexOf(" · consens ");s.detail=divider>=0?message.substring(divider+3):message;s.observed=at;return s;
    }
    if((newAlert||startNotice)&&(focus==null||!noticeId.equals(text(focus,"event_id")))){
      s.mode="EXTREME";s.title=newAlert?"CUTREMUR EXTREM · NOU":"CUTREMUR · START";s.id=noticeId;s.fixture=text(notice,"fixture");if(s.fixture.isEmpty())s.fixture="Detecție #"+noticeId;
