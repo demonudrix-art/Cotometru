@@ -302,6 +302,11 @@ private fun safeColor(v:String,fallback:Color):Color {
             OddsRow(listOf("p1","px","p2").map{market.optDouble(it)})
         }
         Text("Scor verificat: "+date(h?.str("checked_utc").orEmpty()),fontSize=10.sp,color=Muted)
+        val context=LocalContext.current
+        val url=SuperbetMatchLink.exact(match?.str("event_id").orEmpty(),match?.str("fixture").orEmpty(),match?.str("superbet_url").orEmpty())
+        Spacer(Modifier.height(6.dp))
+        if(url.isNotBlank())OutlinedButton(onClick={SuperbetMatchLink.open(context,url)},modifier=Modifier.fillMaxWidth()){Text("Meci exact Superbet ↗")}
+        else Text("Link Superbet indisponibil",fontSize=10.sp,color=Muted)
     }
 }
 @Composable private fun Summary(d:JSONObject){
