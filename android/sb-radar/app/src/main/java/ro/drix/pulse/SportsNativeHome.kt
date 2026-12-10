@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -848,7 +849,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     val bar by animateFloatAsState((progress/100).toFloat(),label="extreme threshold progress")
     Column(Modifier.fillMaxWidth().clip(R).background(tint.copy(alpha=.065f)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Praguri Extrem",fontWeight=FontWeight.SemiBold,fontSize=15.sp,modifier=Modifier.weight(1f))
+            Text("Praguri Extrem · actual",fontWeight=FontWeight.SemiBold,fontSize=15.sp,modifier=Modifier.weight(1f))
             Text(number(progress,1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
         }
         LinearProgressIndicator(progress={bar},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)),color=tint,trackColor=Color(0xFF344859))
@@ -872,6 +873,8 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     PanelCard(Modifier.clickable{expanded=!expanded}.animateContentSize()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip("#"+(index+1)+" · Superbet",tint);Spacer(Modifier.weight(1f));Text("Start "+dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)}
         MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
+        val metric=r.txt("ranking_metric")
+        if(metric=="INVERSION_AMPLITUDE"||metric=="PEAK_EXTREME_PROGRESS"||metric=="CURRENT_EXTREME_PROGRESS"){val inv=metric=="INVERSION_AMPLITUDE";val title=if(inv)"Amplitudine la vârf" else if(metric=="PEAK_EXTREME_PROGRESS")"Progres maxim în interval" else "Progres Extrem actual";Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=13.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(r.number(if(inv)"inversion_amplitude_pp" else "progress"),2)+(if(inv)" pp" else "%"),fontSize=24.sp,fontWeight=FontWeight.Bold,color=if(inv)DnaBlue else Gold)}}
         ExtremeThresholdStrip(origin,current,millis(r.txt("observed_utc"))>0&&System.currentTimeMillis()-millis(r.txt("observed_utc")) in -10000L..180000L,r.txt("kickoff_utc"))
         SectionTitle("Cote actuale",hourStamp(r.txt("current_utc")))
         OddsStrip(origin,current)
@@ -1155,6 +1158,9 @@ private fun newsOrigin(s:String)=when(s){
     var error by remember(page){mutableStateOf("")}
     var revision by remember(page){mutableIntStateOf(0)}
     var hours by remember{mutableStateOf("6")}
+    var rankMode by remember(page){mutableStateOf("Extrem actual")}
+    var showAllRanks by remember(page){mutableStateOf(false)}
+    val rankModeKey=when(rankMode){"Inversări"->"inversion";"Vârf Extrem"->"extreme";else->"current"}
     var tab by remember(page){mutableStateOf("Toate")}
     var family by remember(page){mutableStateOf("")}
     var preview by remember(page){mutableStateOf("")}
@@ -1164,9 +1170,9 @@ private fun newsOrigin(s:String)=when(s){
     var auditError by remember(page){mutableStateOf("")}
     var auditBusy by remember(page){mutableStateOf(false)}
     var auditRev by remember(page){mutableIntStateOf(0)}
-    val path=when(page){"top3"->"/api/mobile/cutremur-ranking?hours="+hours;"extrem"->"/api/mobile/cutremur-overview";else->"/api/mobile/competition-calendar"}
+    val path=when(page){"top3"->"/api/mobile/cutremur-ranking?hours="+hours+"&mode="+rankModeKey;"extrem"->"/api/mobile/cutremur-overview";else->"/api/mobile/competition-calendar"}
     val tint=if(page=="extrem")Red else if(page=="calendar")Green else DnaBlue
-    LaunchedEffect(page,token,revision,hours){
+    LaunchedEffect(page,token,revision,hours,rankModeKey){
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){loading=true;try{payload=read(path,token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}finally{loading=false};kotlinx.coroutines.delay(if(page=="calendar")300000 else if(page=="top3"&&hours.toInt()<=6)30000 else 60000)}}
     }
@@ -1199,14 +1205,29 @@ private fun newsOrigin(s:String)=when(s){
     val selectedFamily=allFamilies.find{it.txt("family_key")==family}
     LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(if(page=="extrem")Color(0xFF543247) else if(page=="calendar")Color(0xFF1C5056) else Color(0xFF294A6C),Color(0xFF132437),PageBg),endY=650f)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         item{SectionBar(when(page){"top3"->"TOP 3";"extrem"->"EXTREM";else->"CALENDAR"},if(selectedFamily!=null){{family="";preview=""}}else back,{revision++},tint)}
-        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(when(page){"top3"->"Mișcări de cote";"extrem"->"Cutremur Extrem";else->selectedFamily?.txt("competition")?:"Calendar competițional"},fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(when(page){"top3"->"Clasament Superbet · vârf pe interval";"extrem"->"Detectorul original · −50% / +100%";else->"Program și acoperire competițională"},fontSize=11.sp,color=Soft)}}
+        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(when(page){"top3"->"Mișcări de cote";"extrem"->"Cutremur Extrem";else->selectedFamily?.txt("competition")?:"Calendar competițional"},fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(when(page){"top3"->"Superbet · toate ofertele eligibile";"extrem"->"Detectorul original · −50% / +100%";else->"Program și acoperire competițională"},fontSize=11.sp,color=Soft)}}
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
         if(error.isNotBlank())item{Text(error,fontSize=12.sp,color=Gold)}
         if(page=="top3"){
-            item{Segments(listOf("1h","3h","6h","12h","24h","48h"),hours+"h"){hours=it.removeSuffix("h");payload=null};val feed=payload?.optJSONObject("feeds")?.optJSONObject("SUPERBET");Text(hours+"h · Superbet "+(feed?.txt("status")?:"—")+" · "+hourStamp(feed?.txt("last_scan").orEmpty()),fontSize=10.sp,color=Soft)}
-            val rows=payload?.optJSONArray("rows")?.objs().orEmpty().take(3)
-            if(rows.isEmpty())item{PanelCard{Text("Nicio inversare eligibilă în interval",color=Soft,fontSize=12.sp)}}
-            if(rows.isNotEmpty())item(key="rank-pager"){RankPager(rows,navigate)}
+            item{Segments(listOf("Extrem actual","Vârf Extrem","Inversări"),rankMode){rankMode=it;payload=null;showAllRanks=false}
+                if(rankModeKey!="current")Segments(listOf("1h","3h","6h","12h","24h","48h"),hours+"h"){hours=it.removeSuffix("h");payload=null}
+                val feed=payload?.optJSONObject("feeds")?.optJSONObject("SUPERBET")
+                val coverage=payload?.optJSONObject("coverage")
+                Text("Superbet "+(feed?.txt("status")?:"—")+" · "+hourStamp(feed?.txt("last_scan").orEmpty()),fontSize=10.sp,color=Soft)
+                if(coverage!=null){Text(coverage.txt("eligible").ifBlank{"—"}+" evaluate · "+coverage.txt("reversed").ifBlank{"—"}+" inversări actuale · "+coverage.txt("ranked").ifBlank{"—"}+" în clasament",fontSize=12.sp,color=White)
+                    if(coverage.optInt("excluded_from_universe",0)>0)Text(coverage.optInt("excluded_from_universe").toString()+" oferte fără eligibilitate confirmată",fontSize=10.sp,color=Gold)}
+                Text(when(rankModeKey){"current"->"Ordine după progresul actual; fără inversare confirmată = 0%";"extreme"->"Ordine după maximul observat în interval, inclusiv starea moștenită";else->"Ordine după amplitudinea maximă a inversării, în puncte procentuale"},fontSize=10.sp,color=Soft)
+            }
+            val rows=payload?.takeIf{it.txt("mode")==rankModeKey}?.optJSONArray("rows")?.objs().orEmpty()
+            if(rows.isEmpty()&&!loading)item{PanelCard{Text("Nicio observație eligibilă sau date indisponibile",color=Soft,fontSize=12.sp)}}
+            if(rows.isNotEmpty())item(key="rank-pager:"+rankModeKey){RankPager(rows.take(3),navigate)}
+            if(rows.isNotEmpty())item{SmallAction(if(showAllRanks)"Ascunde lista completă" else "Toate meciurile · "+rows.size,Modifier.fillMaxWidth()){showAllRanks=!showAllRanks}}
+            if(showAllRanks)itemsIndexed(rows,key={i,r->"rank:"+rankModeKey+":"+r.txt("sb_event_id").ifBlank{i.toString()}}){i,r->
+                PanelCard(Modifier.sportsTap{navigate(eventLink(r))}){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("#"+(i+1),fontWeight=FontWeight.Bold,color=DnaBlue,modifier=Modifier.width(38.dp));Text(r.txt("fixture").replace("·"," — "),fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f));val inv=rankModeKey=="inversion";Text(number(r.number(if(inv)"inversion_amplitude_pp" else "progress"),2)+(if(inv)" pp" else "%"),fontWeight=FontWeight.Bold,color=if(inv)DnaBlue else Gold)}
+                    Text(dateTime(r.txt("kickoff_utc"))+" · actual "+number(r.number("current_progress"),1)+"%",fontSize=10.sp,color=Soft)
+                }
+            }
         }else if(page=="extrem"){
             item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",number(payload.number("pending")),Modifier.weight(1f),Green);DnaStat("Detecții",number(payload.number("total")),Modifier.weight(1f),Red)}}
             item{Segments(listOf("Toate","Active","Arhivă"),tab){tab=it}}
