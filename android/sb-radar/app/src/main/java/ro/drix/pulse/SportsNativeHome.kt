@@ -852,7 +852,9 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
             Text("Praguri Extrem · actual",fontWeight=FontWeight.SemiBold,fontSize=15.sp,modifier=Modifier.weight(1f))
             Text(number(progress,1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
         }
-        LinearProgressIndicator(progress={bar},modifier=Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)),color=tint,trackColor=Color(0xFF344859))
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF344859))){
+            Box(Modifier.fillMaxWidth(bar.coerceIn(0f,1f)).fillMaxHeight().background(tint))
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Column(Modifier.weight(1f)){Text((if(awayWasUnderdog)"B" else "A")+" · scădere",color=Soft,fontSize=10.sp);Text(pct(-drop)+" / −50%",fontSize=12.sp,color=if(drop>=50)Green else Soft)}
             Column(Modifier.weight(1f)){Text((if(awayWasUnderdog)"A" else "B")+" · creștere",color=Soft,fontSize=10.sp);Text(pct(rise)+" / +100%",fontSize=12.sp,color=if(rise>=100)Green else Soft)}
