@@ -985,7 +985,8 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     }
 }
 @Composable private fun ExternalExtremePage(activity:MainActivity,token:String,back:()->Unit,navigate:(String)->Unit){
-    var payload by remember{mutableStateOf<JSONObject?>(null)}
+    var payload by remember(token){mutableStateOf<JSONObject?>(null)}
+    var lastSuccess by remember(token){mutableStateOf("")}
     var error by remember{mutableStateOf("")}
     var revision by remember{mutableIntStateOf(0)}
     var tab by remember{mutableStateOf("Toate")}
@@ -994,7 +995,24 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     LaunchedEffect(token,revision){
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
-            while(true){loading=true;try{payload=read("/api/mobile/external-extreme",token);error=""}catch(e:CancellationException){throw e}catch(_:Exception){error="Date externe indisponibile"}finally{loading=false};kotlinx.coroutines.delay(60000)}
+            while(true){
+                loading=true
+                try{
+                    val next=read("/api/mobile/external-extreme",token)
+                    check(next.optJSONArray("rows")!=null){"Invalid external data"}
+                    payload=next
+                    lastSuccess=clock(Instant.now().toString())
+                    error=""
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    error=when(e.message){
+                        "HTTP 401","HTTP 403"->"Acces Extern refuzat. Verifică sesiunea SB Radar."
+                        "Invalid external data"->"API-ul Extern nu a trimis lista de cazuri."
+                        else->"Actualizarea Extern nu a reușit. Verifică conexiunea sau reîncearcă."
+                    }
+                }finally{loading=false}
+                kotlinx.coroutines.delay(60000)
+            }
         }
     }
     val all=payload?.optJSONArray("rows")?.objs().orEmpty()
@@ -1003,10 +1021,10 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
         item{SectionBar("EXTERN",back,{revision++},tint)}
         item{Text("Cutremur Extrem · Extern",fontSize=25.sp,fontWeight=FontWeight.Bold);Text("Date de la alți operatori · registru separat",fontSize=12.sp,color=Soft)}
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
-        if(error.isNotBlank())item{Text(error,color=Gold,fontSize=12.sp)}
+        if(error.isNotBlank())item{Text(error,color=Gold,fontSize=12.sp);if(payload!=null)Text("Afișez ultima listă primită la "+lastSuccess,color=Soft,fontSize=11.sp)}
         item{Segments(listOf("Toate","Active","Arhivă"),tab){tab=it}}
-        item{PanelCard{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",all.count{it.txt("phase")=="PREMATCH"}.toString(),Modifier.weight(1f),tint);DnaStat("Arhivă",all.count{it.txt("phase")=="ARCHIVE"}.toString(),Modifier.weight(1f),Soft)};payload?.optJSONArray("runs")?.objs().orEmpty().forEach{r->Text((if(r.txt("reviewer")=="CHATGPT_SCAN")"Scanare" else "Control independent")+" · "+dateTime(r.txt("run_utc"))+" · "+r.txt("status"),fontSize=10.sp,color=Soft)}}}
-        if(payload!=null&&rows.isEmpty())item{PanelCard{Text("Niciun caz extern verificat în această secțiune",color=Soft,fontSize=12.sp)}}
+        item{PanelCard{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",if(payload==null)"—" else all.count{it.txt("phase")=="PREMATCH"}.toString(),Modifier.weight(1f),tint);DnaStat("Arhivă",if(payload==null)"—" else all.count{it.txt("phase")=="ARCHIVE"}.toString(),Modifier.weight(1f),Soft)};payload?.optJSONArray("runs")?.objs().orEmpty().forEach{r->Text((if(r.txt("reviewer")=="CHATGPT_SCAN")"Scanare" else "Control independent")+" · "+dateTime(r.txt("run_utc"))+" · "+r.txt("status"),fontSize=10.sp,color=Soft)}}}
+        if(payload!=null&&rows.isEmpty())item{PanelCard{Text(if(tab=="Active"&&all.any{it.txt("phase")=="ARCHIVE"})"Niciun caz activ. Cazurile anterioare sunt în Arhivă." else "Niciun caz extern verificat în această secțiune",color=Soft,fontSize=12.sp)}}
         if(rows.isNotEmpty())item{CompactMatchPager(rows.take(3),if(rows.first().txt("phase")=="PREMATCH")"Următoarele meciuri" else "Ultimele cazuri"){r->ExternalSportCard(r,activity,navigate,tint)}}
         if(rows.size>3)items(rows.drop(3),key={identity(it)}){r->ExternalSportCard(r,activity,navigate,tint)}
         item{Text("Cotele externe nu modifică referințele sau detectorul Superbet.",fontSize=11.sp,color=Soft)}
