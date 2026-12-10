@@ -727,6 +727,12 @@ private fun observationStatus(r:JSONObject):String=when(r.txt("sport_state")){"F
     LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF173449),PageBg,PageBg),endY=700f)),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
         item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=back){Text("‹ Market DNA",color=DnaBlue)};Spacer(Modifier.weight(1f));Text("FIȘA ADN",fontSize=12.sp,color=Soft);TextButton(onClick={retry++}){Text("↻",color=DnaBlue)}}}
         item{DnaMatchCard(r,l)}
+        item{
+            val context=LocalContext.current
+            val url=SuperbetMatchLink.exact(r.txt("event_id"),r.txt("fixture"),r.txt("superbet_url"))
+            if(url.isNotBlank())OutlinedButton(onClick={SuperbetMatchLink.open(context,url)},modifier=Modifier.fillMaxWidth()){Text("Meci exact Superbet ↗",color=White,fontWeight=FontWeight.SemiBold)}
+            else Text("Link Superbet indisponibil · identitate neconfirmată",fontSize=11.sp,color=Soft)
+        }
         item{Segments(listOf("Rezumat","Cote","ADN","Știri","XI"),section){section=it}}
         if(section=="ADN")item{LanguageMatch(detail?.optJSONObject("language"));TemporalPanel(detail?.optJSONObject("temporal"))}
         if(section=="Rezumat")item{MatchTimeline(r,detail);MarketReading(detail?.optJSONObject("temporal"),detail?.optJSONObject("language"))}
