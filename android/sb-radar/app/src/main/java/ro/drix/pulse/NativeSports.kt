@@ -189,7 +189,7 @@ private fun SportsScreen(a: MainActivity, initialId: String?, legacy: (String?) 
                     else if(rows.isEmpty()) item { Text("Niciun meci disponibil în interval.") }
                     itemsIndexed(rows,key={index,row->idOf(row)?:index.toString()}) { index,row ->
                         val id=idOf(row)
-                        Column(Modifier.fillMaxWidth().clip(Shape).background(Brush.linearGradient(listOf(Color(0xFF24433F),Panel))).clickable(enabled=id!=null){choose(id)}.padding(14.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(Shape).background(Brush.linearGradient(listOf(Color(0xFF24433F),Panel))).sportsTap(enabled=id!=null){choose(id)}.padding(14.dp)) {
                             Text("#${index+1}  "+row.str("fixture").replace("·"," — "),fontWeight=FontWeight.Bold,fontSize=16.sp)
                             Text("Mișcare istorică · "+fmt(row.optDouble("progress"))+"%",color=Mint,fontSize=14.sp)
                             OddsRow(listOf(row.optDouble("current1"),row.optDouble("currentx"),row.optDouble("current2")))
