@@ -1432,17 +1432,32 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
         if(page=="top3")item{Segments(listOf("Superbet","OddsPlot >80%"),topSource){topSource=it}}
         if(page=="top3"&&topSource=="OddsPlot >80%"){
             val lists=movers?.optJSONArray("lists")?.objs().orEmpty()
-            val books=listOf("Toți")+lists.map{it.txt("operator")}.distinct()
+            val coverage=movers?.optJSONArray("coverage")?.objs().orEmpty()
+            val books=listOf("Toți")+(coverage.map{it.txt("operator")}+lists.map{it.txt("operator")}).filter{it.isNotBlank()}.distinct().sorted()
+            val selectedCoverage=coverage.firstOrNull{it.txt("operator")==moverBook}
+            fun topState(r:JSONObject):String=when(r.txt("top_status")){
+                "OK","LAST_VALID"->if(r.optBoolean("top_fresh"))"Listă validă" else "Ultima listă veche"
+                "OK_EMPTY"->"Listă validă · fără meciuri"
+                "SOURCE_ID_MISMATCH"->"Sursa a returnat alt operator"
+                "SOURCE_TIMESTAMP_MISSING"->"Ora sursei lipsește"
+                "SOURCE_TIMESTAMP_STALE"->"Listă expirată"
+                "SOURCE_TIMESTAMP_FUTURE"->"Ora sursei nevalidă"
+                "SOURCE_ERROR"->"Răspuns indisponibil"
+                "INVALID_LIST"->"Format listă nevalid"
+                "AWAITING_DIAGNOSTIC"->"Verificare suplimentară"
+                else->"Așteaptă verificarea"
+            }
             val selectedLists=lists.filter{moverBook=="Toți"||it.txt("operator")==moverBook}
             val flat=selectedLists.flatMap{book->book.optJSONArray("rows")?.objs().orEmpty().map{r->JSONObject(r.toString()).put("operator",book.txt("operator")).put("operator_id",book.optInt("operator_id")).put("source_ts",book.optLong("source_ts")).put("stale",book.optBoolean("stale")||System.currentTimeMillis()/1000L-book.optLong("source_ts")>3600)}}
             val shown=flat.filter{r->when(moverFilter){"Premeci"->r.txt("status")=="SCHEDULED"&&r.optLong("kickoff")>System.currentTimeMillis()/1000L;"Încheiate"->r.txt("status")=="FINISHED";else->true}}.groupBy{it.txt("match_id")}.values.sortedBy{it.first().optLong("kickoff")}
             item{
                 PanelCard{
                     SectionTitle("Top Movers · >80%","ODDSPLOT")
-                    Text("Listă informativă a furnizorului · fără alerte Extrem",fontSize=11.sp,color=Soft)
+                    Text("Liste originale OddsPlot · separat de monitorizarea cotelor",fontSize=11.sp,color=Soft)
+                    if(coverage.isNotEmpty())Text(coverage.size.toString()+" operatori în catalog · "+coverage.count{it.optInt("active_rows")>0}+" cu meciuri viitoare",fontSize=12.sp,color=DnaBlue,fontWeight=FontWeight.SemiBold)
                     Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                         DnaStat("Meciuri",if(movers==null)"—" else shown.size.toString(),Modifier.weight(1f),DnaBlue)
-                        DnaStat("Liste operatori",lists.size.toString(),Modifier.weight(1f),DnaBlue)
+                        DnaStat("Liste validate",lists.size.toString(),Modifier.weight(1f),DnaBlue)
                     }
                     val newest=lists.maxOfOrNull{it.optLong("source_ts")}?:0L
                     Text(if(newest>0)"Ultima listă sursă · "+dateTime(Instant.ofEpochSecond(newest).toString()) else "Încă nu există capturi",fontSize=10.sp,color=Soft)
@@ -1453,12 +1468,36 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
                 }
                 Segments(listOf("Toate","Premeci","Încheiate"),moverFilter){moverFilter=it}
                 var bookMenu by remember{mutableStateOf(false)}
-                Box{
-                    OutlinedButton(onClick={bookMenu=true},modifier=Modifier.fillMaxWidth()){Text("Operator: "+moverBook+"  ⌄",color=DnaBlue)}
-                    DropdownMenu(expanded=bookMenu,onDismissRequest={bookMenu=false}){books.forEach{book->DropdownMenuItem(text={Text(book)},onClick={moverBook=book;bookMenu=false})}}
+                PanelCard{
+                    Row(Modifier.fillMaxWidth().sportsTap{bookMenu=!bookMenu},verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Text("Operator: "+moverBook,fontSize=14.sp,fontWeight=FontWeight.Bold,color=White)
+                            Text(if(moverBook=="Toți")books.size.minus(1).toString()+" operatori în selector" else selectedCoverage?.let{topState(it)}?:"Listă furnizor",fontSize=11.sp,color=DnaBlue)
+                        }
+                        Text(if(bookMenu)"⌃" else "⌄",fontSize=20.sp,color=DnaBlue)
+                    }
+                    AnimatedVisibility(bookMenu){
+                        Column(verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            books.forEach{book->
+                                val c=coverage.firstOrNull{it.txt("operator")==book}
+                                Row(Modifier.fillMaxWidth().clip(R).background(if(moverBook==book)Color(0xFF294861) else Color.Transparent).sportsTap{moverBook=book;bookMenu=false}.padding(9.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text(book,fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                                        if(c!=null)Text(topState(c),fontSize=10.sp,color=Soft)
+                                    }
+                                    if(c!=null)Text(c.optInt("active_rows").toString()+" premeci",fontSize=11.sp,color=DnaBlue)
+                                }
+                            }
+                        }
+                    }
+                    if(selectedCoverage!=null){
+                        Text("Catalog: "+selectedCoverage.optInt("active_rows")+" premeci · istoric verificat "+selectedCoverage.optInt("history_checked")+"/"+selectedCoverage.optInt("history_jobs"),fontSize=11.sp,color=Soft)
+                        val latest=selectedCoverage.optLong("latest_quote")
+                        if(latest>0)Text("Ultima cotă din catalog · "+dateTime(Instant.ofEpochSecond(latest).toString()),fontSize=10.sp,color=Soft)
+                    }
                 }
             }
-            if(shown.isEmpty())item{PanelCard{Text(if(movers==null)"Se încarcă listele externe…" else "Niciun meci în acest filtru",fontSize=13.sp,color=Soft)}}
+            if(shown.isEmpty())item{PanelCard{Text(when{movers==null->"Se încarcă listele externe…";moverBook!="Toți"&&selectedLists.isEmpty()->"Nicio listă validă Top Movers pentru acest operator. Cotele din catalog sunt verificate separat.";else->"Niciun meci în acest filtru"},fontSize=13.sp,color=Soft)}}
             items(shown,key={group->"oddsplot-movers:"+group.first().txt("match_id")}){group->ExternalMoverCard(group)}
         }else if(page=="top3"){
             item{Segments(listOf("Extrem actual","Vârf Extrem","Inversări"),rankMode){rankMode=it;payload=null;showAllRanks=false}
