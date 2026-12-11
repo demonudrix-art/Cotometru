@@ -131,11 +131,11 @@ object SportsNativeHome {
 
 @Composable private fun NativeHome(activity: MainActivity, navigate:(String)->Unit, classic:()->Unit, initialSection:String){
     val token=MainActivity.token(activity)
-    var page by remember{mutableStateOf(if(initialSection in listOf("external","news-intelligence")) "monitor" else initialSection)}
+    var page by remember{mutableStateOf(if(initialSection in listOf("external","news-intelligence","dna","puls")||initialSection.startsWith("dna:")) "monitor" else initialSection)}
     var direction by remember{mutableIntStateOf(1)}
     var pulsParent by remember{mutableStateOf("monitor")}
     fun go(target:String,back:Boolean=false){
-        if(target==page)return
+        if(target==page||target in listOf("dna","puls","news-intelligence")||target.startsWith("dna:"))return
         direction=if(back)-1 else 1
         if(target=="puls"&&!back)pulsParent=page
         page=target
@@ -164,10 +164,8 @@ object SportsNativeHome {
             clip=true
         }){
             when(page){
-                "dna"->MarketDnaPage(activity,token,{back()},openPuls={go("puls")})
-                "puls"->PulsV5Page(activity,token,{back()},navigate)
                 "top3","extrem","calendar"->SportsSection(activity,token,page,{back()},navigate)
-                else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{back()},page.substringAfter(":"),openPuls={go("puls")}) else MonitorPage(activity,token,navigate,classic){go(it)}
+                else->MonitorPage(activity,token,navigate,classic){go(it)}
             }
         }
     }
@@ -191,7 +189,7 @@ object SportsNativeHome {
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
-    fun open(p:String){if(p in listOf("dna","puls","top3","extrem","calendar"))selectPage(p) else if(p!="monitor")navigate(p)}
+    fun open(p:String){if(p in listOf("top3","extrem","calendar"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -238,8 +236,6 @@ object SportsNativeHome {
                     }
                     AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
                         hItems.chunked(2).forEach{items->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){items.forEach{item->Column(Modifier.weight(1f).clip(R).background(Panel).padding(8.dp)){Text(item.txt("label"),fontSize=11.sp,fontWeight=FontWeight.Bold);Text(stateText(item.txt("status")),color=stateColor(item.txt("status")),fontSize=10.sp);Text(item.txt("detail"),color=Soft,fontSize=10.sp)}};if(items.size==1)Spacer(Modifier.weight(1f))}}}}
-                    NavCard("dna","Market DNA","Anomaly · Similarity · Matrix",Color(0xFF246A85),Color(0xFF302553),Color(0xFFB0E8FF)){open("dna")}
-                    NavCard("dna","PULS V5","Experimental · 50 lei virtuali · arhivă",Color(0xFF493768),Color(0xFF302553),PulsPurple){open("puls")}
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet · OddsPlot >80%",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
                     NavCard("extrem","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
