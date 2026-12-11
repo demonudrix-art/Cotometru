@@ -1,0 +1,15 @@
+name = "sb-cutremur-external-v1"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+SOURCE_APPROVED = "1"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "EXTERNAL_DB"
+database_name = "sb-cutremur-external"
+database_id = "db363ef7-0367-49bb-bb2a-8d74dcf3dd7d"
