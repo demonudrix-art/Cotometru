@@ -145,6 +145,14 @@ async function history(db,env,job,now,fetcher){
     await exec(db,"INSERT INTO external_detections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(match_id,operator_id) DO UPDATE SET fingerprint=excluded.fingerprint,peak=excluded.peak,latest=excluded.latest,latest_at=excluded.latest_at,quality=excluded.quality",
       job.match_id,job.operator_id,a.hit.t,now,side,...a.hit.v,a.state,a.peak?.v[a.side]??null,a.last.v[a.side],a.last.t,"VERIFIED_HISTORY");
   }
+  // Prospective fixed virtual observation; no historical receipt backfills.
+  if(a.hit&&a.hit.t>=now-1200&&a.last.t>=now-900&&job.kickoff>now&&a.last.t<=now){
+    const origin=[o.p1,o.px,o.p2],i=a.side,j=2-i,v=a.last.v;
+    if(v[i]<=origin[i]*.5+1e-9&&v[j]>=origin[j]*2-1e-9&&v[i]<Math.min(v[j],v[1])){
+      await exec(db,"INSERT OR IGNORE INTO external_paper_receipts(match_id,operator_id,first_hit,created_at,quote_at,side,odds,stake_lei) SELECT ?,?,?,?,?,?,?,50 WHERE EXISTS(SELECT 1 FROM external_events e WHERE e.match_id=? AND e.quarantine IS NULL AND e.status='SCHEDULED' AND e.kickoff>?)",
+      job.match_id,job.operator_id,a.hit.t,now,a.last.t,i===0?"HOME":"AWAY",v[i],job.match_id,now);
+    }
+  }
   await exec(db,"UPDATE external_jobs SET next_due=?,last_ok=?,attempts=0,last_error=NULL WHERE match_id=? AND operator_id=?",nextDue(now,job.kickoff),now,job.match_id,job.operator_id);
   return {points:rows.length,added:pending.length,state:a.state};
 }
@@ -208,13 +216,13 @@ export async function run(env,{now=nowSec(),fetcher=fetch}={}){
     try{detail.top=await topMovers(db,env,now,fetcher)}catch(e){detail.errors.push("top:"+message(e))}
     try{detail.catalog=await discover(db,env,now,fetcher)}catch(e){detail.errors.push("catalog:"+message(e))}
     await candidatesFromCurrent(db,now);
-    const summaries=await many(db,"SELECT j.*,e.kickoff FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? ORDER BY CASE WHEN EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id) THEN 0 ELSE 1 END,CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff LIMIT 6",now,now-86400);
+    const summaries=await many(db,"SELECT j.*,e.kickoff FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? ORDER BY CASE WHEN e.kickoff>? AND EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id AND c.category='high_deviation') THEN 0 WHEN e.kickoff>? AND EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id) THEN 1 WHEN e.kickoff>? THEN 2 ELSE 3 END,CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff LIMIT 6",now,now-86400,now,now,now);
     for(const j of summaries){
       if(Date.now()>deadline||detail.errors.some(e=>e.includes("SOURCE_COOLDOWN")))break;
       try{await summarize(db,env,j,now,fetcher);detail.summaries++}catch(e){detail.errors.push("summary:"+j.match_id+":"+message(e));await backoff(db,"external_summary_jobs",j,now,message(e));}
     }
     await candidatesFromCurrent(db,now);
-    const jobs=await many(db,"SELECT j.*,e.kickoff FROM external_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? AND COALESCE(j.last_error,'') NOT IN ('OPENING_CHANGED','OPENING_MISMATCH','IDENTITY_REVIEW','HISTORY_REVISED') ORDER BY CASE WHEN EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id) THEN 0 ELSE 1 END,CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff,j.operator_id LIMIT 10",now,now-86400);
+    const jobs=await many(db,"SELECT j.*,e.kickoff FROM external_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? AND COALESCE(j.last_error,'') NOT IN ('OPENING_CHANGED','OPENING_MISMATCH','IDENTITY_REVIEW','HISTORY_REVISED') ORDER BY CASE WHEN e.kickoff>? AND EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id AND c.category='high_deviation') THEN 0 WHEN e.kickoff>? AND EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id) THEN 1 WHEN e.kickoff>? THEN 2 ELSE 3 END,CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,CASE WHEN EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id AND c.operator_id=j.operator_id) THEN 0 ELSE 1 END,e.kickoff,j.operator_id LIMIT 10",now,now-86400,now,now,now);
     for(const j of jobs){
       if(Date.now()>deadline||detail.errors.some(e=>e.includes("SOURCE_COOLDOWN")))break;
       try{await history(db,env,j,now,fetcher);detail.histories++}catch(e){detail.errors.push("history:"+j.match_id+":"+j.operator_id+":"+message(e));await backoff(db,"external_jobs",j,now,message(e));}
@@ -234,13 +242,16 @@ async function mobileResearch(req,env,u){
   const db=env.EXTERNAL_DB,now=nowSec();
   // Public, read-only derived research summaries: never return device IDs, notification logs or credentials.
   if(u.pathname==="/mobile/v1/overview"){
-    const [counts,last,rows,dna]=await Promise.all([
+    const [counts,last,rows,dna,paper]=await Promise.all([
       one(db,"SELECT (SELECT COUNT(*) FROM external_events WHERE kickoff>? AND quarantine IS NULL) AS scheduled,(SELECT COUNT(*) FROM external_operators) AS operators,(SELECT COUNT(*) FROM external_detections d JOIN external_events e USING(match_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL) AS detections,(SELECT COUNT(*) FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE e.kickoff>? AND j.last_ok IS NULL) AS unopened",now,now),
       one(db,"SELECT started_at,finished_at,status FROM external_runs ORDER BY started_at DESC LIMIT 1"),
       many(db,"SELECT d.match_id,e.home,e.away,e.league,e.kickoff,e.status,e.result_home,e.result_away,e.result_source,d.operator_id,o.name AS operator,d.first_hit,d.discovered_at,d.side,d.p1,d.px,d.p2,d.fingerprint,d.latest,d.latest_at,d.peak,b.p1 AS opening_1,b.px AS opening_x,b.p2 AS opening_2,b.opening_ts FROM external_detections d JOIN external_events e USING(match_id) JOIN external_operators o USING(operator_id) JOIN external_openings b USING(match_id,operator_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL AND e.kickoff>=? ORDER BY d.discovered_at DESC,d.first_hit LIMIT 200",now-30*86400),
-      many(db,"SELECT o.name AS operator,d.* FROM external_operator_dna d JOIN external_operators o USING(operator_id) ORDER BY d.first_shared DESC,d.detected_matches DESC LIMIT 50")
+      many(db,"SELECT o.name AS operator,d.* FROM external_operator_dna d JOIN external_operators o USING(operator_id) ORDER BY d.first_shared DESC,d.detected_matches DESC LIMIT 50"),
+      many(db,"SELECT p.*,e.home,e.away,e.league,e.kickoff,e.status,e.result_source,o.name AS operator,CASE WHEN p.side='HOME' THEN '1' ELSE '2' END AS selection,CASE WHEN e.quarantine IS NOT NULL OR d.quality IS NULL OR d.quality<>'VERIFIED_HISTORY' THEN 'REVIEW' WHEN e.status IN ('CANCELLED','POSTPONED') THEN 'VOID' WHEN e.result_source='ODDSPLOT_REGULATION_SCORE_VERIFIED' AND e.result_home IS NOT NULL AND e.result_away IS NOT NULL THEN CASE WHEN (p.side='HOME' AND e.result_home>e.result_away) OR (p.side='AWAY' AND e.result_away>e.result_home) THEN 'WIN' ELSE 'LOSS' END ELSE 'PENDING' END AS result_status,CASE WHEN e.result_source='ODDSPLOT_REGULATION_SCORE_VERIFIED' THEN e.result_home END AS result_home,CASE WHEN e.result_source='ODDSPLOT_REGULATION_SCORE_VERIFIED' THEN e.result_away END AS result_away FROM external_paper_receipts p JOIN external_events e USING(match_id) JOIN external_operators o USING(operator_id) LEFT JOIN external_detections d ON d.match_id=p.match_id AND d.operator_id=p.operator_id ORDER BY p.created_at DESC LIMIT 200")
     ]);
-    return Response.json({source:"ODDSPLOT",as_of:now,counts,last,rows,dna,retention:{raw_days:7,catalog_days:30},mode:"INFORMATION_ONLY"},{headers:{"Cache-Control":"public,max-age=15"}});
+    const performance={wins:0,losses:0,pending:0,profit:0,settled_stake:0};
+    for(const r of paper){if(r.result_status==="WIN"){performance.wins++;performance.profit+=50*(r.odds-1);performance.settled_stake+=50;r.virtual_net_lei=50*(r.odds-1)}else if(r.result_status==="LOSS"){performance.losses++;performance.profit-=50;performance.settled_stake+=50;r.virtual_net_lei=-50}else if(r.result_status!=="VOID")performance.pending++;}
+    return Response.json({source:"ODDSPLOT",as_of:now,counts,last,rows,dna,paper,performance,retention:{raw_days:7,catalog_days:30},mode:"INFORMATION_ONLY"},{headers:{"Cache-Control":"public,max-age=15"}});
   }
   if(u.pathname==="/mobile/v1/graph"){
     const id=u.searchParams.get("match"),book=Number(u.searchParams.get("operator"));
