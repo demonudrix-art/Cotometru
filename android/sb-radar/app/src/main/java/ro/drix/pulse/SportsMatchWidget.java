@@ -31,7 +31,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setTextViewText(R.id.score_home,names[0]);v.setTextViewText(R.id.score_away,names[1]);
    v.setTextViewText(R.id.score_home_mark,initials(names[0]));v.setTextViewText(R.id.score_away_mark,initials(names[1]));v.setViewVisibility(R.id.score_home_mark,View.VISIBLE);v.setViewVisibility(R.id.score_away_mark,View.VISIBLE);
    v.setViewVisibility(R.id.score_away_group,names[1].isEmpty()?View.GONE:View.VISIBLE);
-   v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,"TOP 1 · SUPERBET".equals(s.title)?0xffffd383:0xffffffff);
+   v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,s.title.startsWith("TOP ")?0xffffd383:0xffffffff);
    v.setTextViewText(R.id.score_value_label,s.valueLabel);v.setTextViewText(R.id.score_home_odds,s.homeOdds);v.setTextViewText(R.id.score_away_odds,s.awayOdds);v.setViewVisibility(R.id.score_home_odds,s.homeOdds.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_odds,s.awayOdds.isEmpty()?View.GONE:View.VISIBLE);v.setTextViewText(R.id.score_home_metric,s.homeMetric);v.setTextViewText(R.id.score_away_metric,s.awayMetric);
    v.setTextColor(R.id.score_home_metric,s.homeMetric.startsWith("-")?0xff80dfc3:0xfff18a95);v.setTextColor(R.id.score_away_metric,s.awayMetric.startsWith("-")?0xff80dfc3:0xfff18a95);
    v.setViewVisibility(R.id.score_home_metric,s.homeMetric.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_metric,s.awayMetric.isEmpty()?View.GONE:View.VISIBLE);
