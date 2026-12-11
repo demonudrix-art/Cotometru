@@ -230,6 +230,30 @@ export async function run(env,{now=nowSec(),fetcher=fetch}={}){
   return {runId,status,...detail};
 }
 const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
+async function mobileResearch(req,env,u){
+  const db=env.EXTERNAL_DB,now=nowSec();
+  // Public, read-only derived research summaries: never return device IDs, notification logs or credentials.
+  if(u.pathname==="/mobile/v1/overview"){
+    const [counts,last,rows,dna]=await Promise.all([
+      one(db,"SELECT (SELECT COUNT(*) FROM external_events WHERE kickoff>? AND quarantine IS NULL) AS scheduled,(SELECT COUNT(*) FROM external_operators) AS operators,(SELECT COUNT(*) FROM external_detections d JOIN external_events e USING(match_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL) AS detections,(SELECT COUNT(*) FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE e.kickoff>? AND j.last_ok IS NULL) AS unopened",now,now),
+      one(db,"SELECT started_at,finished_at,status FROM external_runs ORDER BY started_at DESC LIMIT 1"),
+      many(db,"SELECT d.match_id,e.home,e.away,e.league,e.kickoff,e.status,e.result_home,e.result_away,e.result_source,d.operator_id,o.name AS operator,d.first_hit,d.discovered_at,d.side,d.p1,d.px,d.p2,d.fingerprint,d.latest,d.latest_at,d.peak,b.p1 AS opening_1,b.px AS opening_x,b.p2 AS opening_2,b.opening_ts FROM external_detections d JOIN external_events e USING(match_id) JOIN external_operators o USING(operator_id) JOIN external_openings b USING(match_id,operator_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL AND e.kickoff>=? ORDER BY d.discovered_at DESC,d.first_hit LIMIT 200",now-30*86400),
+      many(db,"SELECT o.name AS operator,d.* FROM external_operator_dna d JOIN external_operators o USING(operator_id) ORDER BY d.first_shared DESC,d.detected_matches DESC LIMIT 50")
+    ]);
+    return Response.json({source:"ODDSPLOT",as_of:now,counts,last,rows,dna,retention:{raw_days:7,catalog_days:30},mode:"INFORMATION_ONLY"},{headers:{"Cache-Control":"public,max-age=15"}});
+  }
+  if(u.pathname==="/mobile/v1/graph"){
+    const id=u.searchParams.get("match"),book=Number(u.searchParams.get("operator"));
+    if(!validId(id)||!Number.isSafeInteger(book)||book<1)return json({error:"BAD_QUERY"},400);
+    const verified=await one(db,"SELECT d.first_hit,d.side,e.kickoff FROM external_detections d JOIN external_events e USING(match_id) WHERE d.match_id=? AND d.operator_id=? AND d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL",id,book);
+    if(!verified)return json({error:"NOT_FOUND"},404);
+    const data=await many(db,"SELECT captured_at,p1,px,p2 FROM external_quotes WHERE match_id=? AND operator_id=? AND captured_at<? ORDER BY captured_at LIMIT 15000",id,book,verified.kickoff);
+    const step=Math.max(1,Math.ceil(data.length/600));
+    const selected=data.filter((r,i)=>i===0||i===data.length-1||i%step===0||r.captured_at===verified.first_hit);
+    return Response.json({source:"ODDSPLOT",match_id:id,operator_id:book,first_hit:verified.first_hit,side:verified.side,total_points:data.length,points:selected,downsampled:step>1},{headers:{"Cache-Control":"public,max-age=30"}});
+  }
+  return json({error:"NOT_FOUND"},404);
+}
 export default {
   async scheduled(_controller,env,ctx){ctx.waitUntil(run(env));},
   async fetch(req,env){
@@ -239,6 +263,7 @@ export default {
       const last=await one(env.EXTERNAL_DB,"SELECT started_at,finished_at,status FROM external_runs ORDER BY started_at DESC LIMIT 1");
       return json({service:"sb-cutremur-external-v1",isolated:true,sourceApproved:env.SOURCE_APPROVED==="1",mode:env.SOURCE_APPROVED==="1"?"RESEARCH":"DISABLED",retention:{rawDays:7,catalogDays:30,extremeEvidence:"permanent"},lastRun:last});
     }
+    if(req.method==="GET"&&u.pathname.startsWith("/mobile/v1/"))return mobileResearch(req,env,u);
     if(!env.RESEARCH_TOKEN||req.headers.get("Authorization")!=="Bearer "+env.RESEARCH_TOKEN)return json({error:"UNAUTHORIZED"},401);
     if(u.pathname==="/research/run"&&req.method==="POST")return json(await run(env));
     if(req.method!=="GET")return json({error:"METHOD_NOT_ALLOWED"},405);
