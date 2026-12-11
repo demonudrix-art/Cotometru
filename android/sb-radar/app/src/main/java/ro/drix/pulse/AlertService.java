@@ -234,6 +234,7 @@ public class AlertService extends Service {
       String nextFixture="",nextSource="";
       for(int idx=0;idx<rows.length();idx++){
         JSONObject p=rows.optJSONObject(idx);if(p==null)continue;
+        if(!SmartRadar.isExtreme(p))continue;
         String source=p.optString("source","CUTREMUR_EXTREM");
         String fixture=("MARKET_DNA".equals(source)?"DNA · ":"")+p.optString("fixture","Meci"),status=p.optString("event_status",""),period=p.optString("period","");
         long kickoff;try{kickoff=java.time.Instant.parse(p.getString("kickoff_utc")).toEpochMilli();}catch(Exception ignored){continue;}
