@@ -151,6 +151,7 @@ public class AlertService extends Service {
         try{SystemPulse.heartbeat(this,MainActivity.isAppForeground());}catch(Exception e){android.util.Log.w("SB_Radar","Heartbeat temporarily unavailable");}
         try{checkAlerts();}catch(Exception e){android.util.Log.w("SB_Radar","Monitor temporarily unavailable");}
         try{pollCutremurMonitor();}catch(Exception e){android.util.Log.w("SB_Radar","Cutremur monitor temporarily unavailable");}
+        pollExternalMonitor();
         try{RegistaNotifier.poll(this);}catch(Exception e){android.util.Log.w("SB_Radar","Regista monitor temporarily unavailable");}
         try{RadarSurface.poll(this);}catch(Exception ignored){}
         try{Thread.sleep(25000);}catch(InterruptedException ignored){break;}
@@ -214,6 +215,26 @@ public class AlertService extends Service {
     if(key.equals(lastCutremurText))return;
     NotificationManager nm=getSystemService(NotificationManager.class);
     if(nm!=null){Notification updated=monitorNotification(summary,detail,state,minute,kickoff);nm.notify(FOREGROUND_ID,updated);lastMonitorNotification=updated;lastCutremurText=key;}
+  }
+  private long lastExternalPoll=0L;
+  private volatile boolean externalBusy=false;
+  private void pollExternalMonitor(){
+    long now=System.currentTimeMillis();
+    if(!running||externalBusy||now-lastExternalPoll<60000L)return;
+    lastExternalPoll=now;externalBusy=true;
+    Thread t=new Thread(()->{
+      java.net.HttpURLConnection conn=null;
+      try{
+        conn=(java.net.HttpURLConnection)new java.net.URL("https://sb-cutremur-external-v1.drix-beast-xray.workers.dev/mobile/v1/widget").openConnection();
+        conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(6000);conn.setReadTimeout(6000);conn.setRequestProperty("Accept","application/json");
+        if(conn.getResponseCode()!=200)return;
+        try(java.io.InputStream in=conn.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+          byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1){if(out.size()+n>262144)throw new java.io.IOException("External response too large");out.write(b,0,n);}
+          if(running)SmartRadar.acceptExternal(this,new JSONObject(out.toString("UTF-8")));
+        }
+      }catch(Exception e){android.util.Log.w("SB_Radar_External","External feed unavailable");}
+      finally{if(conn!=null)conn.disconnect();externalBusy=false;}
+    },"SB-Radar-External");t.setDaemon(true);t.start();
   }
   private void pollCutremurMonitor(){
     long now=System.currentTimeMillis();
