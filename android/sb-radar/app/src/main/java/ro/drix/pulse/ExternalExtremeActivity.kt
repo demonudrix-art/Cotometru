@@ -3,6 +3,7 @@ package ro.drix.pulse
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -125,6 +126,11 @@ class ExternalExtremeActivity:ComponentActivity(){
     val counts=overview?.optJSONObject("counts")
     val last=overview?.optJSONObject("last")
     val fresh=last!=null&&Instant.now().epochSecond-last.optLong("finished_at") in 0..900&&last.optString("status")=="OK"&&error.isBlank()
+    if(selected!=null&&chosen!=null){
+        BackHandler{expanded=""}
+        ExternalMatchDetail(selected,chosen,graph?.takeIf{it.optString("match_id")==selectedId&&it.optString("operator_id")==selectedOp},graphError,{expanded=""},{selectedBook=it},{revision++})
+        return
+    }
     LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF163B51),Color(0xFF111F2D),ExBg),endY=510f)),state=listState,contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         item{
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -210,26 +216,11 @@ class ExternalExtremeActivity:ComponentActivity(){
                     ExOdds(display)
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){Text(first.str("operator"),fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=ExBlue);Text("Prima captură "+exClock(first.optLong("first_hit")),fontSize=10.sp,color=ExMuted)}
-                        Text(group.size.toString()+" confirmări",fontSize=11.sp,color=ExMuted);Text(if(opened)"  ⌃" else "  ⌄",color=ExBlue)
+                        Text(group.size.toString()+" confirmări",fontSize=11.sp,color=ExMuted);Text("  Fișa ›",fontSize=12.sp,color=ExBlue,fontWeight=FontWeight.Bold)
                     }
                     if(first.has("result_home")&&!first.isNull("result_home")&&!first.isNull("result_away"))Text("Scor raportat: "+first.str("result_home")+"–"+first.str("result_away")+" · OddsPlot",fontSize=12.sp,color=ExMuted)
                 }
-                if(opened){
-                    HorizontalDivider(color=Color.White.copy(alpha=.08f))
-                    Text("Cronologie operatori",fontSize=14.sp,fontWeight=FontWeight.Bold)
-                    group.forEachIndexed{index,r->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable{selectedBook=r.str("operator_id")}.background(if(chosen?.str("operator_id")==r.str("operator_id"))Color(0xFF294861) else Color.Transparent).padding(8.dp),verticalAlignment=Alignment.CenterVertically){
-                            Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(ExBlue.copy(alpha=.10f)),contentAlignment=Alignment.Center){Text((index+1).toString(),fontSize=11.sp,color=ExBlue,fontWeight=FontWeight.Bold)}
-                            Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(r.str("operator"),fontWeight=FontWeight.SemiBold,fontSize=13.sp);Text(exClock(r.optLong("first_hit"))+" · "+fingerprint(r.str("fingerprint")),fontSize=10.sp,color=if(r.str("fingerprint").startsWith("ECHO"))ExPurple else ExMuted)}
-                            val delta=(r.optLong("first_hit")-first.optLong("first_hit")).coerceAtLeast(0)
-                            Text(if(index==0)"Prima" else "+"+(delta/60)+"m "+(delta%60)+"s",fontSize=11.sp,color=ExBlue)
-                        }
-                    }
-                    if(graphError.isNotBlank())Text(graphError,fontSize=11.sp,color=ExAmber)
-                    if(graph?.optString("match_id")==id&&graph?.optString("operator_id")==selectedOp){Text("Grafic 1X2 · "+(chosen?.str("operator")?:""),fontSize=13.sp,fontWeight=FontWeight.SemiBold);ExternalChart(graph);Text("Capturi sursă: "+graph?.optInt("total_points")+" · axă temporală",fontSize=10.sp,color=ExMuted)}
-                    else Text("Grafic în încărcare…",fontSize=11.sp,color=ExMuted)
-                    Text("Ore observate la sursă · descoperit local "+exClock(display.optLong("discovered_at")),fontSize=10.sp,color=ExMuted)
-                }
+
             }
         }
         if(section=="Operatori"||section=="Toate")item{
@@ -258,27 +249,116 @@ class ExternalExtremeActivity:ComponentActivity(){
 @Composable private fun ExMetric(label:String,value:String,modifier:Modifier){
     ExternalSportsMetric(label,value.ifBlank{"—"},modifier)
 }
-@Composable private fun ExternalChart(payload:JSONObject?){
-    val points=payload?.optJSONArray("points")?.entries().orEmpty()
-    if(points.size<2){Text("Istoric insuficient",fontSize=12.sp,color=ExMuted);return}
-    val times=points.map{it.optLong("captured_at")}
-    val v=points.flatMap{p->listOf(p.optDouble("p1"),p.optDouble("px"),p.optDouble("p2"))}.filter{it.isFinite()&&it>1}
-    if(v.isEmpty())return
-    val lo=v.minOrNull()?:1.0;val hi=v.maxOrNull()?:2.0
-    val span=(hi-lo).coerceAtLeast(.1);val timeSpan=(times.last()-times.first()).coerceAtLeast(1)
-    val colors=listOf(ExBlue,ExAmber,ExPurple)
-    Canvas(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27)).padding(10.dp)){
-        for(i in 0..4){val y=size.height*i/4f;drawLine(Color.White.copy(alpha=.09f),Offset(0f,y),Offset(size.width,y),1f)}
-        listOf("p1","px","p2").forEachIndexed{j,key->
-            var prev:Offset?=null
-            points.forEachIndexed{i,p->val n=p.optDouble(key)
-                if(n.isFinite()&&n>1){val pt=Offset(((times[i]-times.first()).toDouble()/timeSpan*size.width).toFloat(),(size.height*(1-(n-lo)/span)).toFloat());prev?.let{drawLine(colors[j],it,pt,2.dp.toPx(),cap=StrokeCap.Round)};prev=pt}else prev=null
+@Composable private fun ExternalMatchDetail(group:List<JSONObject>,chosen:JSONObject,graph:JSONObject?,error:String,back:()->Unit,select:(String)->Unit,refresh:()->Unit){
+    val first=group.first()
+    val familyColor=if(chosen.str("fingerprint").startsWith("ECHO"))ExPurple else ExBlue
+    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF163B51),ExBg))),contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        item{
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                TextButton(onClick=back){Text("‹  Extern",color=ExBlue,fontWeight=FontWeight.Bold)}
+                Spacer(Modifier.weight(1f));Text("FIȘĂ MECI",fontSize=11.sp,color=ExMuted)
+                TextButton(onClick=refresh){Text("↻",fontSize=22.sp,color=ExBlue)}
+            }
+            ExCard{
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(fingerprint(chosen.str("fingerprint")),fontSize=12.sp,fontWeight=FontWeight.Bold,color=familyColor)
+                    Spacer(Modifier.weight(1f));Text(exClock(first.optLong("kickoff"),true),fontSize=12.sp,color=ExMuted)
+                }
+                Text(first.str("league"),fontSize=12.sp,color=ExMuted)
+                Text(first.str("home"),fontSize=24.sp,fontWeight=FontWeight.Bold)
+                Text("VERSUS",fontSize=10.sp,color=ExMuted,fontWeight=FontWeight.Bold)
+                Text(first.str("away"),fontSize=24.sp,fontWeight=FontWeight.Bold)
+                if(first.has("result_home")&&!first.isNull("result_home")&&!first.isNull("result_away"))Text("Scor raportat: "+first.str("result_home")+"–"+first.str("result_away")+" · OddsPlot",fontSize=12.sp,color=ExMuted)
+                Text("Operator selectat · "+chosen.str("operator"),fontSize=12.sp,color=ExBlue,fontWeight=FontWeight.SemiBold)
+                val down=if(chosen.str("side")=="HOME")"1" else "2"
+                val up=if(down=="1")"2" else "1"
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    ExDelta("Scădere · "+down,chosen.optDouble("opening_"+down),chosen.optDouble("p"+down),ExGreen,Modifier.weight(1f))
+                    ExDelta("Creștere · "+up,chosen.optDouble("opening_"+up),chosen.optDouble("p"+up),ExAmber,Modifier.weight(1f))
+                }
+                Text("Deschidere / captură observată · 1X2",fontSize=11.sp,color=ExMuted)
+                ExOdds(chosen)
             }
         }
-        val hit=payload?.optLong("first_hit")?:0
-        if(hit>=times.first()&&hit<=times.last()){val x=((hit-times.first()).toDouble()/timeSpan*size.width).toFloat();drawLine(Color.White.copy(alpha=.6f),Offset(x,0f),Offset(x,size.height),1.5.dp.toPx())}
+        item{ExCard{
+            Text("Istoric cote · "+chosen.str("operator"),fontSize=18.sp,fontWeight=FontWeight.Bold)
+            Text("Selectează o captură pentru valorile exacte. Linia albă = prima observație a anomaliei.",fontSize=11.sp,color=ExMuted)
+            if(error.isNotBlank())Text(error,fontSize=11.sp,color=ExAmber)
+            if(graph!=null){key(chosen.str("operator_id")){ExternalChart(graph)};Text("Capturi sursă: "+graph.optInt("total_points")+" · ora României",fontSize=10.sp,color=ExMuted)}
+            else Text(if(error.isBlank())"Grafic în încărcare…" else "Grafic indisponibil",fontSize=12.sp,color=ExMuted)
+        }}
+        item{ExCard{
+            Text("Cronologie operatori",fontSize=18.sp,fontWeight=FontWeight.Bold)
+            Text(group.size.toString()+" observații · atinge un operator pentru grafic",fontSize=11.sp,color=ExMuted)
+            group.forEachIndexed{index,r->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable{select(r.str("operator_id"))}.background(if(chosen.str("operator_id")==r.str("operator_id"))Color(0xFF294861) else Color.Transparent).padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text((index+1).toString().padStart(2,'0'),fontSize=13.sp,color=ExBlue,fontWeight=FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)){Text(r.str("operator"),fontSize=15.sp,fontWeight=FontWeight.SemiBold);Text(exClock(r.optLong("first_hit"))+" · "+fingerprint(r.str("fingerprint")),fontSize=10.sp,color=ExMuted)}
+                    val delta=(r.optLong("first_hit")-first.optLong("first_hit")).coerceAtLeast(0)
+                    Text(if(index==0)"Prima" else "+"+(delta/60)+"m "+(delta%60)+"s",fontSize=11.sp,color=ExBlue)
+                }
+            }
+            Text("Descoperit local "+exClock(chosen.optLong("discovered_at"))+" · OddsPlot",fontSize=10.sp,color=ExMuted)
+        }}
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("1",fontSize=11.sp,color=ExBlue);Text("X",fontSize=11.sp,color=ExAmber);Text("2",fontSize=11.sp,color=ExPurple)}
+}
+
+@Composable private fun ExternalChart(payload:JSONObject?){
+    val points=payload?.optJSONArray("points")?.entries().orEmpty().filter{it.optLong("captured_at")>0}.sortedBy{it.optLong("captured_at")}
+    if(points.size<2){Text("Istoric insuficient",fontSize=12.sp,color=ExMuted);return}
+    val times=points.map{it.optLong("captured_at")}
+    val keys=listOf("p1","px","p2")
+    val labels=listOf("1","X","2")
+    val colors=listOf(ExBlue,ExAmber,ExPurple)
+    var visible by remember{mutableStateOf("Toate")}
+    var selected by remember{mutableFloatStateOf(1f)}
+    val series=keys.indices.filter{visible=="Toate"||visible==labels[it]}
+    val v=points.flatMap{p->series.map{p.optDouble(keys[it])}}.filter{it.isFinite()&&it>1}
+    if(v.isEmpty()){Text("Cote indisponibile",fontSize=12.sp,color=ExMuted);return}
+    val lo=kotlin.math.floor((v.minOrNull()?:1.0)*2)/2
+    val hi=(kotlin.math.ceil((v.maxOrNull()?:2.0)*2)/2).coerceAtLeast(lo+.5)
+    val span=hi-lo
+    val timeSpan=(times.last()-times.first()).coerceAtLeast(1)
+    val target=times.first()+(selected*timeSpan).toLong()
+    val idx=times.indices.minByOrNull{kotlin.math.abs(times[it]-target)}?:points.lastIndex
+    val capture=points[idx]
+    ExternalSportsSegments(listOf("Toate","1","X","2"),visible){visible=it}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        keys.forEachIndexed{j,k->Column(Modifier.weight(1f).clip(ExRound).background(colors[j].copy(alpha=.09f)).padding(8.dp)){
+            Text(labels[j],fontSize=11.sp,color=colors[j],fontWeight=FontWeight.Bold)
+            Text(price(capture.optDouble(k)),fontSize=19.sp,fontWeight=FontWeight.Bold,color=colors[j])
+        }}
+    }
+    Text("Captură selectată · "+exClock(times[idx],true)+" · "+exClock(times[idx]),fontSize=11.sp,color=ExMuted)
+    Row(Modifier.fillMaxWidth().height(220.dp)){
+        Column(Modifier.width(42.dp).fillMaxHeight().padding(vertical=4.dp),verticalArrangement=Arrangement.SpaceBetween){
+            for(i in 0..4)Text(price(hi-span*i/4),fontSize=10.sp,color=ExMuted)
+        }
+        Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27)).padding(vertical=8.dp,horizontal=4.dp)){
+            fun x(t:Long)=((t-times.first()).toDouble()/timeSpan*size.width).toFloat()
+            fun y(n:Double)=(size.height*(1-(n-lo)/span)).toFloat()
+            for(i in 0..4){val yy=size.height*i/4f;drawLine(Color.White.copy(alpha=.13f),Offset(0f,yy),Offset(size.width,yy),1f)}
+            series.forEach{j->
+                var prev:Offset?=null
+                points.forEachIndexed{i,p->val n=p.optDouble(keys[j])
+                    if(n.isFinite()&&n>1){
+                        val pt=Offset(x(times[i]),y(n))
+                        prev?.let{old->val corner=Offset(pt.x,old.y);drawLine(colors[j],old,corner,2.dp.toPx(),cap=StrokeCap.Round);drawLine(colors[j],corner,pt,2.dp.toPx(),cap=StrokeCap.Round)}
+                        prev=pt
+                    }else prev=null
+                }
+            }
+            val hit=payload?.optLong("first_hit")?:0
+            if(hit in times.first()..times.last())drawLine(Color.White.copy(alpha=.70f),Offset(x(hit),0f),Offset(x(hit),size.height),1.5.dp.toPx())
+            val cursor=x(times[idx])
+            drawLine(ExGreen.copy(alpha=.8f),Offset(cursor,0f),Offset(cursor,size.height),1.dp.toPx())
+            series.forEach{j->val n=capture.optDouble(keys[j]);if(n.isFinite()&&n>1)drawCircle(colors[j],4.dp.toPx(),Offset(cursor,y(n)))}
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(start=42.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(exClock(times.first(),true),fontSize=10.sp,color=ExMuted);Text(exClock(times.last(),true),fontSize=10.sp,color=ExMuted)}
+    Slider(value=selected,onValueChange={selected=it},valueRange=0f..1f)
+    Text("Linie verde: captură selectată · linii în trepte: cote observate",fontSize=10.sp,color=ExMuted)
 }
 
 @Composable private fun ExTeam(name:String,side:String){
