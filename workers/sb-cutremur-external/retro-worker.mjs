@@ -107,7 +107,7 @@ export async function inspectSeries(env,j,now,fetcher=fetch){
  // Publish the verified detection and provenance together, after evidence is durable.
  await db.batch([
   stmt(db,"INSERT OR IGNORE INTO external_detections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",m.id,j.operator_id,a.hit.t,now,side,...a.hit.v,a.state,a.peak?.v[a.side]??null,a.last.v[a.side],a.last.t,"VERIFIED_HISTORY"),
-  stmt(db,"INSERT OR IGNORE INTO external_retro_cases VALUES(?,?,?,?,?,?,?,?,?)",m.id,j.operator_id,now,a.hit.t,ROOT+url,digest,rows.length,a.last.t,a.complete?1:0,"RETROSPECTIVE"),
+  stmt(db,"INSERT OR IGNORE INTO external_retro_cases VALUES(?,?,?,?,?,?,?,?,?,?)",m.id,j.operator_id,now,a.hit.t,ROOT+url,digest,rows.length,a.last.t,a.complete?1:0,"RETROSPECTIVE"),
   stmt(db,"UPDATE external_retro_series SET status='EXTREME',checked_at=?,captures=?,error=NULL WHERE match_id=? AND operator_id=?",now,rows.length,m.id,j.operator_id)
  ]);
  return {state:"EXTREME",points:rows.length,match_id:m.id,operator:j.operator,first_hit:a.hit.t,side,fingerprint:a.state};
