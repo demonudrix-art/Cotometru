@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -132,7 +135,13 @@ class ExternalExtremeActivity:ComponentActivity(){
     val fresh=last!=null&&Instant.now().epochSecond-last.optLong("finished_at") in 0..900&&last.optString("status")=="OK"&&error.isBlank()
     if(selected!=null&&chosen!=null){
         BackHandler{expanded=""}
-        ExternalMatchDetail(selected,chosen,graph?.takeIf{it.optString("match_id")==selectedId&&it.optString("operator_id")==selectedOp},graphError,{expanded=""},{selectedBook=it},{revision++})
+        key(selectedId){
+            val enter=remember{Animatable(if(SportsMotion.enabled(activity))0f else 1f)}
+            LaunchedEffect(Unit){enter.animateTo(1f,tween(300,easing=androidx.compose.animation.core.CubicBezierEasing(.18f,.83f,.2f,1f)))}
+            Box(Modifier.fillMaxSize().graphicsLayer{alpha=.65f+.35f*enter.value;translationX=(1f-enter.value)*26.dp.toPx();scaleX=.98f+.02f*enter.value;scaleY=scaleX}){
+                ExternalMatchDetail(selected,chosen,graph?.takeIf{it.optString("match_id")==selectedId&&it.optString("operator_id")==selectedOp},graphError,{expanded=""},{selectedBook=it},{revision++})
+            }
+        }
         return
     }
     LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF163B51),Color(0xFF111F2D),ExBg),endY=510f)),state=listState,contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -177,7 +186,7 @@ class ExternalExtremeActivity:ComponentActivity(){
         if(section!="Operatori")item{
             ExCard{
                 val perf=overview?.optJSONObject("performance")
-                Row(Modifier.fillMaxWidth().clickable{performanceOpen=!performanceOpen},verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().sportsTap{performanceOpen=!performanceOpen},verticalAlignment=Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
                         Text("Registru virtual · 50 lei",fontSize=14.sp,fontWeight=FontWeight.Bold)
                         Text("WIN "+(perf?.optInt("wins")?:0)+"  ·  LOSS "+(perf?.optInt("losses")?:0)+"  ·  PENDING "+(perf?.optInt("pending")?:0),fontSize=11.sp,color=ExMuted)
@@ -202,7 +211,7 @@ class ExternalExtremeActivity:ComponentActivity(){
             val family=fingerprint(display.str("fingerprint"))
             val familyColor=if(display.str("fingerprint").startsWith("ECHO"))ExPurple else ExBlue
             ExCard {
-                Column(Modifier.fillMaxWidth().clip(ExRound).clickable{expanded=if(opened)"" else id;selectedBook=first.str("operator_id")}.animateContentSize(),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                Column(Modifier.fillMaxWidth().clip(ExRound).sportsTap{expanded=if(opened)"" else id;selectedBook=first.str("operator_id")}.animateContentSize(),verticalArrangement=Arrangement.spacedBy(7.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(family,modifier=Modifier.clip(RoundedCornerShape(7.dp)).background(familyColor.copy(alpha=.13f)).padding(horizontal=8.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=familyColor)
                         Spacer(Modifier.weight(1f));Text(exClock(first.optLong("kickoff"),true),fontSize=11.sp,color=ExMuted)
@@ -294,14 +303,14 @@ class ExternalExtremeActivity:ComponentActivity(){
             Text("Dovezi cote · "+chosen.str("operator"),fontSize=16.sp,fontWeight=FontWeight.Bold)
             Text("Istoric salvat în D1 · "+chosen.str("operator"),fontSize=11.sp,color=ExMuted)
             if(error.isNotBlank())Text(error,fontSize=11.sp,color=ExAmber)
-            if(graph!=null){key(chosen.str("operator_id")){ExternalProChart(graph,chosen.str("operator"))};Text("D1 · "+graph.optInt("total_points")+" capturi stocate"+(if(graph.optBoolean("downsampled"))" · afișare eșantionată" else " · istoric integral"),fontSize=10.sp,color=ExMuted)}
+            if(graph!=null){key(chosen.str("operator_id")){ExternalSeismicPro(graph,chosen.str("operator"))};Text("D1 · "+graph.optInt("total_points")+" capturi stocate"+(if(graph.optBoolean("downsampled"))" · afișare eșantionată" else " · istoric integral"),fontSize=10.sp,color=ExMuted)}
             else Text(if(error.isBlank())"Grafic în încărcare…" else "Grafic indisponibil",fontSize=12.sp,color=ExMuted)
         }}
         item{ExCard{
             Text("Cronologie operatori",fontSize=18.sp,fontWeight=FontWeight.Bold)
             Text(group.size.toString()+" confirmări ale acestui meci · selectează operatorul",fontSize=11.sp,color=ExMuted)
             group.forEachIndexed{index,r->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable{select(r.str("operator_id"))}.background(if(chosen.str("operator_id")==r.str("operator_id"))Color(0xFF294861) else Color.Transparent).padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).sportsTap{select(r.str("operator_id"))}.background(if(chosen.str("operator_id")==r.str("operator_id"))Color(0xFF294861) else Color.Transparent).padding(10.dp),verticalAlignment=Alignment.CenterVertically){
                     Text((index+1).toString().padStart(2,'0'),fontSize=13.sp,color=ExBlue,fontWeight=FontWeight.Bold)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)){Text(r.str("operator"),fontSize=15.sp,fontWeight=FontWeight.SemiBold);Text(exClock(r.optLong("first_hit"))+" · "+fingerprint(r.str("fingerprint")),fontSize=10.sp,color=ExMuted)}
