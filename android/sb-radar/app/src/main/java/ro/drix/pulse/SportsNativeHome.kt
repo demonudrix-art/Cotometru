@@ -21,6 +21,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Image
@@ -272,7 +274,7 @@ object SportsNativeHome {
     val profit=p.number("profit");val stake=p.number("settled_stake")
     val roi=if(profit!=null&&stake!=null&&stake>0)100*profit/stake else null
     val total=(w?:0.0)+(l?:0.0)+(n?:0.0)
-    Column(Modifier.fillMaxWidth().clip(R).background(Brush.linearGradient(listOf(Color(0xFF1D3D37),Color(0xFF1E2D40)))).padding(13.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(Color(0xFF16352F),Color(0xFF14232D)))).border(1.dp,Green.copy(alpha=.19f),CardShape).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth()){Text("PERFORMANȚĂ · SIMULĂRI",fontSize=10.sp,color=Soft,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));Text("Tot istoricul",fontSize=10.sp,color=Soft)}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             Column(Modifier.weight(1f)){Text("ROI decontat",fontSize=10.sp,color=Soft);Text(if(roi==null)"—" else signed(roi)+"%",fontSize=27.sp,fontWeight=FontWeight.Bold,color=if(roi!=null&&roi<0)Red else Green)}
@@ -292,7 +294,7 @@ object SportsNativeHome {
 
 
 private val DnaBlue=Color(0xFF83D7FF)
-private val CardShape=RoundedCornerShape(18.dp)
+private val CardShape=RoundedCornerShape(20.dp)
 private val PageBg=Color(0xFF0B121C)
 private fun dateTime(v:String)=runCatching{DateTimeFormatter.ofPattern("dd.MM · HH:mm").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.parse(v))}.getOrDefault(v.take(10).ifBlank{"—"})
 private fun millis(v:String)=runCatching{Instant.parse(v).toEpochMilli()}.getOrDefault(0L)
@@ -304,7 +306,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=back,contentPadding=PaddingValues(horizontal=4.dp)){Text("‹ Monitor",color=tint,fontSize=13.sp)};Spacer(Modifier.weight(1f));Text(title,fontSize=12.sp,color=Soft,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));TextButton(onClick=reload,modifier=Modifier.size(42.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=24.sp,color=tint)}}
 }
 @Composable private fun PanelCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(Color(0xFF192635)).then(modifier).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(Color(0xFF1B2937),Color(0xFF131E2A)))).border(1.dp,Color.White.copy(alpha=.07f),CardShape).then(modifier).padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
 }
 @Composable private fun SectionTitle(s:String,detail:String=""){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(s,modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=15.sp,color=White,maxLines=3,overflow=TextOverflow.Ellipsis);if(detail.isNotBlank())Text(detail,modifier=Modifier.widthIn(max=110.dp),fontSize=10.sp,color=Soft,maxLines=2,overflow=TextOverflow.Ellipsis)}}
 @Composable private fun Chip(label:String,tint:Color){Text(label,modifier=Modifier.clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)).padding(horizontal=8.dp,vertical=5.dp),fontSize=10.sp,color=tint,fontWeight=FontWeight.SemiBold,maxLines=1)}
@@ -454,6 +456,7 @@ private fun sportGroup(s:String)=when(s){"LIVE"->"● MECIURI LIVE";"UPCOMING"->
     val shades=when(sport){"LIVE"->listOf(Color(0xFF193D37),Color(0xFF14232B));"UPCOMING"->listOf(Color(0xFF24384E),Color(0xFF182330));else->listOf(Color(0xFF23303F),Color(0xFF17212B))}
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(shades)).border(1.dp,accent.copy(alpha=.28f),RoundedCornerShape(20.dp)).then(if(open!=null)Modifier.sportsTap{open()}else Modifier).padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){VoteMarks(r.optJSONObject("proof"),r.optInt("votes",-1));Text("ADN · "+r.txt("votes")+"/3",fontSize=10.sp,color=DnaBlue,fontWeight=FontWeight.Bold)};Chip(label,accent)}
+        if(!ticket){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
             SportsTeamFace(nm[0],Color(0xFF9CC9FF),Modifier.weight(1f))
             Column(Modifier.weight(1.05f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -468,12 +471,13 @@ private fun sportGroup(s:String)=when(s){"LIVE"->"● MECIURI LIVE";"UPCOMING"->
             LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(3.dp),color=Green,trackColor=Color.White.copy(alpha=.12f))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Cornere "+l?.txt("corners_home").orEmpty().ifBlank{"—"}+" – "+l?.txt("corners_away").orEmpty().ifBlank{"—"},fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f));Text("Scor la "+clock(l?.txt("live_utc").orEmpty()),fontSize=10.sp,color=Soft)}
         }
+        }
         if(ticket){
-            VirtualReceipt(r,l,"MARKET DNA",DnaBlue,r.txt("selection"),r.number("odds"),state)
+            VirtualReceipt(r,l,"MARKET DNA",DnaBlue,r.txt("selection"),r.number("odds"),state,onOpen=open)
         }else Text("◉ Detecție ADN · fără simulare",fontSize=11.sp,color=Gold,modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF232F3B)).padding(9.dp))
         val ed=r.optJSONObject("editorial_summary")
         if(ed!=null)Text(ed.optInt("news_count").toString()+" știri asociate · "+(if(ed.optInt("lineup_count")>0)"Date XI disponibile" else "XI neconfirmat")+" · "+ed.optInt("context_count")+" contexte",fontSize=11.sp,color=Soft)
-        if(open!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Detecție "+clock(r.txt("first_utc")),fontSize=10.sp,color=Soft,modifier=Modifier.weight(1f));Text("Fișa meciului  ›",fontSize=12.sp,color=DnaBlue,fontWeight=FontWeight.SemiBold)}
+        if(open!=null)Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Detecție "+clock(r.txt("first_utc")),fontSize=10.sp,color=Soft,modifier=Modifier.weight(1f));if(!ticket)Text("Fișa meciului  ›",fontSize=12.sp,color=DnaBlue,fontWeight=FontWeight.SemiBold)}
     }
 }
 @Composable private fun EditorialPanel(ed:JSONObject?,section:String){
@@ -854,8 +858,8 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     val bar by animateFloatAsState((progress/100).toFloat(),label="extreme threshold progress")
     Column(Modifier.fillMaxWidth().clip(R).background(tint.copy(alpha=.065f)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Praguri Extrem · actual",fontWeight=FontWeight.SemiBold,fontSize=15.sp,modifier=Modifier.weight(1f))
-            Text(number(progress,1)+"%",fontWeight=FontWeight.Bold,fontSize=22.sp,color=tint)
+            Text("Praguri Extrem",fontWeight=FontWeight.SemiBold,fontSize=13.sp,modifier=Modifier.weight(1f))
+            Text(number(progress,1)+"% din prag",fontWeight=FontWeight.Bold,fontSize=17.sp,color=tint)
         }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF344859))){
             Box(Modifier.fillMaxWidth(bar.coerceIn(0f,1f)).fillMaxHeight().background(tint))
@@ -877,7 +881,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     val names=teams(r.txt("fixture"))
     val objectives=r.optJSONObject("objectives")?.optJSONArray("sides")?.objs().orEmpty()
     val tint=if(index==0)Gold else DnaBlue
-    PanelCard(Modifier.sportsTap{navigate(eventLink(r))}){
+    PanelCard(Modifier.border(1.dp,tint.copy(alpha=.20f),CardShape).sportsTap{navigate(eventLink(r))}){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip("#"+(index+1)+" · Superbet",tint);Spacer(Modifier.weight(1f));Text("Start "+dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)}
         MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
         val metric=r.txt("ranking_metric")
@@ -1185,12 +1189,12 @@ private fun newsOrigin(s:String)=when(s){
         scheduled->"PROGRAMAT"
         else->"SCOR NECONFIRMAT"
     }
-    val shape=RoundedCornerShape(22.dp)
+    val shape=RoundedCornerShape(18.dp)
     val context=LocalContext.current
     val id=r.txt("sb_event_id").ifBlank{r.txt("event_id")}
     val url=SuperbetMatchLink.exact(id,r.txt("fixture"),r.txt("superbet_url"))
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(accent.copy(alpha=.18f),Color(0xFF19232E),Color(0xFF141B26)))).border(1.dp,accent.copy(alpha=.37f),shape).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
-        Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(Color(0xFF202735),Color(0xFF121A25)))).border(1.dp,accent.copy(alpha=.26f),shape).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
             Text("SIMULARE · "+module,fontSize=10.sp,fontWeight=FontWeight.Bold,color=accent,modifier=Modifier.weight(1f))
             Chip(status,if(fresh)Green else if(result=="LOSS")Red else if(final)Soft else Gold)
         }
@@ -1199,13 +1203,13 @@ private fun newsOrigin(s:String)=when(s){
             drawLine(Soft.copy(alpha=.3f),Offset(0f,y),Offset(size.width,y),1.dp.toPx(),pathEffect=androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx())))
             drawCircle(Ink,5.dp.toPx(),Offset(0f,y));drawCircle(Ink,5.dp.toPx(),Offset(size.width,y))
         }
-        Column(Modifier.padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+        Column(Modifier.padding(horizontal=13.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(names[0].ifBlank{"—"},fontSize=15.sp,color=White,fontWeight=FontWeight.Bold)
-                    Text(names[1].ifBlank{"—"},fontSize=15.sp,color=White,fontWeight=FontWeight.Bold)
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    MiniTeam(names[0].ifBlank{"—"},"",ClubColors[0])
+                    MiniTeam(names[1].ifBlank{"—"},"",ClubColors[2])
                 }
-                Column(Modifier.widthIn(min=82.dp).clip(RoundedCornerShape(12.dp)).background(Ink.copy(alpha=.45f)).padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Column(Modifier.widthIn(min=76.dp).clip(RoundedCornerShape(12.dp)).background(Ink.copy(alpha=.45f)).padding(8.dp),horizontalAlignment=Alignment.CenterHorizontally){
                     AnimatedContent(targetState=score,label="receipt score"){v->Text(v,fontSize=23.sp,fontWeight=FontWeight.Bold,color=White,maxLines=1)}
                     Text(if(fresh)status else if(scheduled)"START" else if(final)"FINAL" else "SCOR",fontSize=9.sp,color=Soft)
                 }
@@ -1234,8 +1238,10 @@ private fun newsOrigin(s:String)=when(s){
                 Text(number(r.number("stake_lei")?:r.number("virtual_stake_lei")?:50.0)+" lei virtuali",fontSize=11.sp,color=White)
             }
             if(result in listOf("WIN","LOSS","VOID"))r.number("virtual_net_lei")?.let{Text("Rezultat virtual "+signed(it,2)+" lei",fontSize=12.sp,color=if(it<0)Red else if(it>0)Green else Soft)}
-            if(onOpen!=null&&id.isNotBlank())SmallAction("Fișa meciului",Modifier.fillMaxWidth(),onOpen)
-            if(url.isNotBlank())OutlinedButton(onClick={SuperbetMatchLink.open(context,url)},modifier=Modifier.fillMaxWidth()){Text("Meci exact Superbet ↗",fontSize=12.sp,color=Soft)}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
+                if(onOpen!=null&&id.isNotBlank())SmallAction("Fișa meciului",Modifier.weight(1f),onOpen)
+                if(url.isNotBlank())OutlinedButton(onClick={SuperbetMatchLink.open(context,url)},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=4.dp,vertical=3.dp)){Text("Superbet ↗",fontSize=12.sp,color=Soft)}
+            }
             Text("REGISTRU VIRTUAL · FĂRĂ MIZĂ REALĂ",fontSize=9.sp,color=Soft,letterSpacing=.65.sp)
         }
     }
@@ -1259,57 +1265,101 @@ private fun receiptMatch(a:JSONObject,b:JSONObject):Boolean{
 }
 
 /** Time/radius projection, not a geographical map or a probability. */
+private data class RadarMarker(val row:JSONObject,val base:Offset,val top:Offset)
+private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,zoom:Float,pan:Offset):List<RadarMarker>{
+    val c=Offset(w*.52f,h*(if(spatial).64f else .50f))+pan
+    val rx=w*.34f*zoom;val ry=(if(spatial)h*.23f else minOf(w*.34f,h*.34f))*zoom
+    return rows.map{r->
+        val t=Instant.ofEpochMilli(millis(r.txt("detected_utc"))).atZone(ZoneId.of("Europe/Bucharest"))
+        val a=(t.hour+t.minute/60.0)*Math.PI/12-Math.PI/2
+        val radius=(kotlin.math.abs(r.number("drop")!!)/100).coerceIn(0.0,1.0).toFloat()
+        val base=Offset(c.x+rx*radius*kotlin.math.cos(a).toFloat(),c.y+ry*radius*kotlin.math.sin(a).toFloat())
+        val up=if(spatial)(kotlin.math.ln1p(kotlin.math.abs(r.number("rise")!!)/100)/kotlin.math.ln(5.0)).coerceIn(0.0,1.0).toFloat()*h*.29f*zoom else 0f
+        RadarMarker(r,base,Offset(base.x,base.y-up))
+    }
+}
 @Composable private fun ExtremeRadarPlot(points:List<JSONObject>,tickets:List<JSONObject>,navigate:(String)->Unit){
     var spatial by remember{mutableStateOf(true)}
     var all by remember{mutableStateOf(false)}
+    var zoom by remember{mutableFloatStateOf(1f)}
+    var pan by remember{mutableStateOf(Offset.Zero)}
+    var selected by remember{mutableStateOf("")}
+    var expanded by remember{mutableStateOf(false)}
     val rows=points.filter{(all||it.txt("status")!="VERIFICAT")&&millis(it.txt("detected_utc"))>0&&it.number("drop")!=null&&it.number("rise")!=null}
+    val focus=rows.find{identity(it)==selected}?:rows.firstOrNull()
     val teal=Color(0xFF6BDCC8)
+    fun color(r:JSONObject)=if(r.txt("status")=="VERIFICAT")Soft else if(tickets.any{receiptMatch(r,it)})Gold else teal
     PanelCard{
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("◉  Radar 1X2",fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f),color=White)
-            TextButton(onClick={spatial=false}){Text("2D",color=if(!spatial)teal else Soft)}
-            TextButton(onClick={spatial=true}){Text("3D",color=if(spatial)teal else Soft)}
+            Column(Modifier.weight(1f)){Text("Radar 1X2",fontSize=19.sp,fontWeight=FontWeight.Bold,color=White);Text(rows.size.toString()+" observații · ora RO",fontSize=10.sp,color=Soft)}
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Ink.copy(alpha=.55f)).padding(3.dp)){
+                listOf(false,true).forEach{mode->Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if(spatial==mode)teal.copy(alpha=.16f)else Color.Transparent).sportsTap{spatial=mode;pan=Offset.Zero}.padding(horizontal=12.dp,vertical=9.dp)){Text(if(mode)"3D" else "2D",fontSize=12.sp,color=if(spatial==mode)teal else Soft,fontWeight=FontWeight.SemiBold)}}
+            }
         }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.verticalGradient(listOf(Color(0xFF071321),Color(0xFF103034),Color(0xFF09141D)))).border(1.dp,teal.copy(alpha=.2f),RoundedCornerShape(16.dp))){
-            Canvas(Modifier.fillMaxWidth().height(248.dp)){
-                val c=Offset(size.width*.5f,size.height*(if(spatial).67f else .5f))
-                val rx=size.width*.39f;val ry=if(spatial)size.height*.24f else minOf(size.width*.39f,size.height*.38f)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.verticalGradient(listOf(Color(0xFF060F1B),Color(0xFF10292F),Color(0xFF07121D)))).border(1.dp,teal.copy(alpha=.22f),RoundedCornerShape(16.dp))){
+            Canvas(Modifier.fillMaxWidth().height(270.dp)
+                .pointerInput(spatial,rows){detectTransformGestures{_,delta,scale,_->zoom=(zoom*scale).coerceIn(1f,2.4f);pan=if(zoom<=1f)Offset.Zero else Offset((pan.x+delta.x).coerceIn(-size.width*.35f,size.width*.35f),(pan.y+delta.y).coerceIn(-size.height*.35f,size.height*.35f))}}
+                .pointerInput(spatial,rows,zoom,pan){detectTapGestures{tap->radarMarkers(rows,size.width.toFloat(),size.height.toFloat(),spatial,zoom,pan).minByOrNull{(it.top-tap).getDistance()}?.takeIf{(it.top-tap).getDistance()<32.dp.toPx()}?.let{selected=identity(it.row)}}}
+            ){
+                val c=Offset(size.width*.52f,size.height*(if(spatial).64f else .50f))+pan
+                val rx=size.width*.34f*zoom;val ry=(if(spatial)size.height*.23f else minOf(size.width*.34f,size.height*.34f))*zoom
+                val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply{color=0xff9bb0c0.toInt();textSize=10.dp.toPx();textAlign=android.graphics.Paint.Align.CENTER}
+                fun label(t:String,x:Float,y:Float){drawContext.canvas.nativeCanvas.drawText(t,x,y,paint)}
+                for(j in 0..15){val y=j*size.height/15;drawLine(teal.copy(alpha=.035f),Offset(0f,y),Offset(size.width,y),1f)}
+                drawOval(Color(0xFF10232F),Offset(c.x-rx,c.y-ry),androidx.compose.ui.geometry.Size(rx*2,ry*2))
                 for(j in 1..4){
                     val f=j/4f
-                    drawOval(if(j==2)Gold.copy(alpha=.65f) else teal.copy(alpha=.24f),Offset(c.x-rx*f,c.y-ry*f),androidx.compose.ui.geometry.Size(rx*2*f,ry*2*f),style=Stroke(1.dp.toPx()))
+                    drawOval(if(j==2)Gold.copy(alpha=.78f) else teal.copy(alpha=.30f),Offset(c.x-rx*f,c.y-ry*f),androidx.compose.ui.geometry.Size(rx*2*f,ry*2*f),style=Stroke(if(j==2)1.5.dp.toPx() else 1.dp.toPx(),pathEffect=if(j==2)androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(),4.dp.toPx()))else null))
+                    label((j*25).toString()+"%",c.x+rx*f*.72f,c.y+ry*f*.73f+10.dp.toPx())
                 }
                 for(j in 0..7){
                     val a=j*Math.PI/4-Math.PI/2
-                    drawLine(teal.copy(alpha=.20f),c,Offset(c.x+rx*kotlin.math.cos(a).toFloat(),c.y+ry*kotlin.math.sin(a).toFloat()),1.dp.toPx())
+                    val p=Offset(c.x+rx*kotlin.math.cos(a).toFloat(),c.y+ry*kotlin.math.sin(a).toFloat())
+                    drawLine(teal.copy(alpha=.26f),c,p,1.dp.toPx())
+                    label(String.format(Locale.ROOT,"%02dh",j*3),c.x+(rx+15.dp.toPx())*kotlin.math.cos(a).toFloat(),c.y+(ry+12.dp.toPx())*kotlin.math.sin(a).toFloat()+3.dp.toPx())
                 }
-                rows.forEach{r->
-                    val whenRo=Instant.ofEpochMilli(millis(r.txt("detected_utc"))).atZone(ZoneId.of("Europe/Bucharest"))
-                    val angle=(whenRo.hour+whenRo.minute/60.0)*Math.PI/12-Math.PI/2
-                    val radius=(kotlin.math.abs(r.number("drop")!!)/100).coerceIn(0.0,1.0).toFloat()
-                    val base=Offset(c.x+rx*radius*kotlin.math.cos(angle).toFloat(),c.y+ry*radius*kotlin.math.sin(angle).toFloat())
-                    val up=if(spatial)(kotlin.math.ln1p(kotlin.math.abs(r.number("rise")!!)/100)/kotlin.math.ln(5.0)).coerceIn(0.0,1.0).toFloat()*size.height*.30f else 0f
-                    val top=Offset(base.x,base.y-up)
-                    val color=if(r.txt("status")=="VERIFICAT")Soft else if(tickets.any{receiptMatch(r,it)})Gold else teal
-                    if(spatial){drawLine(color.copy(alpha=.8f),base,top,2.dp.toPx());drawCircle(color.copy(alpha=.5f),5.dp.toPx(),base,style=Stroke(1.dp.toPx()))}
-                    drawCircle(color.copy(alpha=.13f),12.dp.toPx(),top);drawCircle(color.copy(alpha=.4f),8.dp.toPx(),top,style=Stroke(1.dp.toPx()));drawCircle(color,4.dp.toPx(),top)
+                drawCircle(teal,2.5.dp.toPx(),c)
+                if(spatial){
+                    val x=c.x-rx-14.dp.toPx();val y=c.y;val h=size.height*.29f*zoom
+                    drawLine(Soft.copy(alpha=.55f),Offset(x,y),Offset(x,y-h),1.dp.toPx())
+                    listOf(100.0,200.0,400.0).forEach{v->val yy=y-(kotlin.math.ln1p(v/100)/kotlin.math.ln(5.0)).toFloat()*h;drawLine(Soft.copy(alpha=.5f),Offset(x-3.dp.toPx(),yy),Offset(x+3.dp.toPx(),yy),1.dp.toPx());label("+"+v.toInt()+"%",x+15.dp.toPx(),yy-4.dp.toPx())}
+                }
+                radarMarkers(rows,size.width,size.height,spatial,zoom,pan).sortedBy{it.base.y}.forEach{m->
+                    val tint=color(m.row);val active=focus?.let{identity(it)==identity(m.row)}==true
+                    if(spatial){drawLine(tint.copy(alpha=.8f),m.base,m.top,if(active)2.5.dp.toPx()else 1.5.dp.toPx());drawOval(tint.copy(alpha=.4f),Offset(m.base.x-7.dp.toPx(),m.base.y-3.dp.toPx()),androidx.compose.ui.geometry.Size(14.dp.toPx(),6.dp.toPx()),style=Stroke(1.dp.toPx()))}
+                    drawCircle(tint.copy(alpha=.12f),if(active)13.dp.toPx()else 8.dp.toPx(),m.top)
+                    drawCircle(tint.copy(alpha=.65f),if(active)8.dp.toPx()else 5.dp.toPx(),m.top,style=Stroke(1.dp.toPx()))
+                    drawCircle(tint,if(active)4.5.dp.toPx()else 3.dp.toPx(),m.top)
+                    if(active){
+                        val f=teams(m.row.txt("fixture")).first().take(22)
+                        val x=m.top.x.coerceIn(58.dp.toPx(),size.width-58.dp.toPx());val y=(m.top.y-18.dp.toPx()).coerceAtLeast(36.dp.toPx())
+                        drawRoundRect(Color(0xEE14222E),Offset(x-53.dp.toPx(),y-14.dp.toPx()),androidx.compose.ui.geometry.Size(106.dp.toPx(),20.dp.toPx()),androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                        label(f,x,y)
+                    }
                 }
             }
-            Text("00h",fontSize=10.sp,color=Soft,modifier=Modifier.align(Alignment.TopCenter).padding(8.dp))
-            Text("06h",fontSize=10.sp,color=Soft,modifier=Modifier.align(Alignment.CenterEnd).padding(5.dp))
-            Text("18h",fontSize=10.sp,color=Soft,modifier=Modifier.align(Alignment.CenterStart).padding(5.dp))
-            Text("12h",fontSize=10.sp,color=Soft,modifier=Modifier.align(Alignment.BottomCenter).padding(8.dp))
-            Text(if(spatial)"PROIECȚIE 3D" else "PROIECȚIE 2D",fontSize=9.sp,color=Soft,modifier=Modifier.align(Alignment.TopEnd).padding(9.dp))
+            Text(if(spatial)"Δ COTĂ · PROIECȚIE 3D" else "PROIECȚIE 2D",fontSize=9.sp,color=Soft,modifier=Modifier.align(Alignment.TopEnd).padding(10.dp))
+            Row(Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(Ink.copy(alpha=.85f)).padding(3.dp),verticalAlignment=Alignment.CenterVertically){
+                TextButton(onClick={zoom=(zoom-.2f).coerceAtLeast(1f);if(zoom==1f)pan=Offset.Zero},contentPadding=PaddingValues(0.dp),modifier=Modifier.size(34.dp)){Text("−",color=teal)}
+                TextButton(onClick={zoom=1f;pan=Offset.Zero},contentPadding=PaddingValues(horizontal=3.dp),modifier=Modifier.width(58.dp)){Text((zoom*100).toInt().toString()+"%",fontSize=11.sp,color=teal)}
+                TextButton(onClick={zoom=(zoom+.2f).coerceAtMost(2.4f)},contentPadding=PaddingValues(0.dp),modifier=Modifier.size(34.dp)){Text("+",color=teal)}
+            }
         }
-        Text("Rază = scădere 0–100% · unghi = ora detecției RO"+if(spatial)" · înălțime = creșterea adversarului (log)" else "",fontSize=10.sp,color=Soft)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            Text("● Simulare",fontSize=10.sp,color=Gold);Text("● Activ",fontSize=10.sp,color=teal);Text("● Verificat",fontSize=10.sp,color=Soft)
+        }
+        if(focus!=null){
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(color(focus).copy(alpha=.08f)).sportsTap{navigate(eventLink(focus))}.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Text(focus.txt("fixture").replace("·"," — "),fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=White)
+                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(signed(focus.number("drop")?.let{-kotlin.math.abs(it)})+"% / "+signed(focus.number("rise"))+"%",fontSize=13.sp,color=color(focus),modifier=Modifier.weight(1f));Text(clock(focus.txt("detected_utc"))+"  ›",fontSize=11.sp,color=Soft)}
+            }
+        }
         Segments(listOf("Active","Toate"),if(all)"Toate" else "Active"){all=it=="Toate"}
         if(rows.isEmpty())Text("Nicio observație cu date complete în acest filtru.",fontSize=11.sp,color=Soft)
-        rows.take(8).forEach{r->
-            Row(Modifier.fillMaxWidth().sportsTap{navigate(eventLink(r))}.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(r.txt("fixture"),fontSize=12.sp,color=White,modifier=Modifier.weight(1f))
-                Text(signed(r.number("drop")?.let{-kotlin.math.abs(it)})+"% / "+signed(r.number("rise"))+"%",fontSize=10.sp,color=teal)
-            }
-        }
-        Text("Vizualizare matematică · nu probabilitate de câștig.",fontSize=10.sp,color=Soft)
+        if(rows.size>1){Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("Observații · "+rows.size,modifier=Modifier.weight(1f),fontSize=12.sp,color=Soft);Text(if(expanded)"⌃"else "⌄",color=teal)}}
+        AnimatedVisibility(expanded){Column{rows.forEach{r->Row(Modifier.fillMaxWidth().sportsTap{selected=identity(r)}.padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically){Text(r.txt("fixture"),fontSize=12.sp,color=White,modifier=Modifier.weight(1f));Text(signed(r.number("drop")?.let{-kotlin.math.abs(it)})+"% / "+signed(r.number("rise"))+"%",fontSize=10.sp,color=color(r))}}}}
+        Text("Rază: scădere · unghi: ora RO"+if(spatial)" · înălțime: creștere (log)" else "",fontSize=10.sp,color=Soft)
+        Text("Vizualizare matematică, nu probabilitate de câștig.",fontSize=10.sp,color=Soft)
     }
 }
 
@@ -1467,16 +1517,9 @@ private fun pulsName(v:String)=when(v){"1"->"Gazde";"X"->"Egal";"2"->"Oaspeți";
     val names=teams(r.txt("fixture"))
     var expanded by remember(identity(r)){mutableStateOf(false)}
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(PulsPanel).border(1.dp,Color.White.copy(alpha=.055f),RoundedCornerShape(19.dp)).animateContentSize()){
-        Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.padding(horizontal=13.dp,vertical=11.dp),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                Text(dateTime(r.txt("kickoff_utc"))+"  ·  "+when(state){"WIN"->"Confirmat";"LOSS"->"Infirmat";else->if(millis(r.txt("kickoff_utc"))>System.currentTimeMillis())"Programat" else "Rezultat în așteptare"},fontSize=10.sp,color=PulsMuted,maxLines=1,overflow=TextOverflow.Ellipsis)
-                PulsTeam(names[0]);if(names[1].isNotBlank())PulsTeam(names[1])
-            }
-            Column(Modifier.width(90.dp),horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Text("SEMNAL",fontSize=9.sp,letterSpacing=.9.sp,color=PulsMuted)
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(pulsDirection(r.txt("component")),fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint)}
-                Text(pulsName(r.txt("component")),fontSize=10.sp,color=tint,maxLines=1)
-            }
+        Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("PULS · Observație "+pulsDirection(r.txt("component")),fontSize=11.sp,color=tint,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            Text(if(expanded)"Detalii ⌃" else "Detalii ⌄",fontSize=11.sp,color=PulsMuted)
         }
         VirtualReceipt(r,live,"PULS V5",PulsPurple,r.txt("component"),r.number("virtual_odds"),state){navigate(eventLink(r))}
         AnimatedVisibility(expanded){
