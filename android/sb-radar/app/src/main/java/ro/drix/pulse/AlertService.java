@@ -144,13 +144,13 @@ public class AlertService extends Service {
     if(running)return START_STICKY;
     running=true;
     thread=new Thread(()->{
+      try{ExternalExtremeNotifier.clearRetired(this);}catch(Exception ignored){}
       while(running){
         // Keep System Pulse fresh even when MainActivity is paused/backgrounded.
         // Uses the EXISTING foreground monitor; no new Android service or permission.
         try{SystemPulse.heartbeat(this,MainActivity.isAppForeground());}catch(Exception e){android.util.Log.w("SB_Radar","Heartbeat temporarily unavailable");}
         try{checkAlerts();}catch(Exception e){android.util.Log.w("SB_Radar","Monitor temporarily unavailable");}
         try{pollCutremurMonitor();}catch(Exception e){android.util.Log.w("SB_Radar","Cutremur monitor temporarily unavailable");}
-        try{ExternalExtremeNotifier.poll(this);}catch(Exception e){android.util.Log.w("SB_Radar","External editorial monitor unavailable");}
         try{RegistaNotifier.poll(this);}catch(Exception e){android.util.Log.w("SB_Radar","Regista monitor temporarily unavailable");}
         try{RadarSurface.poll(this);}catch(Exception ignored){}
         try{Thread.sleep(25000);}catch(InterruptedException ignored){break;}

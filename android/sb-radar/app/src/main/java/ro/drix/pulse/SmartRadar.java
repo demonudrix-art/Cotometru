@@ -62,18 +62,6 @@ final class SmartRadar {
  }
  static boolean hasTicket(JSONObject r){String sel=text(r,"selection");return Arrays.asList("1","X","2").contains(sel)&&Double.isFinite(r.optDouble("odds",Double.NaN))&&r.optDouble("odds")>1&&Double.isFinite(r.optDouble("stake_lei",Double.NaN))&&r.optDouble("stake_lei")>0;}
 
- static synchronized void acceptExternal(Context c,JSONArray rows){
-   JSONArray active=new JSONArray();long now=now();
-   for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r!=null&&"PREMATCH".equals(text(r,"phase"))&&validId(text(r,"event_id"))&&time(text(r,"kickoff_utc"))>now)active.put(r);}
-   p(c).edit().putString("externalRows",active.toString()).putLong("externalAt",now).apply();
-   SportsMatchWidget.refresh(c);RadarSurface.publish(c);
- }
- static List<State> externalStates(Context c){
-   List<State> out=new ArrayList<>();if(!recent(p(c).getLong("externalAt",0),300000L))return out;
-   try{JSONArray a=new JSONArray(p(c).getString("externalRows","[]"));List<JSONObject> ordered=new ArrayList<>();for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(r!=null&&time(text(r,"kickoff_utc"))>now())ordered.add(r);}ordered.sort(Comparator.comparingLong(r->time(text(r,"kickoff_utc"))));
-   for(JSONObject r:ordered){State s=new State();s.mode="EXTERNAL";s.section="external";s.title="CUTREMUR EXTREM · EXTERN";s.fixture=fixture(r);s.id=text(r,"event_id");s.value=clock(time(text(r,"kickoff_utc")));s.stamp=eta(time(text(r,"kickoff_utc")));s.detail=text(r,"bookmaker")+" · dovadă externă";s.observed=p(c).getLong("externalAt",0);out.add(s);}}catch(Exception ignored){}
-   return out;
- }
  static synchronized void unavailable(Context c){p(c).edit().putBoolean("error",true).apply();}
  static void received(Context c,Map<String,String> d,String body){
    String stage=d.getOrDefault("stage",""),id=d.getOrDefault("event_id","");
