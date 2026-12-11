@@ -319,12 +319,7 @@ class ExternalExtremeActivity:ComponentActivity(){
     if(all.size<2){Text("Istoric insuficient în D1",fontSize=12.sp,color=ExMuted);return}
     val hit=payload?.optLong("first_hit")?:0
     var range by remember{mutableStateOf("Anomalie")}
-    var visible by remember{mutableStateOf("Toate")}
-    val keys=listOf("p1","px","p2")
-    val labels=listOf("1","X","2")
-    val colors=listOf(ExBlue,ExAmber,ExPurple)
-    val hitValid=hit in all.first().optLong("captured_at")..all.last().optLong("captured_at")
-    val center=if(hitValid)hit else all.last().optLong("captured_at")
+    val center=if(hit in all.first().optLong("captured_at")..all.last().optLong("captured_at"))hit else all.last().optLong("captured_at")
     val filtered=when(range){
         "Anomalie"->all.filter{it.optLong("captured_at") in (center-3600)..(center+3600)}
         "6h"->all.filter{it.optLong("captured_at") in (all.last().optLong("captured_at")-21600)..all.last().optLong("captured_at")}
@@ -332,78 +327,70 @@ class ExternalExtremeActivity:ComponentActivity(){
     }
     val points=if(filtered.size>=2)filtered else all
     val times=points.map{it.optLong("captured_at")}
-    val spanTime=(times.last()-times.first()).coerceAtLeast(1)
+    val timeSpan=(times.last()-times.first()).coerceAtLeast(1)
     var selectedAt by remember{mutableLongStateOf(center)}
-    LaunchedEffect(range){selectedAt=if(hitValid&&hit in times.first()..times.last())hit else times.last()}
+    LaunchedEffect(range){selectedAt=if(hit in times.first()..times.last())hit else times.last()}
     val idx=times.indices.minByOrNull{kotlin.math.abs(times[it]-selectedAt)}?:points.lastIndex
     val capture=points[idx]
-    val series=keys.indices.filter{visible=="Toate"||visible==labels[it]}
-    val values=points.flatMap{p->series.map{p.optDouble(keys[it])}}.filter{it.isFinite()&&it>1}
-    if(values.isEmpty()){Text("Cote indisponibile",fontSize=12.sp,color=ExMuted);return}
-    val rawMin=values.minOrNull()?:1.0;val rawMax=values.maxOrNull()?:2.0
-    val step=if(rawMax-rawMin<=1.0).25 else if(rawMax-rawMin<=3.0).5 else 1.0
-    val lo=(kotlin.math.floor(rawMin/step)*step).coerceAtLeast(1.0)
-    val hi=(kotlin.math.ceil(rawMax/step)*step).coerceAtLeast(lo+step)
-    val span=hi-lo
+    val labels=listOf("1 · Gazde","X · Egal","2 · Oaspeți")
+    val keys=listOf("p1","px","p2")
+    val colors=listOf(Color(0xFF76D7F8),Color(0xFFF0C477),Color(0xFFBDA9FF))
     ExternalSportsSegments(listOf("Anomalie","6h","Tot"),range){range=it}
-    if(filtered.size<2&&range!="Tot")Text("Prea puține capturi în interval · afișat istoricul integral",fontSize=10.sp,color=ExMuted)
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        keys.forEachIndexed{j,k->
-            val active=visible=="Toate"||visible==labels[j]
-            Column(Modifier.weight(1f).clip(ExRound).background(colors[j].copy(alpha=if(active).12f else .035f)).clickable{visible=if(visible==labels[j])"Toate" else labels[j]}.padding(9.dp)){
-                Text(labels[j],fontSize=11.sp,color=colors[j],fontWeight=FontWeight.Bold)
-                Text(price(capture.optDouble(k)),fontSize=20.sp,fontWeight=FontWeight.Bold,color=if(active)colors[j] else ExMuted)
-            }
+    if(filtered.size<2&&range!="Tot")Text("Interval insuficient · istoric integral",fontSize=10.sp,color=ExMuted)
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f)){
+            Text(exClock(times[idx],true),fontSize=17.sp,fontWeight=FontWeight.Bold)
+            Text(if(times[idx]==hit)"Prima anomalie · captură D1" else "Captură selectată · "+exClock(times[idx]),fontSize=10.sp,color=if(times[idx]==hit)ExGreen else ExMuted)
         }
+        TextButton(onClick={selectedAt=if(hit in times.first()..times.last())hit else times.last()}){Text("Revenire",fontSize=11.sp,color=ExBlue)}
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Text(exClock(times[idx],true)+" · "+exClock(times[idx]).takeLast(2)+"s",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
-        Spacer(Modifier.weight(1f))
-        TextButton(onClick={visible="Toate"},contentPadding=PaddingValues(horizontal=4.dp)){Text("Toate 1X2",fontSize=11.sp,color=ExBlue)}
-    }
-    if(times[idx]==hit)Text("PRIMA ANOMALIE · captură salvată",fontSize=10.sp,color=ExGreen,fontWeight=FontWeight.Bold)
-    Row(Modifier.fillMaxWidth().height(205.dp)){
-        Column(Modifier.width(40.dp).fillMaxHeight().padding(vertical=3.dp),verticalArrangement=Arrangement.SpaceBetween){
-            for(i in 0..4)Text(price(hi-span*i/4),fontSize=10.sp,color=ExMuted)
-        }
-        Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27))
-            .pointerInput(times.first(),times.last()){detectTapGestures{p->selectedAt=times.first()+((p.x/size.width).coerceIn(0f,1f)*spanTime).toLong()}}
-            .pointerInput(times.first(),times.last()){detectHorizontalDragGestures{change,_->change.consume();selectedAt=times.first()+((change.position.x/size.width).coerceIn(0f,1f)*spanTime).toLong()}}
-        ){
-            val pad=7.dp.toPx()
-            val w=(size.width-2*pad).coerceAtLeast(1f)
-            val h=(size.height-2*pad).coerceAtLeast(1f)
-            fun x(t:Long)=pad+((t-times.first()).toDouble()/spanTime*w).toFloat()
-            fun y(n:Double)=pad+(h*(1-(n-lo)/span)).toFloat()
-            for(i in 0..4){val yy=pad+h*i/4f;drawLine(Color.White.copy(alpha=.12f),Offset(pad,yy),Offset(pad+w,yy),1f)}
-            for(i in 0..3){val xx=pad+w*i/3f;drawLine(Color.White.copy(alpha=.06f),Offset(xx,pad),Offset(xx,pad+h),1f)}
-            if(hitValid&&hit in times.first()..times.last()){val hx=x(hit);drawLine(ExGreen.copy(alpha=.65f),Offset(hx,pad),Offset(hx,pad+h),1.5.dp.toPx())}
-            series.forEach{j->
-                var prev:Offset?=null
-                points.forEachIndexed{i,p->val n=p.optDouble(keys[j])
-                    if(n.isFinite()&&n>1){
-                        val pt=Offset(x(times[i]),y(n))
-                        prev?.let{old->val corner=Offset(pt.x,old.y);drawLine(colors[j],old,corner,2.dp.toPx(),cap=StrokeCap.Round);drawLine(colors[j],corner,pt,2.dp.toPx(),cap=StrokeCap.Round)}
-                        prev=pt
-                    }else prev=null
+    keys.forEachIndexed{j,k->
+        val tint=colors[j]
+        val valid=points.map{it.optDouble(k)}.filter{it.isFinite()&&it>1}
+        if(valid.isNotEmpty()){
+            val lo=valid.minOrNull()?:1.0;val hi=valid.maxOrNull()?:2.0
+            val spread=(hi-lo).coerceAtLeast(.10)
+            val first=points.first().optDouble(k)
+            val last=capture.optDouble(k)
+            val delta=if(first.isFinite()&&first>1&&last.isFinite())100*(last/first-1) else Double.NaN
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFF101A26)).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.width(94.dp)){
+                    Text(labels[j],fontSize=11.sp,color=ExMuted,fontWeight=FontWeight.SemiBold)
+                    Text(price(last),fontSize=26.sp,fontWeight=FontWeight.Bold,color=tint)
+                    Text(if(delta.isFinite())String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",delta) else "—",fontSize=11.sp,color=if(delta<0)ExGreen else if(delta>0)ExAmber else ExMuted)
+                    Text("Interval: "+price(lo)+"–"+price(hi),fontSize=9.sp,color=ExMuted)
+                }
+                Canvas(Modifier.weight(1f).height(78.dp)
+                    .pointerInput(times.first(),times.last()){detectTapGestures{p->selectedAt=times.first()+((p.x/size.width).coerceIn(0f,1f)*timeSpan).toLong()}}
+                    .pointerInput(times.first(),times.last()){detectHorizontalDragGestures{change,_->change.consume();selectedAt=times.first()+((change.position.x/size.width).coerceIn(0f,1f)*timeSpan).toLong()}}
+                ){
+                    val inset=5.dp.toPx()
+                    val w=(size.width-2*inset).coerceAtLeast(1f)
+                    val h=(size.height-2*inset).coerceAtLeast(1f)
+                    fun x(t:Long)=inset+((t-times.first()).toDouble()/timeSpan*w).toFloat()
+                    fun y(v:Double)=inset+h*(1-(v-lo)/spread).toFloat()
+                    drawLine(Color.White.copy(alpha=.07f),Offset(inset,inset+h),Offset(inset+w,inset+h),1f)
+                    if(hit in times.first()..times.last())drawLine(ExGreen.copy(alpha=.32f),Offset(x(hit),inset),Offset(x(hit),inset+h),1.dp.toPx())
+                    var prev:Offset?=null
+                    points.forEachIndexed{i,p->val n=p.optDouble(k)
+                        if(n.isFinite()&&n>1){
+                            val pt=Offset(x(times[i]),y(n))
+                            prev?.let{old->val corner=Offset(pt.x,old.y);drawLine(tint,old,corner,2.dp.toPx(),cap=StrokeCap.Round);drawLine(tint,corner,pt,2.dp.toPx(),cap=StrokeCap.Round)}
+                            prev=pt
+                        }else prev=null
+                    }
+                    val cursor=x(times[idx])
+                    drawLine(Color.White.copy(alpha=.42f),Offset(cursor,inset),Offset(cursor,inset+h),1.dp.toPx())
+                    if(last.isFinite()&&last>1){drawCircle(ExBg,5.dp.toPx(),Offset(cursor,y(last)));drawCircle(tint,3.dp.toPx(),Offset(cursor,y(last)))}
                 }
             }
-            val cursor=x(times[idx])
-            drawLine(Color.White.copy(alpha=.55f),Offset(cursor,pad),Offset(cursor,pad+h),1.dp.toPx())
-            series.forEach{j->val n=capture.optDouble(keys[j]);if(n.isFinite()&&n>1){drawCircle(ExBg,6.dp.toPx(),Offset(cursor,y(n)));drawCircle(colors[j],4.dp.toPx(),Offset(cursor,y(n)))}}
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start=40.dp),horizontalArrangement=Arrangement.SpaceBetween){
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
         Text(exClock(times.first(),true),fontSize=10.sp,color=ExMuted)
-        Text(exClock(times.first()+spanTime/2,true),fontSize=10.sp,color=ExMuted)
         Text(exClock(times.last(),true),fontSize=10.sp,color=ExMuted)
     }
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("● Anomalie",fontSize=10.sp,color=ExGreen)
-        Text("│ Captură selectată",fontSize=10.sp,color=ExMuted)
-        Spacer(Modifier.weight(1f));Text(points.size.toString()+" puncte",fontSize=10.sp,color=ExMuted)
-    }
-    Text("Atinge sau glisează pe grafic. Apasă 1, X sau 2 pentru o singură serie.",fontSize=10.sp,color=ExMuted)
+    Text("Glisează pe oricare grafic · cele trei serii au același timp, dar scări proprii. Procente față de prima captură a intervalului.",fontSize=10.sp,color=ExMuted)
 }
 
 @Composable private fun ExTeam(name:String,side:String){
