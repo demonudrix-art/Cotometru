@@ -1159,7 +1159,7 @@ private fun newsOrigin(s:String)=when(s){
 }
 
 /** Shared display-only simulation receipt. Never generates or changes a selection. */
-@Composable private fun VirtualReceipt(r:JSONObject,live:JSONObject?,module:String,accent:Color,selection:String,odds:Double?,result:String,meta:String="",footer:String="",compact:Boolean=false,onOpen:(()->Unit)?=null){
+@Composable private fun VirtualReceipt(r:JSONObject,live:JSONObject?,module:String,accent:Color,selection:String,odds:Double?,result:String,meta:String="",footer:String="",compact:Boolean=false,allowSuperbet:Boolean=true,onOpen:(()->Unit)?=null){
     var now by remember{mutableLongStateOf(System.currentTimeMillis())}
     LaunchedEffect(Unit){while(true){now=System.currentTimeMillis();kotlinx.coroutines.delay(15000)}}
     val names=teams(r.txt("fixture"))
@@ -1186,7 +1186,7 @@ private fun newsOrigin(s:String)=when(s){
     var details by remember(identity(r),module){mutableStateOf(false)}
     val context=LocalContext.current
     val id=r.txt("sb_event_id").ifBlank{r.txt("event_id")}
-    val url=SuperbetMatchLink.exact(id,r.txt("fixture"),r.txt("superbet_url"))
+    val url=if(allowSuperbet)SuperbetMatchLink.exact(id,r.txt("fixture"),r.txt("superbet_url")) else ""
     Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(accent.copy(alpha=.10f),Color(0xFF19232E),Color(0xFF111A24)))).border(1.dp,accent.copy(alpha=.30f),shape).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
         Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -1278,7 +1278,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
         RadarMarker(r,base,Offset(base.x,base.y-up))
     }
 }
-@Composable private fun ExtremeRadarPlot(points:List<JSONObject>,tickets:List<JSONObject>,navigate:(String)->Unit){
+@Composable private fun ExtremeRadarPlot(points:List<JSONObject>,tickets:List<JSONObject>,navigate:(String)->Unit,external:Boolean=false){
     var spatial by remember{mutableStateOf(true)}
     var all by remember{mutableStateOf(false)}
     var zoom by remember{mutableFloatStateOf(1f)}
@@ -1287,11 +1287,11 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
     var expanded by remember{mutableStateOf(false)}
     val rows=points.filter{(all||it.txt("status")!="VERIFICAT")&&millis(it.txt("detected_utc"))>0&&it.number("drop")!=null&&it.number("rise")!=null}
     val focus=rows.find{identity(it)==selected}?:rows.firstOrNull()
-    val teal=Color(0xFF6BDCC8)
+    val teal=if(external)DnaBlue else Color(0xFF6BDCC8)
     fun color(r:JSONObject)=if(r.txt("status")=="VERIFICAT")Soft else if(tickets.any{receiptMatch(r,it)})Gold else teal
     PanelCard{
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){Text("Radar 1X2",fontSize=19.sp,fontWeight=FontWeight.Bold,color=White);Text(rows.size.toString()+(if(rows.size==1)" observație" else " observații")+" · ora RO",fontSize=10.sp,color=Soft)}
+            Column(Modifier.weight(1f)){Text(if(external)"Radar Extern 1X2" else "Radar 1X2",fontSize=19.sp,fontWeight=FontWeight.Bold,color=White);Text(rows.size.toString()+(if(rows.size==1)" observație" else " observații")+" · ora RO",fontSize=10.sp,color=Soft)}
             Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Ink.copy(alpha=.55f)).padding(3.dp)){
                 listOf(false,true).forEach{mode->Box(Modifier.clip(RoundedCornerShape(8.dp)).background(if(spatial==mode)teal.copy(alpha=.16f)else Color.Transparent).sportsTap{spatial=mode;pan=Offset.Zero}.padding(horizontal=12.dp,vertical=9.dp)){Text(if(mode)"3D" else "2D",fontSize=12.sp,color=if(spatial==mode)teal else Soft,fontWeight=FontWeight.SemiBold)}}
             }
@@ -1698,4 +1698,42 @@ private fun pulsName(v:String)=when(v){"1"->"Gazde";"X"->"Egal";"2"->"Oaspeți";
         if(sorted.size>5)Text(if(expanded)"Restrânge  ⌃" else "Toate momentele · "+sorted.size+"  ⌄",color=DnaBlue,fontSize=13.sp)
         Text("Momente observate, nu debuturi exacte între capturi.",fontSize=10.sp,color=Soft)
     }
+}
+
+
+// External-only adapters reuse the original SB Radar visual components. No SB API,
+// receipt store, live score cache, numeric match ID or Superbet link is involved.
+private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
+    val id=r.txt("match_id")
+    val side=r.txt("side")
+    val op=if(side=="HOME")"opening_1" else "opening_2"
+    val cp=if(side=="HOME")"p1" else "p2"
+    val other=if(side=="HOME")"opening_2" else "opening_1"
+    val otherNow=if(side=="HOME")"p2" else "p1"
+    val start=r.number(op);val at=r.number(cp);val startOther=r.number(other);val atOther=r.number(otherNow)
+    val result=JSONObject(r.toString())
+        .put("event_id",id).put("fixture",r.txt("home")+" — "+r.txt("away"))
+        .put("kickoff_utc",Instant.ofEpochSecond(r.optLong("kickoff")).toString())
+        .put("detected_utc",Instant.ofEpochSecond(r.optLong("first_hit")).toString())
+        .put("status",if(r.optLong("kickoff")<=now)"VERIFICAT" else "ACTIV")
+        .put("event_status",r.txt("status"))
+    if(start!=null&&at!=null&&start>1&&startOther!=null&&atOther!=null&&startOther>1){
+        result.put("drop",100*(1-at/start));result.put("rise",100*(atOther/startOther-1))
+    }
+    return result
+}
+@Composable internal fun ExternalSportsPanel(content:@Composable ColumnScope.()->Unit){PanelCard(content=content)}
+@Composable internal fun ExternalSportsSegments(values:List<String>,selected:String,set:(String)->Unit){Segments(values,selected,set)}
+@Composable internal fun ExternalSportsMetric(label:String,value:String,modifier:Modifier){DnaStat(label,value,modifier,DnaBlue)}
+@Composable internal fun ExternalSportsPerformance(p:JSONObject?){Performance(p)}
+@Composable internal fun ExternalSportsRadar(rows:List<JSONObject>,receipts:List<JSONObject>,now:Long,onOpen:(String)->Unit){
+    val points=rows.filter{it.txt("match_id").isNotBlank()&&it.optLong("first_hit")>0&&it.optLong("kickoff")>0}.map{externalSportsRow(it,now)}
+    val paper=receipts.filter{it.txt("match_id").isNotBlank()}.map{externalSportsRow(it,now)}
+    ExtremeRadarPlot(points,paper,{path->val id=path.removePrefix("event:").substringBefore(":");if(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))onOpen(id)},external=true)
+}
+@Composable internal fun ExternalSportsReceipt(r:JSONObject,now:Long,onOpen:()->Unit){
+    val state=r.txt("result_status").ifBlank{"PENDING"}
+    val mapped=externalSportsRow(r,now).put("stake_lei",50)
+    if(!r.isNull("result_home")&&!r.isNull("result_away"))mapped.put("home90",r.optInt("result_home")).put("away90",r.optInt("result_away"))
+    VirtualReceipt(mapped,null,"EXTREM EXTERN",DnaBlue,r.txt("selection"),r.number("odds"),state,meta="OddsPlot · "+r.txt("operator"),footer="Observație virtuală înregistrată înainte de start. Fără tranzacții reale.",compact=true,allowSuperbet=false,onOpen=onOpen)
 }
