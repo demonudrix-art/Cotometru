@@ -48,6 +48,21 @@ async function candidatesFromCurrent(db,now){
   await exec(db,"INSERT INTO external_candidates(match_id,operator_id,category,source_ts,discovered_at) SELECT c.match_id,c.operator_id,'catalog_movement',c.captured_at,? FROM external_current c JOIN external_openings o USING(match_id,operator_id) JOIN external_events e USING(match_id) WHERE e.quarantine IS NULL AND e.kickoff>? AND c.captured_at>=? AND ((o.p1>o.p2 AND c.p1<=o.p1*.7 AND c.p1<c.p2) OR (o.p2>o.p1 AND c.p2<=o.p2*.7 AND c.p2<c.p1) OR c.p1>=o.p1*1.8 OR c.p2>=o.p2*1.8) ON CONFLICT(match_id,operator_id,category) DO UPDATE SET source_ts=excluded.source_ts,discovered_at=excluded.discovered_at WHERE excluded.source_ts>external_candidates.source_ts",now,now,now-21600);
   await exec(db,"UPDATE external_jobs SET next_due=MIN(next_due,?) WHERE COALESCE(last_error,'') NOT IN ('OPENING_CHANGED','OPENING_MISMATCH','IDENTITY_REVIEW','HISTORY_REVISED') AND EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=external_jobs.match_id AND c.discovered_at>=? AND c.source_ts>COALESCE(external_jobs.last_ok,0))",now,now-3600);
 }
+// Preserve the provider list verbatim in scope (including finished fixtures), with explicit source timestamp.
+export function topMoverSnapshot(d){
+  const valid=[];
+  const raw=Array.isArray(d.high_deviation)?d.high_deviation:[];
+  let invalid=0;const ids=new Set();
+  for(const item of raw){
+    try{
+      const m=fixture(item),v=[item.odds_1,item.odds_x,item.odds_2],delta=[item.deviation?.home,item.deviation?.draw,item.deviation?.away];
+      if(!v.every(isOdds)||!delta.every(x=>typeof x==="number"&&Number.isFinite(x))||ids.has(m.id))throw Error("INVALID_LIST_ROW");
+      ids.add(m.id);
+      valid.push({match_id:m.id,home:m.home,away:m.away,league:m.league,kickoff:m.kickoff,status:m.status,score:typeof item.latest_score==="string"&&/^\d{1,2}:\d{1,2}$/.test(item.latest_score)?item.latest_score:null,p1:v[0],px:v[1],p2:v[2],delta1:delta[0],deltax:delta[1],delta2:delta[2]});
+    }catch{invalid++;}
+  }
+  return {rows:valid,source_count:raw.length,invalid_count:invalid};
+}
 async function topMovers(db,env,now,fetcher){
   const groups=["high_deviation","crossed_home_away"];
   const choices=[{id:417,q:"bookmaker=417&lang=en"},{id:931,q:"bookmaker=931"}];
@@ -59,6 +74,9 @@ async function topMovers(db,env,now,fetcher){
     await exec(db,"INSERT INTO external_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",key,String(now));
     const d=await request("/top-deviations?"+book.q,env,fetcher);
     if(Number(d.bookmaker?.id)!==book.id||!validTs(d.computed_at_ts)||d.computed_at_ts>now+60||now-d.computed_at_ts>3600){result.push({operator:book.id,status:"REJECTED_SOURCE_ID_OR_AGE"});continue;}
+    if(!Array.isArray(d.high_deviation)){result.push({operator:book.id,status:"INVALID_LIST"});continue;}
+    const snapshot=topMoverSnapshot(d);
+    await exec(db,"INSERT OR IGNORE INTO external_top_movers_snapshots VALUES(?,?,?,?,?,?,?)",book.id,String(d.bookmaker.name||book.id),d.computed_at_ts,now,snapshot.source_count,snapshot.invalid_count,JSON.stringify(snapshot.rows));
     let n=0;
     for(const category of groups)for(const raw of Array.isArray(d[category])?d[category]:[]){
       let m;try{m=fixture(raw)}catch{continue}
@@ -199,6 +217,7 @@ export async function retain(db,now){
     await db.batch(["external_current","external_candidates","external_jobs","external_summary_jobs","external_openings","external_events"].map(table=>stmt(db,"DELETE FROM "+table+" WHERE match_id IN ("+marks+")",...ids)));
   }
   await exec(db,"DELETE FROM external_runs WHERE rowid IN (SELECT rowid FROM external_runs WHERE finished_at<? LIMIT 1000)",catalogCutoff);
+  await exec(db,"DELETE FROM external_top_movers_snapshots WHERE rowid IN (SELECT rowid FROM external_top_movers_snapshots WHERE source_ts<? LIMIT 1000)",cutoff);
   await exec(db,"INSERT INTO external_meta(key,value) VALUES('retention_last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(now));
   return {rawDeleted:deleted,catalogDeleted:old.length,rawDays:7,catalogDays:30,evidenceRetained:true};
 }
@@ -241,6 +260,11 @@ const json=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control
 async function mobileResearch(req,env,u){
   const db=env.EXTERNAL_DB,now=nowSec();
   // Public, read-only derived research summaries: never return device IDs, notification logs or credentials.
+  if(u.pathname==="/mobile/v1/top-movers"){
+    const rows=await many(db,"SELECT s.* FROM external_top_movers_snapshots s WHERE s.source_ts=(SELECT MAX(t.source_ts) FROM external_top_movers_snapshots t WHERE t.operator_id=s.operator_id) ORDER BY s.operator_id");
+    const lists=rows.map(({rows_json,...s})=>({...s,stale:now-s.source_ts>3600,rows:JSON.parse(rows_json)}));
+    return Response.json({source:"ODDSPLOT",as_of:now,category:"high_deviation",alert_eligible:false,lists,retention_days:7},{headers:{"Cache-Control":"public,max-age=30"}});
+  }
   if(u.pathname==="/mobile/v1/overview"){
     const [counts,last,rows,dna,paper]=await Promise.all([
       one(db,"SELECT (SELECT COUNT(*) FROM external_events WHERE kickoff>? AND quarantine IS NULL) AS scheduled,(SELECT COUNT(*) FROM external_operators) AS operators,(SELECT COUNT(*) FROM external_detections d JOIN external_events e USING(match_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL) AS detections,(SELECT COUNT(DISTINCT d.match_id) FROM external_detections d JOIN external_events e USING(match_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL AND e.kickoff>?) AS active_extreme_matches,(SELECT COUNT(*) FROM external_detections d JOIN external_events e USING(match_id) WHERE d.quality='VERIFIED_HISTORY' AND e.quarantine IS NULL AND e.kickoff>?) AS active_confirmations,(SELECT COUNT(*) FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE e.kickoff>? AND j.last_ok IS NULL) AS unopened",now,now,now,now),
