@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import worker,{run,retain} from "./worker.mjs";
 import {fixture,identityConflict,opening,normalize,analyze} from "./core.mjs";
 const db=new DatabaseSync(":memory:");
-for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql","005-retention.sql","006-notifications.sql","007-paper.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
+for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql","005-retention.sql","006-notifications.sql","007-paper.sql","008-top-movers.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
 const D1={
  prepare(sql){return {bind(...params){return {sql,params,async first(){return db.prepare(sql).get(...params)??null},async all(){return {results:db.prepare(sql).all(...params)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...params).changes)}}}}}}},
  async batch(stmts){db.exec("BEGIN");try{const results=[];for(const s of stmts)results.push(await s.run());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}
@@ -95,3 +95,12 @@ assert.ok(Number.isInteger(rc68.counts.active_extreme_matches));
 assert.ok(Number.isInteger(rc68.counts.active_confirmations));
 assert.ok(rc68.counts.active_confirmations>=rc68.counts.active_extreme_matches);
 console.log("PASS: distinct matches and separate confirmation counts");
+
+const {topMoverSnapshot}=await import("./worker.mjs");
+const tm=topMoverSnapshot({high_deviation:[{...m,odds_1:4.06,odds_x:3.66,odds_2:1.82,deviation:{home:97.09,draw:10.24,away:-48.30}},{...m,match_id:"finished1",status_type:"FINISHED",latest_score:"1:1",odds_1:1.7,odds_x:3.4,odds_2:4.2,deviation:{home:-41.38,draw:-2.86,away:110}},{...m,match_id:"invalid"}]});
+assert.equal(tm.rows.length,2);assert.equal(tm.invalid_count,1);assert.equal(tm.rows[1].score,"1:1");
+db.prepare("INSERT OR REPLACE INTO external_top_movers_snapshots VALUES(?,?,?,?,?,?,?)").run(417,"1xBet",now,now,tm.source_count,tm.invalid_count,JSON.stringify(tm.rows));
+const list=await (await worker.fetch(new Request("https://example.com/mobile/v1/top-movers"),env)).json();
+assert.equal(list.alert_eligible,false);assert.equal(list.category,"high_deviation");assert.equal(list.lists.find(x=>x.operator_id===417).rows.length,2);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_detections WHERE match_id='finished1'").get().n,0);
+console.log("PASS: complete provider list including finished fixtures, invalid rows, no alert eligibility");
