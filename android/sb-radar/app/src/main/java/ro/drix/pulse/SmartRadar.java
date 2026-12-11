@@ -106,10 +106,71 @@ final class SmartRadar {
  static String eta(long t){long m=Math.max(0,(t-now()+59999)/60000);return m>=60?(m/60)+"h "+m%60+"m":m+" min";}
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
-   String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="",contextEventId="",homeOdds="",awayOdds="";
+   String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="",contextEventId="",homeOdds="",awayOdds="",externalOperator="";
    int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
    String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
+ }
+ static boolean externalValid(JSONObject r){
+   return r!=null&&text(r,"match_id").matches("[A-Za-z0-9_-]{1,80}")&&text(r,"operator_id").matches("[0-9]{1,10}")&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&r.optLong("kickoff",0)>0&&r.optLong("first_hit",0)>0;
+ }
+ static void acceptExternal(Context c,JSONObject payload){
+   try{
+     if(!"ODDSPLOT".equals(text(payload,"source")))return;
+     long asOf=payload.optLong("as_of",0)*1000L;
+     if(!recent(asOf,180000L))return;
+     JSONArray input=payload.optJSONArray("rows");if(input==null)return;
+     JSONArray accepted=new JSONArray();
+     LinkedHashMap<String,JSONObject> earliest=new LinkedHashMap<>();
+     for(int i=0;i<Math.min(100,input.length());i++){
+       JSONObject r=input.optJSONObject(i);if(!externalValid(r))continue;
+       accepted.put(r);
+       String id=text(r,"match_id");JSONObject old=earliest.get(id);
+       if(old==null||r.optLong("first_hit")<old.optLong("first_hit"))earliest.put(id,r);
+     }
+     p(c).edit().putString("externalRowsV2",accepted.toString()).putLong("externalAtV2",asOf).apply();
+     if(payload.optBoolean("notifications_enabled",false)){
+       long activated=payload.optLong("notification_activated_at",Long.MAX_VALUE);
+       for(JSONObject r:earliest.values()){
+         if(r.optLong("discovered_at")<activated)continue;
+         Map<String,String> d=new HashMap<>();
+         d.put("stage","CUTREMUR_EXTERNAL_INFO");d.put("source","ODDSPLOT");d.put("information_only","true");
+         d.put("external_match_id",text(r,"match_id"));d.put("operator_id",text(r,"operator_id"));d.put("operator",text(r,"operator"));
+         d.put("first_hit",text(r,"first_hit"));d.put("discovered_at",text(r,"discovered_at"));d.put("kickoff",text(r,"kickoff"));
+         d.put("body",cap(text(r,"home")+" – "+text(r,"away")+" · anomalie 1X2 documentată în D1 · "+clock(r.optLong("first_hit")*1000L)+" · OddsPlot",420));
+         ExternalExtremeNotifier.post(c,d);
+       }
+     }
+     SportsMatchWidget.refresh(c);
+   }catch(Exception e){android.util.Log.w("SB_Radar_External","External widget update unavailable",e);}
+ }
+ static List<State> externalStates(Context c){
+   List<State> out=new ArrayList<>();
+   try{
+     SharedPreferences pref=p(c);long at=pref.getLong("externalAtV2",0);boolean fresh=recent(at,180000L);
+     if(!recent(at,7200000L))return out;
+     JSONArray a=new JSONArray(pref.getString("externalRowsV2","[]"));
+     Map<String,JSONObject> first=new LinkedHashMap<>();Map<String,Integer> counts=new HashMap<>();
+     for(int i=0;i<a.length();i++){
+       JSONObject r=a.optJSONObject(i);if(!externalValid(r)||r.optLong("kickoff")*1000L<now()-7200000L||Arrays.asList("FINISHED","CANCELLED","POSTPONED").contains(text(r,"status")))continue;
+       String id=text(r,"match_id");counts.put(id,counts.getOrDefault(id,0)+1);
+       JSONObject old=first.get(id);if(old==null||r.optLong("first_hit")<old.optLong("first_hit"))first.put(id,r);
+     }
+     List<JSONObject> ordered=new ArrayList<>(first.values());ordered.sort(Comparator.comparingLong(r->r.optLong("kickoff")));
+     for(JSONObject r:ordered){
+       State x=new State();x.section="external";x.id=text(r,"match_id");x.externalOperator=text(r,"operator_id");x.fixture=text(r,"home")+" – "+text(r,"away");x.observed=at;
+       long ko=r.optLong("kickoff")*1000L;boolean pre=ko>now();
+       x.mode=fresh&&pre?"SCHEDULED":"STALE";x.title="CUTREMUR EXTREM EXTERN · "+(!fresh?"DATE VECHI":pre?"PROGRAMAT":"AȘTEPTARE SCOR");
+       x.value=fresh&&pre?clock(ko):"—";x.valueLabel=pre?"Start":"Stare";x.stamp=pre?eta(ko):clock(ko);
+       x.detail=text(r,"operator")+" · "+clock(r.optLong("first_hit")*1000L)+" · "+counts.getOrDefault(x.id,1)+" confirmări";
+       if(!fresh)x.detail="Ultima detecție stocată · "+x.detail;
+       double a1=r.optDouble("p1",Double.NaN),a2=r.optDouble("p2",Double.NaN),o1=r.optDouble("opening_1",Double.NaN),o2=r.optDouble("opening_2",Double.NaN);
+       if(Double.isFinite(a1)&&a1>1&&Double.isFinite(o1)&&o1>1){x.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a1);x.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a1/o1-1));}
+       if(Double.isFinite(a2)&&a2>1&&Double.isFinite(o2)&&o2>1){x.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a2);x.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a2/o2-1));}
+       x.contextLine="Cote la detecție · OddsPlot";out.add(x);
+     }
+   }catch(Exception ignored){}
+   return out;
  }
  static List<State> widgetStates(Context c){
    List<JSONObject> eligible=new ArrayList<>();Set<String> seen=new HashSet<>();
@@ -131,13 +192,14 @@ final class SmartRadar {
      states.add(s);
    }
    int own=states.size();
+   List<State> external=externalStates(c);states.addAll(external);
    Set<String> existing=new HashSet<>();for(State x:states)existing.add(x.id);
    if(RadarSurface.fresh(c)){
      JSONArray ranks=RadarSurface.rows(c);
      for(int i=0;i<Math.min(3,ranks.length());i++){State x=topState(c,i);if(!x.id.isEmpty()&&existing.add(x.id))states.add(x);}
    }
    if(states.isEmpty())states.add(current(c));
-   for(State x:states){x.contextLine=fresh&&own>0?"Extrem "+own:"";if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":"SCHEDULED".equals(x.mode)?"Start":"Stare";}
+   for(State x:states){if(!"external".equals(x.section))x.contextLine=(fresh&&own>0?"Extrem "+own:"")+(!external.isEmpty()?(fresh&&own>0?" · ":"")+"Extern "+external.size():"");if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":"SCHEDULED".equals(x.mode)?"Start":"Stare";}
    return states;
  }
  static State current(Context c){
