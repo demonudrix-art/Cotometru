@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import worker,{run,retain} from "./worker.mjs";
 import {fixture,identityConflict,opening,normalize,analyze} from "./core.mjs";
 const db=new DatabaseSync(":memory:");
-for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql","005-retention.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
+for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql","005-retention.sql","006-notifications.sql","007-paper.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
 const D1={
  prepare(sql){return {bind(...params){return {sql,params,async first(){return db.prepare(sql).get(...params)??null},async all(){return {results:db.prepare(sql).all(...params)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...params).changes)}}}}}}},
  async batch(stmts){db.exec("BEGIN");try{const results=[];for(const s of stmts)results.push(await s.run());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}
@@ -66,3 +66,26 @@ for(const id of ["oldExtreme","oldReview","df7eMtfL"]) assert.equal(db.prepare("
 assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes WHERE match_id='oldExtreme'").get().n,1);
 assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes WHERE match_id='oldReview'").get().n,1);
 console.log("PASS: seven-day raw retention, 30-day catalog retention, protected evidence, active fixture observations");
+
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_paper_receipts").get().n,0);
+const p=await worker.fetch(new Request("https://example.com/mobile/v1/overview"),env);
+assert.equal(p.status,200);const payload=await p.json();assert.equal(payload.paper.length,0);assert.equal(payload.performance.pending,0);
+const freshNow=now+10;
+const freshMatch={...m,match_id:"freshPaper",home_team_id:"freshHome",away_team_id:"freshAway",start_ts:freshNow+2400};
+const freshBook={id:417,name:"1xBet",x12:{opening:{"1":2.06,"X":3.32,"2":3.52},opening_ts:freshNow-300}};
+const freshPoints=makePoints([[freshNow-300,2.06,3.32,3.52],[freshNow-70,5.01,3.95,1.62],[freshNow-40,4.90,4.02,1.64]]);
+const fakeFresh=async url=>{
+ let x;
+ if(url.includes("/top-deviations?"))x={bookmaker:{id:url.includes("417")?417:931},computed_at_ts:freshNow-5,high_deviation:[freshMatch],crossed_home_away:[]};
+ else if(url.includes("/matches?"))x={matches:[freshMatch],page:1,total:1,total_pages:1};
+ else if(url.includes("/freshPaper/odds-summary"))x={match_id:"freshPaper",bookmakers:[freshBook]};
+ else if(url.includes("/freshPaper/odds?"))x={match_id:"freshPaper",bookmaker:417,all_points:true,points:freshPoints};
+ else return fake(url);
+ return Response.json(x);
+};
+const fr=await run(env,{now:freshNow,fetcher:fakeFresh});
+assert.equal(fr.status,"OK",JSON.stringify(fr));
+const paper=db.prepare("SELECT * FROM external_paper_receipts WHERE match_id='freshPaper'").get();
+assert.equal(paper.stake_lei,50);assert.equal(paper.odds,1.64);assert.equal(paper.side,"AWAY");assert.equal(paper.quote_at,freshNow-40);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_paper_receipts").get().n,1);
+console.log("PASS: virtual research ledger, 50 lei fixed; no retrospective simulation");
