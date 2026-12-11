@@ -528,7 +528,19 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
         }
     }
 }
-@Composable private fun InteractiveHistory(d:JSONObject,news:JSONObject?,initialReplay:Boolean=false){
+@Composable internal fun ExternalProChart(payload:JSONObject,operator:String){
+    val adapted=remember(payload){
+        val points=JSONArray()
+        payload.optJSONArray("points")?.objects().orEmpty().forEach{r->
+            val ts=r.optLong("captured_at")
+            if(ts>0)points.put(JSONObject().put("captured_utc",Instant.ofEpochSecond(ts).toString()).put("p1",r.opt("p1")).put("px",r.opt("px")).put("p2",r.opt("p2")))
+        }
+        val hit=payload.optLong("first_hit")
+        JSONObject().put("snapshots",points).put("detection",JSONObject().put("captured_utc",if(hit>0)Instant.ofEpochSecond(hit).toString() else ""))
+    }
+    InteractiveHistory(adapted,null,false,"OddsPlot · "+operator)
+}
+@Composable private fun InteractiveHistory(d:JSONObject,news:JSONObject?,initialReplay:Boolean=false,sourceLabel:String="Superbet"){
     val points=remember(d){matchQuotes(d)}
     if(points.size<2){Text("Istoric insuficient.",color=Muted);return}
     val first=points.first().t;val last=points.last().t
@@ -567,7 +579,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
         }
     }
     Column(Modifier.fillMaxWidth().clip(Shape).background(Brush.verticalGradient(listOf(Color(0xFF243746),Panel,Color(0xFF14212D)))).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-        Text("Grafic Pro · Superbet",fontWeight=FontWeight.Bold,fontSize=18.sp)
+        Text("Grafic Pro · "+sourceLabel,fontWeight=FontWeight.Bold,fontSize=18.sp)
         Text("Capturi reale · "+points.size+" puncte",fontSize=11.sp,color=Muted)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             listOf(1,6,24,0).forEach{h->FilterChip(selected=range==h,onClick={range=h;zoom=1f;cursor=1f;center=1f;replay=false},label={Text(if(h==0)"Tot" else "${h}h",fontSize=10.sp)},modifier=Modifier.weight(1f))}
