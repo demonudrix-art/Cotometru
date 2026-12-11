@@ -1726,10 +1726,21 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
 @Composable internal fun ExternalSportsSegments(values:List<String>,selected:String,set:(String)->Unit){Segments(values,selected,set)}
 @Composable internal fun ExternalSportsMetric(label:String,value:String,modifier:Modifier){DnaStat(label,value,modifier,DnaBlue)}
 @Composable internal fun ExternalSportsPerformance(p:JSONObject?){Performance(p)}
-@Composable internal fun ExternalSportsRadar(rows:List<JSONObject>,receipts:List<JSONObject>,now:Long,onOpen:(String)->Unit){
-    val points=rows.filter{it.txt("match_id").isNotBlank()&&it.optLong("first_hit")>0&&it.optLong("kickoff")>0}.map{externalSportsRow(it,now)}
-    val paper=receipts.filter{it.txt("match_id").isNotBlank()}.map{externalSportsRow(it,now)}
-    ExtremeRadarPlot(points,paper,{path->val id=path.removePrefix("event:").substringBefore(":");if(id.matches(Regex("[A-Za-z0-9_-]{1,80}")))onOpen(id)},external=true)
+@Composable internal fun ExternalSportsRadar(rows:List<JSONObject>,receipts:List<JSONObject>,now:Long,byOperator:Boolean,onOpen:(String,String)->Unit){
+    fun adapt(r:JSONObject):JSONObject {
+        val mapped=externalSportsRow(r,now)
+        if(byOperator)mapped.put("event_id",r.txt("match_id")+"~"+r.txt("operator_id")).put("fixture",mapped.txt("fixture")+" · "+r.txt("operator"))
+        return mapped
+    }
+    val valid=rows.filter{it.txt("match_id").isNotBlank()&&it.optLong("first_hit")>0&&it.optLong("kickoff")>0}
+    val chosen=if(byOperator)valid else valid.groupBy{it.txt("match_id")}.values.map{it.minByOrNull{r->r.optLong("first_hit")}!!}
+    val points=chosen.map{adapt(it)}
+    val paper=receipts.filter{it.txt("match_id").isNotBlank()}.map{adapt(it)}
+    ExtremeRadarPlot(points,paper,{path->
+        val key=path.removePrefix("event:").substringBefore(":")
+        val row=chosen.find{if(byOperator)it.txt("match_id")+"~"+it.txt("operator_id")==key else it.txt("match_id")==key}
+        if(row!=null)onOpen(row.txt("match_id"),row.txt("operator_id"))
+    },external=true)
 }
 @Composable internal fun ExternalSportsReceipt(r:JSONObject,now:Long,onOpen:()->Unit){
     val state=r.txt("result_status").ifBlank{"PENDING"}
