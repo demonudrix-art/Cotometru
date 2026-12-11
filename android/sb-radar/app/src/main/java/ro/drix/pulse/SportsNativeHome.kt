@@ -1172,7 +1172,7 @@ private fun newsOrigin(s:String)=when(s){
     val canceled=result=="VOID"||r.txt("event_status") in listOf("CANCELLED","CANCELED","POSTPONED","ABANDONED")
     val scheduled=!final&&!canceled&&!fresh&&ko>now
     val score=when{
-        fresh->live!!.txt("home_score")+" : "+live.txt("away_score")
+        fresh->live?.txt("home_score").orEmpty()+" : "+live?.txt("away_score").orEmpty()
         final&&!r.isNull("home90")&&!r.isNull("away90")->r.txt("home90")+" : "+r.txt("away90")
         final&&r.txt("status")=="VERIFICAT"&&!r.isNull("home_score")&&!r.isNull("away_score")->r.txt("home_score")+" : "+r.txt("away_score")
         scheduled->hourStamp(r.txt("kickoff_utc")).removeSuffix(" h")
@@ -1231,8 +1231,9 @@ private fun newsOrigin(s:String)=when(s){
             HorizontalDivider(color=Soft.copy(alpha=.16f))
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                 Text(dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f))
-                Text("50 lei virtuali",fontSize=11.sp,color=White)
+                Text(number(r.number("stake_lei")?:r.number("virtual_stake_lei")?:50.0)+" lei virtuali",fontSize=11.sp,color=White)
             }
+            if(result in listOf("WIN","LOSS","VOID"))r.number("virtual_net_lei")?.let{Text("Rezultat virtual "+signed(it,2)+" lei",fontSize=12.sp,color=if(it<0)Red else if(it>0)Green else Soft)}
             if(onOpen!=null&&id.isNotBlank())SmallAction("Fișa meciului",Modifier.fillMaxWidth(),onOpen)
             if(url.isNotBlank())OutlinedButton(onClick={SuperbetMatchLink.open(context,url)},modifier=Modifier.fillMaxWidth()){Text("Meci exact Superbet ↗",fontSize=12.sp,color=Soft)}
             Text("REGISTRU VIRTUAL · FĂRĂ MIZĂ REALĂ",fontSize=9.sp,color=Soft,letterSpacing=.65.sp)
@@ -1249,7 +1250,8 @@ private fun newsOrigin(s:String)=when(s){
         rows=SmartRadar.rows(activity)
         onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
     }
-    return SmartRadar.mergeScores(server,rows).objs()
+    // mergeScores preserves the primary membership. Keep locally observed rows even when the page has no live array.
+    return SmartRadar.mergeScores(server,rows).objs()+SmartRadar.mergeScores(rows,server).objs()
 }
 private fun receiptMatch(a:JSONObject,b:JSONObject):Boolean{
     val x=a.txt("sb_event_id").ifBlank{a.txt("event_id")};val y=b.txt("sb_event_id").ifBlank{b.txt("event_id")}
@@ -1398,7 +1400,7 @@ private fun receiptMatch(a:JSONObject,b:JSONObject):Boolean{
             if(tab!="Arhivă"&&tickets.isNotEmpty()){
                 item{SectionTitle("Bilete simulate",tickets.size.toString()+" · registru virtual")}
                 items(tickets,key={"ticket:"+identity(it)}){r->
-                    val live=receiptLive.find{receiptMatch(r,it)&&freshLive(it)}?:r.takeIf{freshLive(it)}
+                    val live=(receiptLive.filter{receiptMatch(r,it)&&freshLive(it)}+listOfNotNull(r.takeIf{freshLive(it)})).maxByOrNull{millis(it.txt("live_utc"))}
                     VirtualReceipt(r,live,"CUTREMUR EXTREM",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status").ifBlank{r.txt("status")}){navigate(eventLink(r))}
                 }
             }
@@ -1584,7 +1586,7 @@ private fun pulsName(v:String)=when(v){"1"->"Gazde";"X"->"Egal";"2"->"Oaspeți";
             }
         }
         if(shown.isEmpty())item{Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PulsPanel).padding(20.dp)){Text(if(data==null)"Date indisponibile" else "Nicio observație în această secțiune.",fontSize=13.sp,color=PulsMuted)}}
-        items(shown,key={identity(it)}){r->PulsMatchTile(r,receiptLive.find{receiptMatch(r,it)},navigate)}
+        items(shown,key={identity(it)}){r->PulsMatchTile(r,receiptLive.filter{receiptMatch(r,it)&&freshLive(it)}.maxByOrNull{millis(it.txt("live_utc"))},navigate)}
         item{
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(PulsPanel).animateContentSize()){
                 Row(Modifier.fillMaxWidth().sportsTap{details=!details}.padding(15.dp),verticalAlignment=Alignment.CenterVertically){
