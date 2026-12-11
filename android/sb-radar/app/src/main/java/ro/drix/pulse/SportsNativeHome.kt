@@ -153,13 +153,14 @@ object SportsNativeHome {
         val entrance=remember{Animatable(if(motionEnabled)0f else 1f)}
         val sign=remember{direction}
         LaunchedEffect(Unit){
-            if(motionEnabled)entrance.animateTo(1f,animationSpec=tween(330,easing=androidx.compose.animation.core.CubicBezierEasing(.18f,.83f,.2f,1f)))
+            if(motionEnabled)entrance.animateTo(1f,animationSpec=tween(380,easing=androidx.compose.animation.core.CubicBezierEasing(.18f,.83f,.2f,1f)))
         }
         Box(Modifier.fillMaxSize().graphicsLayer{
             val p=entrance.value
-            translationX=(1f-p)*36.dp.toPx()*sign
-            alpha=.50f+.50f*p
-            scaleX=.985f+.015f*p
+            translationX=(1f-p)*56.dp.toPx()*sign
+            translationY=(1f-p)*8.dp.toPx()
+            alpha=.22f+.78f*p
+            scaleX=.965f+.035f*p
             scaleY=scaleX
             clip=true
         }){
