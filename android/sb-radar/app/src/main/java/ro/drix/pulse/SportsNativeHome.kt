@@ -131,7 +131,7 @@ object SportsNativeHome {
 
 @Composable private fun NativeHome(activity: MainActivity, navigate:(String)->Unit, classic:()->Unit, initialSection:String){
     val token=MainActivity.token(activity)
-    var page by remember{mutableStateOf(if(initialSection=="external") "monitor" else initialSection)}
+    var page by remember{mutableStateOf(if(initialSection in listOf("external","news-intelligence")) "monitor" else initialSection)}
     var direction by remember{mutableIntStateOf(1)}
     var pulsParent by remember{mutableStateOf("monitor")}
     fun go(target:String,back:Boolean=false){
@@ -166,7 +166,6 @@ object SportsNativeHome {
             when(page){
                 "dna"->MarketDnaPage(activity,token,{back()},openPuls={go("puls")})
                 "puls"->PulsV5Page(activity,token,{back()},navigate)
-                "news-intelligence"->NewsIntelligencePage(activity,token,{back()},navigate)
                 "top3","extrem","calendar"->SportsSection(activity,token,page,{back()},navigate)
                 else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{back()},page.substringAfter(":"),openPuls={go("puls")}) else MonitorPage(activity,token,navigate,classic){go(it)}
             }
@@ -192,7 +191,7 @@ object SportsNativeHome {
     val hItems=health?.optJSONArray("items")?.objs().orEmpty()
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
-    fun open(p:String){if(p in listOf("dna","puls","top3","extrem","calendar","news-intelligence"))selectPage(p) else if(p!="monitor")navigate(p)}
+    fun open(p:String){if(p in listOf("dna","puls","top3","extrem","calendar"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -245,7 +244,6 @@ object SportsNativeHome {
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
                     NavCard("extrem","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
                     NavCard("calendar","Calendar competițional","Program · acoperire · grafice",Color(0xFF196B62),Color(0xFF1D405B),Green){open("calendar")}
-                    NavCard("news-intelligence","News Intelligence","Știri · surse · proveniență",Color(0xFF18212C),Color(0xFF18212C),Color(0xFF4DA3FF)){open("news-intelligence")}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · stare contextuală",fontSize=10.sp,color=Soft)}
