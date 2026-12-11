@@ -62,7 +62,7 @@ final class RadarSurface{
    rows=SmartRadar.acceptRows(c,rows);
    int live=0,waiting=0;long now=System.currentTimeMillis();
    for(int i=0;i<rows.length();i++){
-     JSONObject r=rows.optJSONObject(i);if(r==null)continue;
+     JSONObject r=rows.optJSONObject(i);if(!SmartRadar.isExtreme(r))continue;
      long ko=time(r.optString("kickoff_utc")),t=time(r.optString("live_utc"));String period=r.optString("period"),status=r.optString("event_status");
      if(ko<=0||java.util.Arrays.asList("FINISHED","MARKET_SETTLED","CANCELLED","CANCELED","POSTPONED","ABANDONED").contains(status))continue;
      if(ko>now)waiting++;
@@ -84,7 +84,7 @@ final class RadarSurface{
      long serverTime=time(d.optString("now"));
      if(!d.optBoolean("ok")||rows==null||serverTime<=0||Math.abs(now-serverTime)>300000L)throw new IllegalStateException("Data unavailable");
      JSONArray clean=new JSONArray();
-     for(int i=0;i<Math.min(1,rows.length());i++){
+     for(int i=0;i<Math.min(3,rows.length());i++){
        JSONObject r=rows.optJSONObject(i);if(r==null)continue;
        String id=r.optString("sb_event_id");double progress=r.optDouble("progress",Double.NaN);
        if(!id.matches("[0-9]{1,16}")||!Double.isFinite(progress)||r.optString("fixture").isEmpty())continue;
