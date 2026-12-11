@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import worker,{run} from "./worker.mjs";
+import {fixture,identityConflict,opening,normalize,analyze} from "./core.mjs";
+const db=new DatabaseSync(":memory:");
+for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
+const D1={
+ prepare(sql){return {bind(...params){return {sql,params,async first(){return db.prepare(sql).get(...params)??null},async all(){return {results:db.prepare(sql).all(...params)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...params).changes)}}}}}}},
+ async batch(stmts){db.exec("BEGIN");try{const results=[];for(const s of stmts)results.push(await s.run());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}
+};
+const now=1797008857, kickoff=1797021000;
+const m={match_id:"df7eMtfL",home_team_id:"home1",away_team_id:"away1",home_team_en:"Mushuc Runa",away_team_en:"Dep. Cuenca",start_ts:kickoff,status_type:"SCHEDULED",is_live:false,bk:{"417":{h:4.06,d:3.66,a:1.82,t:1797006564},"141":{h:3.7,d:3.53,a:1.76,t:1797006564}}};
+const makePoints=a=>a.map(([ct_ts,odd_home,odd_draw,odd_away])=>({ct_ts,odd_home,odd_draw,odd_away}));
+const points=makePoints([[1796629384,2.06,3.32,3.52],[1796949414,5.01,3.95,1.62],[1796981964,3.49,3.64,1.98],[1797006564,4.06,3.66,1.82],[kickoff+1,8,7,1.1]]);
+const points2=makePoints([[1796629387,1.9,3.08,3.22],[1796948518,4.85,3.73,1.5],[1796981818,3.55,3.56,1.89],[1797006564,3.7,3.53,1.76]]);
+const books=[{id:417,name:"1xBet",x12:{opening:{"1":2.06,"X":3.32,"2":3.52},opening_ts:1796629384}},{id:141,name:"Betclic",x12:{opening:{"1":1.9,"X":3.08,"2":3.22},opening_ts:1796629387}}];
+const env={EXTERNAL_DB:D1,SOURCE_APPROVED:"1",RESEARCH_TOKEN:"test-only"};
+let calls=0;
+const fake=async url=>{
+ calls++;
+ let d;
+ if(url.includes("/top-deviations?"))d={bookmaker:{id:url.includes("417")?417:931},computed_at_ts:now-120,high_deviation:[m],crossed_home_away:[m]};
+ else if(url.includes("/matches?"))d={matches:[m],page:1,total:1,total_pages:1};
+ else if(url.endsWith("/odds-summary"))d={match_id:m.match_id,bookmakers:books};
+ else if(url.includes("/odds?")){const id=Number(new URL(url).searchParams.get("b"));d={match_id:m.match_id,bookmaker:id,all_points:true,points:id===417?points:points2}}
+ else throw Error("Unexpected URL "+url);
+ return Response.json(d);
+};
+const r=await run(env,{now,fetcher:fake});
+assert.equal(r.status,"OK",JSON.stringify(r));
+assert.equal(r.histories,2);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_events").get().n,1);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes").get().n,8);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_current").get().n,2);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_detections").get().n,2);
+assert.equal(db.prepare("SELECT operator_id FROM external_detections ORDER BY first_hit LIMIT 1").get().operator_id,141);
+assert.equal(db.prepare("SELECT fingerprint FROM external_detections WHERE operator_id=417").get().fingerprint,"ECHO_PROVISIONAL");
+assert.equal(db.prepare("SELECT first_shared FROM external_operator_dna WHERE operator_id=141").get().first_shared,1);
+const result=await worker.fetch(new Request("https://example.com/research/events",{headers:{Authorization:"Bearer test-only"}}),env);
+assert.equal(result.status,200);
+assert.equal((await worker.fetch(new Request("https://example.com/research/events"),env)).status,401);
+const before=calls;
+assert.equal((await run({...env,SOURCE_APPROVED:"0"},{now:now+301,fetcher:fake})).status,"BLOCKED");
+assert.equal(calls,before);
+assert.equal(identityConflict({home_id:"away1",away_id:"home1",kickoff},fixture(m)),true);
+const swap=[{t:now-100,v:[7.17,4.55,1.39]},{t:now-50,v:[1.2,6.6,9.35]}];
+assert.equal(analyze({t:now-100,v:swap[0].v},swap,kickoff,now).state,"IDENTITY_REVIEW");
+assert.equal(analyze({t:now-101,v:swap[0].v},swap,kickoff,now).state,"OPENING_MISMATCH");
+assert.throws(()=>normalize({match_id:m.match_id,bookmaker:931,all_points:true,points},m.match_id,417,kickoff,now));
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes WHERE captured_at>=?").get(kickoff).n,0);
+console.log("PASS: isolated D1 pipeline, independent operator histories, opening lock, ECHO, earliest observed operator, source approval, authentication, fixture quarantine, no in-play points");
