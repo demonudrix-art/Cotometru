@@ -89,3 +89,9 @@ const paper=db.prepare("SELECT * FROM external_paper_receipts WHERE match_id='fr
 assert.equal(paper.stake_lei,50);assert.equal(paper.odds,1.64);assert.equal(paper.side,"AWAY");assert.equal(paper.quote_at,freshNow-40);
 assert.equal(db.prepare("SELECT COUNT(*) n FROM external_paper_receipts").get().n,1);
 console.log("PASS: virtual research ledger, 50 lei fixed; no retrospective simulation");
+
+const rc68=await (await worker.fetch(new Request("https://example.com/mobile/v1/overview"),env)).json();
+assert.ok(Number.isInteger(rc68.counts.active_extreme_matches));
+assert.ok(Number.isInteger(rc68.counts.active_confirmations));
+assert.ok(rc68.counts.active_confirmations>=rc68.counts.active_extreme_matches);
+console.log("PASS: distinct matches and separate confirmation counts");
