@@ -59,7 +59,7 @@ private fun exClock(t:Long,day:Boolean=false)=if(t<=0)"—" else runCatching{Dat
 private fun price(v:Double)=if(v.isFinite())String.format(Locale.forLanguageTag("ro-RO"),"%.2f",v) else "—"
 private fun triple(r:JSONObject,prefix:String="")=listOf(if(prefix.isEmpty())"p1" else prefix+"1",if(prefix.isEmpty())"px" else prefix+"x",if(prefix.isEmpty())"p2" else prefix+"2").joinToString(" / "){price(r.optDouble(it))}
 private fun fingerprint(s:String)=when(s){"ECHO"->"ECHO";"ECHO_PROVISIONAL"->"ECHO · provizoriu";"ECHO_MINOR"->"ECHO minor";"VECTOR"->"VECTOR";"DRIFT_PENDING"->"Drift în observare";else->"Neclasificat"}
-private suspend fun externalRead(path:String):JSONObject=withContext(Dispatchers.IO){
+internal suspend fun externalRead(path:String):JSONObject=withContext(Dispatchers.IO){
     val c=URL(ExternalHost+path).openConnection() as HttpURLConnection
     try{
         c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=10000;c.readTimeout=10000
