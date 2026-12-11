@@ -132,17 +132,45 @@ object SportsNativeHome {
 @Composable private fun NativeHome(activity: MainActivity, navigate:(String)->Unit, classic:()->Unit, initialSection:String){
     val token=MainActivity.token(activity)
     var page by remember{mutableStateOf(initialSection)}
+    var direction by remember{mutableIntStateOf(1)}
+    var pulsParent by remember{mutableStateOf("monitor")}
+    fun go(target:String,back:Boolean=false){
+        if(target==page)return
+        direction=if(back)-1 else 1
+        if(target=="puls"&&!back)pulsParent=page
+        page=target
+    }
+    fun back(){
+        if(page=="puls"&&pulsParent!="monitor")go(pulsParent,true)
+        else if(page!="monitor")go("monitor",true)
+        else activity.moveTaskToBack(true)
+    }
     SideEffect{activity.reportSportsSection(page)}
-    BackHandler{if(page!="monitor")page="monitor" else activity.moveTaskToBack(true)}
-    // Exactly one route is composed at a time: no outgoing BackHandler remains active.
+    BackHandler{back()}
+    // Only the incoming route is composed: no duplicate BackHandlers or polling loops.
     key(page){
-        when(page){
-            "dna"->MarketDnaPage(activity,token,{page="monitor"},openPuls={page="puls"})
-            "puls"->PulsV5Page(activity,token,{page="monitor"},navigate)
-            "external"->ExternalExtremePage(activity,token,{page="monitor"},navigate)
-            "news-intelligence"->NewsIntelligencePage(activity,token,{page="monitor"},navigate)
-            "top3","extrem","calendar"->SportsSection(activity,token,page,{page="monitor"},navigate)
-            else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{page="monitor"},page.substringAfter(":"),openPuls={page="puls"}) else MonitorPage(activity,token,navigate,classic){page=it}
+        val motionEnabled=SportsMotion.enabled(activity)
+        val entrance=remember{Animatable(if(motionEnabled)0f else 1f)}
+        val sign=remember{direction}
+        LaunchedEffect(Unit){
+            if(motionEnabled)entrance.animateTo(1f,animationSpec=tween(330,easing=androidx.compose.animation.core.CubicBezierEasing(.18f,.83f,.2f,1f)))
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer{
+            val p=entrance.value
+            translationX=(1f-p)*36.dp.toPx()*sign
+            alpha=.50f+.50f*p
+            scaleX=.985f+.015f*p
+            scaleY=scaleX
+            clip=true
+        }){
+            when(page){
+                "dna"->MarketDnaPage(activity,token,{back()},openPuls={go("puls")})
+                "puls"->PulsV5Page(activity,token,{back()},navigate)
+                "external"->ExternalExtremePage(activity,token,{back()},navigate)
+                "news-intelligence"->NewsIntelligencePage(activity,token,{back()},navigate)
+                "top3","extrem","calendar"->SportsSection(activity,token,page,{back()},navigate)
+                else->if(page.startsWith("dna:"))MarketDnaPage(activity,token,{back()},page.substringAfter(":"),openPuls={go("puls")}) else MonitorPage(activity,token,navigate,classic){go(it)}
+            }
         }
     }
 }
@@ -310,7 +338,20 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
 }
 @Composable private fun SectionTitle(s:String,detail:String=""){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(s,modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=15.sp,color=White,maxLines=3,overflow=TextOverflow.Ellipsis);if(detail.isNotBlank())Text(detail,modifier=Modifier.widthIn(max=110.dp),fontSize=10.sp,color=Soft,maxLines=2,overflow=TextOverflow.Ellipsis)}}
 @Composable private fun Chip(label:String,tint:Color){Text(label,modifier=Modifier.clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)).padding(horizontal=8.dp,vertical=5.dp),fontSize=10.sp,color=tint,fontWeight=FontWeight.SemiBold,maxLines=1)}
-@Composable private fun Segments(values:List<String>,selected:String,set:(String)->Unit){Row(Modifier.fillMaxWidth().clip(R).background(Color(0xFF111C2A)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){values.forEach{v->Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(if(v==selected)Color(0xFF2A435A)else Color.Transparent).sportsTap{set(v)}.heightIn(min=44.dp).padding(horizontal=3.dp,vertical=10.dp),contentAlignment=Alignment.Center){Text(v,color=if(v==selected)White else Soft,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)}}}}
+@Composable private fun Segments(values:List<String>,selected:String,set:(String)->Unit){
+    val context=LocalContext.current
+    val enabled=SportsMotion.enabled(context)
+    Row(Modifier.fillMaxWidth().clip(R).background(Color(0xFF111C2A)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+        values.forEach{v->
+            val chosen=v==selected
+            val fill by androidx.compose.animation.animateColorAsState(if(chosen)Color(0xFF2A435A)else Color.Transparent,animationSpec=tween(if(enabled)210 else 0),label="segment fill")
+            val foreground by androidx.compose.animation.animateColorAsState(if(chosen)White else Soft,animationSpec=tween(if(enabled)210 else 0),label="segment text")
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(fill).sportsTap{if(!chosen)set(v)}.heightIn(min=44.dp).padding(horizontal=3.dp,vertical=10.dp),contentAlignment=Alignment.Center){
+                Text(v,color=foreground,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+            }
+        }
+    }
+}
 @Composable private fun TeamLine(name:String,score:String,tint:Color=White){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         val initials=name.trim().split(Regex("\\s+")).take(2).map{it.take(1)}.joinToString("").uppercase(Locale.ROOT)
