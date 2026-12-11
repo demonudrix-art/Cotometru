@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import worker,{run} from "./worker.mjs";
+import worker,{run,retain} from "./worker.mjs";
 import {fixture,identityConflict,opening,normalize,analyze} from "./core.mjs";
 const db=new DatabaseSync(":memory:");
-for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
+for(const f of ["schema.sql","002-queue.sql","003-candidates.sql","004-current.sql","005-retention.sql"])db.exec(readFileSync(new URL(f,import.meta.url),"utf8"));
 const D1={
  prepare(sql){return {bind(...params){return {sql,params,async first(){return db.prepare(sql).get(...params)??null},async all(){return {results:db.prepare(sql).all(...params)}},async run(){return {meta:{changes:Number(db.prepare(sql).run(...params).changes)}}}}}}},
  async batch(stmts){db.exec("BEGIN");try{const results=[];for(const s of stmts)results.push(await s.run());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}
@@ -50,3 +50,19 @@ assert.equal(analyze({t:now-101,v:swap[0].v},swap,kickoff,now).state,"OPENING_MI
 assert.throws(()=>normalize({match_id:m.match_id,bookmaker:931,all_points:true,points},m.match_id,417,kickoff,now));
 assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes WHERE captured_at>=?").get(kickoff).n,0);
 console.log("PASS: isolated D1 pipeline, independent operator histories, opening lock, ECHO, earliest observed operator, source approval, authentication, fixture quarantine, no in-play points");
+
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_catalog_observations").get().n,2);
+const t=now+40*86400;
+for(const id of ["oldNormal","oldExtreme","oldReview"]){
+ db.prepare("INSERT INTO external_events(match_id,home_id,away_id,home,away,kickoff,first_seen,last_seen,status,quarantine) VALUES(?,?,?,?,?,?,?,?,?,?)").run(id,"a","b","A","B",now-31*86400,now-32*86400,now-31*86400,"FINISHED",id==="oldReview"?"FIXTURE_IDENTITY_CHANGED":null);
+ db.prepare("INSERT INTO external_quotes VALUES(?,?,?,?,?,?,?)").run(id,417,now-32*86400,2,3,4,now-32*86400);
+ db.prepare("INSERT INTO external_catalog_observations VALUES(?,?,?,?,?,?,?)").run(id,417,now-32*86400,2,3,4,now-32*86400);
+}
+db.prepare("INSERT INTO external_detections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("oldExtreme",417,now-32*86400,now-32*86400,"HOME",1.3,4,8,"VECTOR",1.3,1.3,now-32*86400,"VERIFIED_HISTORY");
+const cleanup=await retain(D1,now+3601);
+assert.equal(cleanup.catalogDeleted,1);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_events WHERE match_id='oldNormal'").get().n,0);
+for(const id of ["oldExtreme","oldReview","df7eMtfL"]) assert.equal(db.prepare("SELECT COUNT(*) n FROM external_events WHERE match_id=?").get(id).n,1);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes WHERE match_id='oldExtreme'").get().n,1);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM external_quotes WHERE match_id='oldReview'").get().n,1);
+console.log("PASS: seven-day raw retention, 30-day catalog retention, protected evidence, active fixture observations");
