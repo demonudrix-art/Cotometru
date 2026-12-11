@@ -29,59 +29,9 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
       .putString("fcm_last_signal",d.getOrDefault("signal_label",""))
       .putString("fcm_last_priority",message.getPriority()==RemoteMessage.PRIORITY_HIGH?"HIGH":"NORMAL")
       .apply();
-    if("PULS_V5_INFO".equals(d.get("stage"))){
-      try{
-        String event=d.getOrDefault("event_id",""),ko=d.getOrDefault("kickoff_utc",""),body=d.getOrDefault("body","");
-        if(!"PULS_V5".equals(d.get("source"))||!"true".equals(d.get("paper_only"))||!"true".equals(d.get("no_auto_bet"))||!event.matches("[0-9]{1,16}")||body.isBlank())return;
-        long age=System.currentTimeMillis()-java.time.Instant.parse(d.getOrDefault("triggered_utc","")).toEpochMilli();
-        if(age< -30000||age>600000||java.time.Instant.parse(ko).toEpochMilli()<=System.currentTimeMillis())return;
-        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
-        if(nm==null||!nm.areNotificationsEnabled()||(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED))return;
-        String channel="sb_puls_v5_research_v1";
-        android.app.NotificationChannel c=new android.app.NotificationChannel(channel,"PULS V5 · Cercetare",android.app.NotificationManager.IMPORTANCE_HIGH);
-        c.enableVibration(true);c.setSound(null,null);c.setVibrationPattern(new long[]{0,160,100,160});nm.createNotificationChannel(c);
-        if(nm.getNotificationChannel(channel)==null||nm.getNotificationChannel(channel).getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return;
-        android.content.SharedPreferences prefs=getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE);
-        String key="puls_v5_seen_"+event+"_"+ko;
-        if(prefs.getBoolean(key,false))return;
-        int nid=0x5E000000|((event+ko).hashCode()&0x00ffffff);
-        android.content.Intent i=new android.content.Intent(this,MainActivity.class).setFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("stage","PULS_V5_INFO").putExtra("tab","puls");
-        android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
-        body=body.substring(0,Math.min(body.length(),420));
-        android.app.Notification n=new android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("PULS V5 · Experimental").setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true).setColor(0xffa78bfa).build();
-        nm.notify(nid,n);prefs.edit().putBoolean(key,true).apply();
-      }catch(Exception e){android.util.Log.w("SB_Radar_FCM","PULS V5 notification",e);}
-      return;
-    }
-    if("MARKET_DNA_INFO".equals(d.get("stage"))){
-      try{
-        String event=d.getOrDefault("event_id",""),ko=d.getOrDefault("kickoff_utc",""),body=d.getOrDefault("body","");
-        if(!"MARKET_DNA".equals(d.get("source"))||!"true".equals(d.get("paper_only"))||!"true".equals(d.get("no_auto_bet"))||!event.matches("[0-9]{1,16}")||body.isEmpty())return;
-        String phase=d.getOrDefault("delivery_phase","");
-        if(!phase.isEmpty()&&!"OBSERVATION".equals(phase)&&!"RECORD_CONFIRMED".equals(phase))return;
-        boolean record="RECORD_CONFIRMED".equals(phase);
-        long age=System.currentTimeMillis()-java.time.Instant.parse(d.getOrDefault("triggered_utc","")).toEpochMilli();
-        if(age< -30000||age>600000||(!record&&java.time.Instant.parse(ko).toEpochMilli()<=System.currentTimeMillis()))return;
-        android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);
-        if(nm==null||!nm.areNotificationsEnabled()||(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED))return;
-        String channel="sb_market_dna_alerts_v1";
-        android.app.NotificationChannel c=new android.app.NotificationChannel(channel,"Market DNA · Anomalii",android.app.NotificationManager.IMPORTANCE_HIGH);
-        c.enableVibration(true);c.setSound(null,null);c.setVibrationPattern(new long[]{0,220,110,220});nm.createNotificationChannel(c);
-        if(nm.getNotificationChannel(channel)==null||nm.getNotificationChannel(channel).getImportance()==android.app.NotificationManager.IMPORTANCE_NONE)return;
-        android.content.SharedPreferences prefs=getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE);
-        String key="market_dna_seen_"+event+"_"+ko+(phase.isEmpty()?"":"_"+phase);
-        if(!prefs.getBoolean(key,false)){
-          int nid=0x5D000000|((event+ko+phase).hashCode()&0x00ffffff);
-          android.content.Intent i=new android.content.Intent(this,MainActivity.class).setFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP|android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("stage","MARKET_DNA_INFO").putExtra("tab","market-dna").putExtra("event_id",event);
-          android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
-          android.app.Notification n=new android.app.Notification.Builder(this,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(record?"MARKET DNA · Înregistrare virtuală":"MARKET DNA · Anomalie").setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true).setColor(0xff83d7ff).build();
-          nm.notify(nid,n);prefs.edit().putBoolean(key,true).apply();
-          SmartRadar.received(this,d,body);
-        }
-        new Thread(()->{try{String token=MainActivity.token(this);if(token.isEmpty())return;org.json.JSONObject j=new org.json.JSONObject().put("event_id",Long.parseLong(event)).put("kickoff_utc",ko);if(!phase.isEmpty())j.put("phase",phase);MainActivity.readHttp(MainActivity.BASE+"/api/mobile/market-dna-ack",token,j.toString());}catch(Exception ignored){}},"DNA-receipt").start();
-      }catch(Exception e){android.util.Log.w("SB_Radar_FCM","Market DNA notification",e);}
-      return;
-    }
+    // Research remains active in-app; never surface research alerts on Android.
+    String researchStage=d.getOrDefault("stage",""),researchSource=d.getOrDefault("source","");
+    if(researchStage.startsWith("PULS")||researchStage.startsWith("MARKET_DNA")||researchSource.startsWith("PULS")||"MARKET_DNA".equals(researchSource))return;
     // Informational confirmation only. Background tray uses FCM's notification payload.
     if("CUTREMUR_CAUSE_CONFIRMED".equals(d.get("stage"))){
       try{
