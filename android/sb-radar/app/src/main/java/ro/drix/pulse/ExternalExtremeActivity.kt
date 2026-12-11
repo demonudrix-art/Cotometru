@@ -6,6 +6,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -265,10 +269,16 @@ class ExternalExtremeActivity:ComponentActivity(){
                     Spacer(Modifier.weight(1f));Text(exClock(first.optLong("kickoff"),true),fontSize=12.sp,color=ExMuted)
                 }
                 Text(first.str("league"),fontSize=12.sp,color=ExMuted)
-                Text(first.str("home"),fontSize=24.sp,fontWeight=FontWeight.Bold)
-                Text("VERSUS",fontSize=10.sp,color=ExMuted,fontWeight=FontWeight.Bold)
-                Text(first.str("away"),fontSize=24.sp,fontWeight=FontWeight.Bold)
-                if(first.has("result_home")&&!first.isNull("result_home")&&!first.isNull("result_away"))Text("Scor raportat: "+first.str("result_home")+"–"+first.str("result_away")+" · OddsPlot",fontSize=12.sp,color=ExMuted)
+                val reported=first.has("result_home")&&!first.isNull("result_home")&&!first.isNull("result_away")
+                Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                    Text(first.str("home"),modifier=Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                    Column(horizontalAlignment=Alignment.CenterHorizontally){
+                        Text(if(reported)first.str("result_home")+" – "+first.str("result_away") else "VS",fontSize=if(reported)28.sp else 20.sp,fontWeight=FontWeight.Bold,color=ExText)
+                        Text(if(reported)"RAPORTAT" else "MECI",fontSize=9.sp,color=ExMuted)
+                    }
+                    Text(first.str("away"),modifier=Modifier.weight(1f),fontSize=20.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+                }
+                if(reported)Text("Scor furnizat de OddsPlot · neconfirmat independent",fontSize=10.sp,color=ExMuted)
                 Text("Operator selectat · "+chosen.str("operator"),fontSize=12.sp,color=ExBlue,fontWeight=FontWeight.SemiBold)
                 val down=if(chosen.str("side")=="HOME")"1" else "2"
                 val up=if(down=="1")"2" else "1"
@@ -276,15 +286,15 @@ class ExternalExtremeActivity:ComponentActivity(){
                     ExDelta("Scădere · "+down,chosen.optDouble("opening_"+down),chosen.optDouble("p"+down),ExGreen,Modifier.weight(1f))
                     ExDelta("Creștere · "+up,chosen.optDouble("opening_"+up),chosen.optDouble("p"+up),ExAmber,Modifier.weight(1f))
                 }
-                Text("Deschidere / captură observată · 1X2",fontSize=11.sp,color=ExMuted)
+                Text("Deschidere → prima anomalie · 1X2",fontSize=11.sp,color=ExMuted)
                 ExOdds(chosen)
             }
         }
         item{ExCard{
             Text("Istoric cote · "+chosen.str("operator"),fontSize=18.sp,fontWeight=FontWeight.Bold)
-            Text("Selectează o captură pentru valorile exacte. Linia albă = prima observație a anomaliei.",fontSize=11.sp,color=ExMuted)
+            Text("Istoric salvat în D1 · "+chosen.str("operator"),fontSize=11.sp,color=ExMuted)
             if(error.isNotBlank())Text(error,fontSize=11.sp,color=ExAmber)
-            if(graph!=null){key(chosen.str("operator_id")){ExternalChart(graph)};Text("Capturi sursă: "+graph.optInt("total_points")+" · ora României",fontSize=10.sp,color=ExMuted)}
+            if(graph!=null){key(chosen.str("operator_id")){ExternalChart(graph)};Text("D1 · "+graph.optInt("total_points")+" capturi stocate"+(if(graph.optBoolean("downsampled"))" · afișare eșantionată" else " · istoric integral"),fontSize=10.sp,color=ExMuted)}
             else Text(if(error.isBlank())"Grafic în încărcare…" else "Grafic indisponibil",fontSize=12.sp,color=ExMuted)
         }}
         item{ExCard{
@@ -305,40 +315,69 @@ class ExternalExtremeActivity:ComponentActivity(){
 }
 
 @Composable private fun ExternalChart(payload:JSONObject?){
-    val points=payload?.optJSONArray("points")?.entries().orEmpty().filter{it.optLong("captured_at")>0}.sortedBy{it.optLong("captured_at")}
-    if(points.size<2){Text("Istoric insuficient",fontSize=12.sp,color=ExMuted);return}
-    val times=points.map{it.optLong("captured_at")}
+    val all=payload?.optJSONArray("points")?.entries().orEmpty().filter{it.optLong("captured_at")>0}.sortedBy{it.optLong("captured_at")}
+    if(all.size<2){Text("Istoric insuficient în D1",fontSize=12.sp,color=ExMuted);return}
+    val hit=payload?.optLong("first_hit")?:0
+    var range by remember{mutableStateOf("Anomalie")}
+    var visible by remember{mutableStateOf("Toate")}
     val keys=listOf("p1","px","p2")
     val labels=listOf("1","X","2")
     val colors=listOf(ExBlue,ExAmber,ExPurple)
-    var visible by remember{mutableStateOf("Toate")}
-    var selected by remember{mutableFloatStateOf(1f)}
-    val series=keys.indices.filter{visible=="Toate"||visible==labels[it]}
-    val v=points.flatMap{p->series.map{p.optDouble(keys[it])}}.filter{it.isFinite()&&it>1}
-    if(v.isEmpty()){Text("Cote indisponibile",fontSize=12.sp,color=ExMuted);return}
-    val lo=kotlin.math.floor((v.minOrNull()?:1.0)*2)/2
-    val hi=(kotlin.math.ceil((v.maxOrNull()?:2.0)*2)/2).coerceAtLeast(lo+.5)
-    val span=hi-lo
-    val timeSpan=(times.last()-times.first()).coerceAtLeast(1)
-    val target=times.first()+(selected*timeSpan).toLong()
-    val idx=times.indices.minByOrNull{kotlin.math.abs(times[it]-target)}?:points.lastIndex
-    val capture=points[idx]
-    ExternalSportsSegments(listOf("Toate","1","X","2"),visible){visible=it}
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        keys.forEachIndexed{j,k->Column(Modifier.weight(1f).clip(ExRound).background(colors[j].copy(alpha=.09f)).padding(8.dp)){
-            Text(labels[j],fontSize=11.sp,color=colors[j],fontWeight=FontWeight.Bold)
-            Text(price(capture.optDouble(k)),fontSize=19.sp,fontWeight=FontWeight.Bold,color=colors[j])
-        }}
+    val hitValid=hit in all.first().optLong("captured_at")..all.last().optLong("captured_at")
+    val center=if(hitValid)hit else all.last().optLong("captured_at")
+    val filtered=when(range){
+        "Anomalie"->all.filter{it.optLong("captured_at") in (center-3600)..(center+3600)}
+        "6h"->all.filter{it.optLong("captured_at") in (all.last().optLong("captured_at")-21600)..all.last().optLong("captured_at")}
+        else->all
     }
-    Text("Captură selectată · "+exClock(times[idx],true)+" · "+exClock(times[idx]),fontSize=11.sp,color=ExMuted)
-    Row(Modifier.fillMaxWidth().height(220.dp)){
-        Column(Modifier.width(42.dp).fillMaxHeight().padding(vertical=4.dp),verticalArrangement=Arrangement.SpaceBetween){
+    val points=if(filtered.size>=2)filtered else all
+    val times=points.map{it.optLong("captured_at")}
+    val spanTime=(times.last()-times.first()).coerceAtLeast(1)
+    var selectedAt by remember{mutableLongStateOf(center)}
+    LaunchedEffect(range){selectedAt=if(hitValid&&hit in times.first()..times.last())hit else times.last()}
+    val idx=times.indices.minByOrNull{kotlin.math.abs(times[it]-selectedAt)}?:points.lastIndex
+    val capture=points[idx]
+    val series=keys.indices.filter{visible=="Toate"||visible==labels[it]}
+    val values=points.flatMap{p->series.map{p.optDouble(keys[it])}}.filter{it.isFinite()&&it>1}
+    if(values.isEmpty()){Text("Cote indisponibile",fontSize=12.sp,color=ExMuted);return}
+    val rawMin=values.minOrNull()?:1.0;val rawMax=values.maxOrNull()?:2.0
+    val step=if(rawMax-rawMin<=1.0).25 else if(rawMax-rawMin<=3.0).5 else 1.0
+    val lo=(kotlin.math.floor(rawMin/step)*step).coerceAtLeast(1.0)
+    val hi=(kotlin.math.ceil(rawMax/step)*step).coerceAtLeast(lo+step)
+    val span=hi-lo
+    ExternalSportsSegments(listOf("Anomalie","6h","Tot"),range){range=it}
+    if(filtered.size<2&&range!="Tot")Text("Prea puține capturi în interval · afișat istoricul integral",fontSize=10.sp,color=ExMuted)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        keys.forEachIndexed{j,k->
+            val active=visible=="Toate"||visible==labels[j]
+            Column(Modifier.weight(1f).clip(ExRound).background(colors[j].copy(alpha=if(active).12f else .035f)).clickable{visible=if(visible==labels[j])"Toate" else labels[j]}.padding(9.dp)){
+                Text(labels[j],fontSize=11.sp,color=colors[j],fontWeight=FontWeight.Bold)
+                Text(price(capture.optDouble(k)),fontSize=20.sp,fontWeight=FontWeight.Bold,color=if(active)colors[j] else ExMuted)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Text(exClock(times[idx],true)+" · "+exClock(times[idx]).takeLast(2)+"s",fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick={visible="Toate"},contentPadding=PaddingValues(horizontal=4.dp)){Text("Toate 1X2",fontSize=11.sp,color=ExBlue)}
+    }
+    if(times[idx]==hit)Text("PRIMA ANOMALIE · captură salvată",fontSize=10.sp,color=ExGreen,fontWeight=FontWeight.Bold)
+    Row(Modifier.fillMaxWidth().height(205.dp)){
+        Column(Modifier.width(40.dp).fillMaxHeight().padding(vertical=3.dp),verticalArrangement=Arrangement.SpaceBetween){
             for(i in 0..4)Text(price(hi-span*i/4),fontSize=10.sp,color=ExMuted)
         }
-        Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27)).padding(vertical=8.dp,horizontal=4.dp)){
-            fun x(t:Long)=((t-times.first()).toDouble()/timeSpan*size.width).toFloat()
-            fun y(n:Double)=(size.height*(1-(n-lo)/span)).toFloat()
-            for(i in 0..4){val yy=size.height*i/4f;drawLine(Color.White.copy(alpha=.13f),Offset(0f,yy),Offset(size.width,yy),1f)}
+        Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27))
+            .pointerInput(times.first(),times.last()){detectTapGestures{p->selectedAt=times.first()+((p.x/size.width).coerceIn(0f,1f)*spanTime).toLong()}}
+            .pointerInput(times.first(),times.last()){detectHorizontalDragGestures{change,_->change.consume();selectedAt=times.first()+((change.position.x/size.width).coerceIn(0f,1f)*spanTime).toLong()}}
+        ){
+            val pad=7.dp.toPx()
+            val w=(size.width-2*pad).coerceAtLeast(1f)
+            val h=(size.height-2*pad).coerceAtLeast(1f)
+            fun x(t:Long)=pad+((t-times.first()).toDouble()/spanTime*w).toFloat()
+            fun y(n:Double)=pad+(h*(1-(n-lo)/span)).toFloat()
+            for(i in 0..4){val yy=pad+h*i/4f;drawLine(Color.White.copy(alpha=.12f),Offset(pad,yy),Offset(pad+w,yy),1f)}
+            for(i in 0..3){val xx=pad+w*i/3f;drawLine(Color.White.copy(alpha=.06f),Offset(xx,pad),Offset(xx,pad+h),1f)}
+            if(hitValid&&hit in times.first()..times.last()){val hx=x(hit);drawLine(ExGreen.copy(alpha=.65f),Offset(hx,pad),Offset(hx,pad+h),1.5.dp.toPx())}
             series.forEach{j->
                 var prev:Offset?=null
                 points.forEachIndexed{i,p->val n=p.optDouble(keys[j])
@@ -349,16 +388,22 @@ class ExternalExtremeActivity:ComponentActivity(){
                     }else prev=null
                 }
             }
-            val hit=payload?.optLong("first_hit")?:0
-            if(hit in times.first()..times.last())drawLine(Color.White.copy(alpha=.70f),Offset(x(hit),0f),Offset(x(hit),size.height),1.5.dp.toPx())
             val cursor=x(times[idx])
-            drawLine(ExGreen.copy(alpha=.8f),Offset(cursor,0f),Offset(cursor,size.height),1.dp.toPx())
-            series.forEach{j->val n=capture.optDouble(keys[j]);if(n.isFinite()&&n>1)drawCircle(colors[j],4.dp.toPx(),Offset(cursor,y(n)))}
+            drawLine(Color.White.copy(alpha=.55f),Offset(cursor,pad),Offset(cursor,pad+h),1.dp.toPx())
+            series.forEach{j->val n=capture.optDouble(keys[j]);if(n.isFinite()&&n>1){drawCircle(ExBg,6.dp.toPx(),Offset(cursor,y(n)));drawCircle(colors[j],4.dp.toPx(),Offset(cursor,y(n)))}}
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start=42.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(exClock(times.first(),true),fontSize=10.sp,color=ExMuted);Text(exClock(times.last(),true),fontSize=10.sp,color=ExMuted)}
-    Slider(value=selected,onValueChange={selected=it},valueRange=0f..1f)
-    Text("Linie verde: captură selectată · linii în trepte: cote observate",fontSize=10.sp,color=ExMuted)
+    Row(Modifier.fillMaxWidth().padding(start=40.dp),horizontalArrangement=Arrangement.SpaceBetween){
+        Text(exClock(times.first(),true),fontSize=10.sp,color=ExMuted)
+        Text(exClock(times.first()+spanTime/2,true),fontSize=10.sp,color=ExMuted)
+        Text(exClock(times.last(),true),fontSize=10.sp,color=ExMuted)
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("● Anomalie",fontSize=10.sp,color=ExGreen)
+        Text("│ Captură selectată",fontSize=10.sp,color=ExMuted)
+        Spacer(Modifier.weight(1f));Text(points.size.toString()+" puncte",fontSize=10.sp,color=ExMuted)
+    }
+    Text("Atinge sau glisează pe grafic. Apasă 1, X sau 2 pentru o singură serie.",fontSize=10.sp,color=ExMuted)
 }
 
 @Composable private fun ExTeam(name:String,side:String){
