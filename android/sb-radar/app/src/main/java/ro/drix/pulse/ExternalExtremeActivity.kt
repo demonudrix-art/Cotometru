@@ -299,9 +299,8 @@ class ExternalExtremeActivity:ComponentActivity(){
                 ExOdds(chosen)
             }
         }
-        item{ExCard{
-            Text("Dovezi cote · "+chosen.str("operator"),fontSize=16.sp,fontWeight=FontWeight.Bold)
-            Text("Istoric salvat în D1 · "+chosen.str("operator"),fontSize=11.sp,color=ExMuted)
+        item{Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Text("ISTORIC COTE · D1",fontSize=10.sp,fontWeight=FontWeight.Bold,color=ExMuted,modifier=Modifier.padding(horizontal=4.dp))
             if(error.isNotBlank())Text(error,fontSize=11.sp,color=ExAmber)
             if(graph!=null){key(chosen.str("operator_id")){ExternalSeismicPro(graph,chosen.str("operator"))};Text("D1 · "+graph.optInt("total_points")+" capturi stocate"+(if(graph.optBoolean("downsampled"))" · afișare eșantionată" else " · istoric integral"),fontSize=10.sp,color=ExMuted)}
             else Text(if(error.isBlank())"Grafic în încărcare…" else "Grafic indisponibil",fontSize=12.sp,color=ExMuted)
