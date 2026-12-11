@@ -13,6 +13,7 @@
   </activity>
   <activity android:name=".WinterSceneActivity" android:exported="false"/>
   <activity android:name=".CutremurArchiveActivity" android:exported="false"/>
+  <activity android:name=".ExternalExtremeActivity" android:exported="false" android:configChanges="orientation|screenSize"/>
   <activity android:name=".AdminConsoleActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
   <activity android:name=".AlertScreenActivity" android:exported="false"
     android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"

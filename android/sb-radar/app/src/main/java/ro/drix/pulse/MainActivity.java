@@ -132,6 +132,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   @Override public void onCreate(Bundle b){
     super.onCreate(b);
+    ExternalExtremeNotifier.ensureChannel(this);
     // Remove previously posted research notifications, without touching other channels.
     try{android.app.NotificationManager nm=getSystemService(android.app.NotificationManager.class);if(nm!=null)for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications()){String ch=n.getNotification().getChannelId();if("sb_market_dna_alerts_v1".equals(ch)||"sb_puls_v5_research_v1".equals(ch))nm.cancel(n.getTag(),n.getId());}}catch(Exception ignored){}
     getWindow().setStatusBarColor(Color.rgb(12,19,26));getWindow().setNavigationBarColor(Color.rgb(12,19,26));

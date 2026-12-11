@@ -243,6 +243,7 @@ object SportsNativeHome {
                     NavCard("dna","PULS V5","Experimental · 50 lei virtuali · arhivă",Color(0xFF493768),Color(0xFF302553),PulsPurple){open("puls")}
                     NavCard("top3","Top 3 · Mișcări de cote","Clasament · fișe · replay",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
+                    NavCard("extrem","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
                     NavCard("calendar","Calendar competițional","Program · acoperire · grafice",Color(0xFF196B62),Color(0xFF1D405B),Green){open("calendar")}
                     NavCard("news-intelligence","News Intelligence","Știri · surse · proveniență",Color(0xFF18212C),Color(0xFF18212C),Color(0xFF4DA3FF)){open("news-intelligence")}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){

@@ -24,6 +24,11 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
   @Override public void onMessageReceived(RemoteMessage message){
     super.onMessageReceived(message);
     Map<String,String> d=message.getData();
+    // External evidence has its own channel, deduplication and detail screen.
+    if("CUTREMUR_EXTERNAL_INFO".equals(d.get("stage"))){
+      if(message.getNotification()==null)ExternalExtremeNotifier.post(this,d);
+      return;
+    }
     getSharedPreferences(MainActivity.PREF_NAME,MODE_PRIVATE).edit()
       .putLong("fcm_last_received_ms",System.currentTimeMillis())
       .putString("fcm_last_signal",d.getOrDefault("signal_label",""))
