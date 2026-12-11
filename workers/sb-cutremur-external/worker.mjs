@@ -40,7 +40,9 @@ async function recordFixture(db,m,now){
 async function catalogCurrent(db,m,raw,now){
   const entries=Object.entries(raw.bk||{}).filter(([id,b])=>Number.isSafeInteger(Number(id))&&Number(id)>0&&validTs(b?.t)&&b.t<m.kickoff&&b.t<=now&&[b.h,b.d,b.a].every(isOdds));
   if(!entries.length)return;
-  await db.batch(entries.map(([id,b])=>stmt(db,"INSERT INTO external_current VALUES(?,?,?,?,?,?,?) ON CONFLICT(match_id,operator_id) DO UPDATE SET captured_at=excluded.captured_at,p1=excluded.p1,px=excluded.px,p2=excluded.p2,ingested_at=excluded.ingested_at WHERE excluded.captured_at>external_current.captured_at",m.id,Number(id),b.t,b.h,b.d,b.a,now)));
+  const observations=entries.map(([id,b])=>stmt(db,"INSERT OR IGNORE INTO external_catalog_observations SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM external_current WHERE match_id=? AND operator_id=? AND (captured_at>=? OR (p1=? AND px=? AND p2=?)))",m.id,Number(id),b.t,b.h,b.d,b.a,now,m.id,Number(id),b.t,b.h,b.d,b.a));
+  const latest=entries.map(([id,b])=>stmt(db,"INSERT INTO external_current VALUES(?,?,?,?,?,?,?) ON CONFLICT(match_id,operator_id) DO UPDATE SET captured_at=excluded.captured_at,p1=excluded.p1,px=excluded.px,p2=excluded.p2,ingested_at=excluded.ingested_at WHERE excluded.captured_at>external_current.captured_at",m.id,Number(id),b.t,b.h,b.d,b.a,now));
+  await db.batch([...observations,...latest]);
 }
 async function candidatesFromCurrent(db,now){
   await exec(db,"INSERT INTO external_candidates(match_id,operator_id,category,source_ts,discovered_at) SELECT c.match_id,c.operator_id,'catalog_movement',c.captured_at,? FROM external_current c JOIN external_openings o USING(match_id,operator_id) JOIN external_events e USING(match_id) WHERE e.quarantine IS NULL AND e.kickoff>? AND c.captured_at>=? AND ((o.p1>o.p2 AND c.p1<=o.p1*.7 AND c.p1<c.p2) OR (o.p2>o.p1 AND c.p2<=o.p2*.7 AND c.p2<c.p1) OR c.p1>=o.p1*1.8 OR c.p2>=o.p2*1.8) ON CONFLICT(match_id,operator_id,category) DO UPDATE SET source_ts=excluded.source_ts,discovered_at=excluded.discovered_at WHERE excluded.source_ts>external_candidates.source_ts",now,now,now-21600);
@@ -171,6 +173,27 @@ async function backoff(db,table,job,now,error){
   const delay=terminal?86400:Math.min(3600,300*2**Math.min(job.attempts||0,4));
   await exec(db,"UPDATE "+table+" SET attempts=attempts+1,last_error=?,next_due=? WHERE match_id=?"+(args.length===2?" AND operator_id=?":""),error,now+delay,...args);
 }
+// Retention is based on kickoff, never on an old opening timestamp of an active fixture.
+export async function retain(db,now){
+  const cutoff=now-7*86400, catalogCutoff=now-30*86400;
+  const previous=await one(db,"SELECT value FROM external_meta WHERE key='retention_last'");
+  if(now-Number(previous?.value||0)<3600)return {skipped:true};
+  const guard="e.quarantine IS NULL AND NOT EXISTS(SELECT 1 FROM external_detections d WHERE d.match_id=e.match_id) AND NOT EXISTS(SELECT 1 FROM external_jobs j WHERE j.match_id=e.match_id AND j.last_error IN ('IDENTITY_REVIEW','OPENING_CHANGED','OPENING_MISMATCH','HISTORY_REVISED'))";
+  let deleted=0;
+  for(const table of ["external_quotes","external_catalog_observations"]){
+    const res=await exec(db,"DELETE FROM "+table+" WHERE rowid IN (SELECT q.rowid FROM "+table+" q JOIN external_events e USING(match_id) WHERE e.kickoff<? AND "+guard+" LIMIT 5000)",cutoff);
+    deleted+=Number(res.meta?.changes||0);
+  }
+  // Delete normal catalog metadata only after the raw history is cleared. All evidence, including quarantine, stays intact.
+  const old=await many(db,"SELECT e.match_id FROM external_events e WHERE e.kickoff<? AND "+guard+" AND NOT EXISTS(SELECT 1 FROM external_quotes q WHERE q.match_id=e.match_id) AND NOT EXISTS(SELECT 1 FROM external_catalog_observations q WHERE q.match_id=e.match_id) LIMIT 100",catalogCutoff);
+  if(old.length){
+    const ids=old.map(x=>x.match_id), marks=ids.map(()=>"?").join(",");
+    await db.batch(["external_current","external_candidates","external_jobs","external_summary_jobs","external_openings","external_events"].map(table=>stmt(db,"DELETE FROM "+table+" WHERE match_id IN ("+marks+")",...ids)));
+  }
+  await exec(db,"DELETE FROM external_runs WHERE rowid IN (SELECT rowid FROM external_runs WHERE finished_at<? LIMIT 1000)",catalogCutoff);
+  await exec(db,"INSERT INTO external_meta(key,value) VALUES('retention_last',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(now));
+  return {rawDeleted:deleted,catalogDeleted:old.length,rawDays:7,catalogDays:30,evidenceRetained:true};
+}
 export async function run(env,{now=nowSec(),fetcher=fetch}={}){
   const db=env.EXTERNAL_DB,runId=crypto.randomUUID();
   const detail={catalog:null,top:[],summaries:0,histories:0,settled:0,errors:[]};
@@ -197,6 +220,7 @@ export async function run(env,{now=nowSec(),fetcher=fetch}={}){
       try{await history(db,env,j,now,fetcher);detail.histories++}catch(e){detail.errors.push("history:"+j.match_id+":"+j.operator_id+":"+message(e));await backoff(db,"external_jobs",j,now,message(e));}
     }
     if(Date.now()<deadline&&!detail.errors.some(e=>e.includes("SOURCE_COOLDOWN")))try{detail.settled=await settle(db,env,now,fetcher)}catch(e){detail.errors.push("settlement:"+message(e))}
+    try{detail.retention=await retain(db,now)}catch(e){detail.errors.push("retention:"+message(e))}
     if(detail.errors.length)status="PARTIAL";
   }catch(e){detail.errors.push(message(e));status=lease?"ERROR":"BLOCKED";}
   finally{
@@ -213,7 +237,7 @@ export default {
     if(u.pathname==="/health"&&req.method==="GET"){
       await one(env.EXTERNAL_DB,"SELECT 1 AS ok");
       const last=await one(env.EXTERNAL_DB,"SELECT started_at,finished_at,status FROM external_runs ORDER BY started_at DESC LIMIT 1");
-      return json({service:"sb-cutremur-external-v1",isolated:true,sourceApproved:env.SOURCE_APPROVED==="1",mode:env.SOURCE_APPROVED==="1"?"RESEARCH":"DISABLED",lastRun:last});
+      return json({service:"sb-cutremur-external-v1",isolated:true,sourceApproved:env.SOURCE_APPROVED==="1",mode:env.SOURCE_APPROVED==="1"?"RESEARCH":"DISABLED",retention:{rawDays:7,catalogDays:30,extremeEvidence:"permanent"},lastRun:last});
     }
     if(!env.RESEARCH_TOKEN||req.headers.get("Authorization")!=="Bearer "+env.RESEARCH_TOKEN)return json({error:"UNAUTHORIZED"},401);
     if(u.pathname==="/research/run"&&req.method==="POST")return json(await run(env));
