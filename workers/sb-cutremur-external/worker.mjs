@@ -1,4 +1,4 @@
-import { fixture, identityConflict, opening, normalize, analyze, nextDue, sameOpening, validId } from "./core.mjs";
+import { fixture, identityConflict, opening, normalize, analyze, nextDue, sameOpening, validId, isOdds, validTs } from "./core.mjs";
 
 const ROOT="https://oddsplot.com/api";
 const nowSec=()=>Math.floor(Date.now()/1000);
@@ -11,7 +11,16 @@ const dateRO=t=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Bucharest",yea
 function requireApproval(env){if(env.SOURCE_APPROVED!=="1")throw Error("SOURCE_APPROVAL_REQUIRED");}
 async function request(path,env,fetcher=fetch){
   requireApproval(env);
+  const clock=nowSec();
+  const cooldown=await one(env.EXTERNAL_DB,"SELECT value FROM external_meta WHERE key='source_cooldown'");
+  if(Number(cooldown?.value)>clock)throw Error("SOURCE_COOLDOWN");
   const r=await fetcher(ROOT+path,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+  if(r.status===429||r.status===503){
+    const raw=r.headers.get("Retry-After");const seconds=raw&&/^\d+$/.test(raw)?Number(raw):Math.ceil((Date.parse(raw||"")-Date.now())/1000);
+    const until=clock+Math.max(300,Number.isFinite(seconds)?seconds:900);
+    await exec(env.EXTERNAL_DB,"INSERT INTO external_meta(key,value) VALUES('source_cooldown',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(until));
+    throw Error("SOURCE_COOLDOWN");
+  }
   if(!r.ok)throw Error("SOURCE_HTTP_"+r.status);
   const d=await r.json();if(!d||typeof d!=="object")throw Error("SOURCE_SCHEMA");return d;
 }
@@ -28,6 +37,38 @@ async function recordFixture(db,m,now){
   ]);
   return !old?.quarantine;
 }
+async function catalogCurrent(db,m,raw,now){
+  const entries=Object.entries(raw.bk||{}).filter(([id,b])=>Number.isSafeInteger(Number(id))&&Number(id)>0&&validTs(b?.t)&&b.t<m.kickoff&&b.t<=now&&[b.h,b.d,b.a].every(isOdds));
+  if(!entries.length)return;
+  await db.batch(entries.map(([id,b])=>stmt(db,"INSERT INTO external_current VALUES(?,?,?,?,?,?,?) ON CONFLICT(match_id,operator_id) DO UPDATE SET captured_at=excluded.captured_at,p1=excluded.p1,px=excluded.px,p2=excluded.p2,ingested_at=excluded.ingested_at WHERE excluded.captured_at>external_current.captured_at",m.id,Number(id),b.t,b.h,b.d,b.a,now)));
+}
+async function candidatesFromCurrent(db,now){
+  await exec(db,"INSERT INTO external_candidates(match_id,operator_id,category,source_ts,discovered_at) SELECT c.match_id,c.operator_id,'catalog_movement',c.captured_at,? FROM external_current c JOIN external_openings o USING(match_id,operator_id) JOIN external_events e USING(match_id) WHERE e.quarantine IS NULL AND e.kickoff>? AND c.captured_at>=? AND ((o.p1>o.p2 AND c.p1<=o.p1*.7 AND c.p1<c.p2) OR (o.p2>o.p1 AND c.p2<=o.p2*.7 AND c.p2<c.p1) OR c.p1>=o.p1*1.8 OR c.p2>=o.p2*1.8) ON CONFLICT(match_id,operator_id,category) DO UPDATE SET source_ts=excluded.source_ts,discovered_at=excluded.discovered_at WHERE excluded.source_ts>external_candidates.source_ts",now,now,now-21600);
+  await exec(db,"UPDATE external_jobs SET next_due=MIN(next_due,?) WHERE COALESCE(last_error,'') NOT IN ('OPENING_CHANGED','OPENING_MISMATCH','IDENTITY_REVIEW','HISTORY_REVISED') AND EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=external_jobs.match_id AND c.discovered_at>=? AND c.source_ts>COALESCE(external_jobs.last_ok,0))",now,now-3600);
+}
+async function topMovers(db,env,now,fetcher){
+  const groups=["high_deviation","crossed_home_away"];
+  const choices=[{id:417,q:"bookmaker=417&lang=en"},{id:931,q:"bookmaker=931"}];
+  const result=[];
+  for(const book of choices){
+    const key="top_poll_"+book.id;
+    const prev=await one(db,"SELECT value FROM external_meta WHERE key=?",key);
+    if(now-Number(prev?.value||0)<1800)continue;
+    await exec(db,"INSERT INTO external_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",key,String(now));
+    const d=await request("/top-deviations?"+book.q,env,fetcher);
+    if(Number(d.bookmaker?.id)!==book.id||!validTs(d.computed_at_ts)||d.computed_at_ts>now+60||now-d.computed_at_ts>3600){result.push({operator:book.id,status:"REJECTED_SOURCE_ID_OR_AGE"});continue;}
+    let n=0;
+    for(const category of groups)for(const raw of Array.isArray(d[category])?d[category]:[]){
+      let m;try{m=fixture(raw)}catch{continue}
+      if(m.live||m.status!=="SCHEDULED"||m.kickoff<=now||m.kickoff>now+172800)continue;
+      if(!await recordFixture(db,m,now))continue;
+      await exec(db,"INSERT INTO external_candidates VALUES(?,?,?,?,?) ON CONFLICT(match_id,operator_id,category) DO UPDATE SET source_ts=excluded.source_ts,discovered_at=excluded.discovered_at WHERE excluded.source_ts>external_candidates.source_ts",m.id,book.id,category,d.computed_at_ts,now);
+      n++;
+    }
+    result.push({operator:book.id,status:"OK",candidates:n,sourceTs:d.computed_at_ts});
+  }
+  return result;
+}
 async function discover(db,env,now,fetcher){
   // Bound requests and persist the catalog cursor; no need to re-read all pages at once.
   const cursor=await one(db,"SELECT value FROM external_meta WHERE key='catalog_cursor'");
@@ -42,7 +83,7 @@ async function discover(db,env,now,fetcher){
   for(const raw of d.matches){
     let m;try{m=fixture(raw)}catch{invalid++;continue;}
     if(m.status!=="SCHEDULED"||m.live||m.kickoff<=now||m.kickoff>now+172800)continue;
-    if(await recordFixture(db,m,now))accepted++;
+    if(await recordFixture(db,m,now)){accepted++;await catalogCurrent(db,m,raw,now);}
   }
   if(page<Number(d.total_pages))page++;else{di=(di+1)%dates.length;page=1;}
   await exec(db,"INSERT INTO external_meta(key,value) VALUES('catalog_cursor',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",JSON.stringify({date:dates[di],page}));
@@ -105,6 +146,25 @@ async function history(db,env,job,now,fetcher){
   await exec(db,"UPDATE external_jobs SET next_due=?,last_ok=?,attempts=0,last_error=NULL WHERE match_id=? AND operator_id=?",nextDue(now,job.kickoff),now,job.match_id,job.operator_id);
   return {points:rows.length,added:pending.length,state:a.state};
 }
+async function settle(db,env,now,fetcher){
+  const pending=await many(db,"SELECT * FROM external_events WHERE quarantine IS NULL AND result_home IS NULL AND kickoff BETWEEN ? AND ? AND last_seen<? AND status NOT IN ('CANCELLED','POSTPONED') ORDER BY kickoff LIMIT 3",now-259200,now-5400,now-1800);
+  let n=0;
+  for(const event of pending){
+    const raw=await request("/matches/"+encodeURIComponent(event.match_id),env,fetcher);
+    const m=fixture(raw);
+    if(m.id!==event.match_id||identityConflict(event,m)){
+      await exec(db,"UPDATE external_events SET quarantine='FIXTURE_IDENTITY_CHANGED',last_seen=? WHERE match_id=?",now,event.match_id);
+      await exec(db,"UPDATE external_detections SET quality='IDENTITY_REVIEW' WHERE match_id=?",event.match_id);
+      continue;
+    }
+    const score=typeof raw.latest_score==="string"?raw.latest_score.match(/^(\d{1,2})\s*:\s*(\d{1,2})$/):null;
+    if(raw.finished===true&&m.status==="FINISHED"&&score){
+      await exec(db,"UPDATE external_events SET status='FINISHED',result_home=?,result_away=?,result_source='ODDSPLOT_FINAL_SCORE_90MIN_UNVERIFIED',last_seen=? WHERE match_id=?",Number(score[1]),Number(score[2]),now,event.match_id);
+      n++;
+    }else await exec(db,"UPDATE external_events SET status=?,last_seen=? WHERE match_id=?",m.status,now,event.match_id);
+  }
+  return n;
+}
 async function backoff(db,table,job,now,error){
   const args=table==="external_jobs"?[job.match_id,job.operator_id]:[job.match_id];
   const terminal=["OPENING_CHANGED","OPENING_MISMATCH","IDENTITY_REVIEW","HISTORY_REVISED"].includes(error);
@@ -113,7 +173,8 @@ async function backoff(db,table,job,now,error){
 }
 export async function run(env,{now=nowSec(),fetcher=fetch}={}){
   const db=env.EXTERNAL_DB,runId=crypto.randomUUID();
-  const detail={catalog:null,summaries:0,histories:0,errors:[]};
+  const detail={catalog:null,top:[],summaries:0,histories:0,settled:0,errors:[]};
+  const deadline=Date.now()+175000;
   let status="BLOCKED", lease=false;
   try{
     requireApproval(env);
@@ -121,15 +182,21 @@ export async function run(env,{now=nowSec(),fetcher=fetch}={}){
     const lock=await exec(db,"UPDATE external_meta SET value=? WHERE key='lease' AND CAST(value AS INTEGER)<?",String(now+240),now);
     if(!lock.meta?.changes)throw Error("RUN_ALREADY_ACTIVE");
     lease=true;status="OK";
+    try{detail.top=await topMovers(db,env,now,fetcher)}catch(e){detail.errors.push("top:"+message(e))}
     try{detail.catalog=await discover(db,env,now,fetcher)}catch(e){detail.errors.push("catalog:"+message(e))}
-    const summaries=await many(db,"SELECT j.*,e.kickoff FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? ORDER BY CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff LIMIT 6",now,now-3600);
+    await candidatesFromCurrent(db,now);
+    const summaries=await many(db,"SELECT j.*,e.kickoff FROM external_summary_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? ORDER BY CASE WHEN EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id) THEN 0 ELSE 1 END,CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff LIMIT 6",now,now-86400);
     for(const j of summaries){
+      if(Date.now()>deadline||detail.errors.some(e=>e.includes("SOURCE_COOLDOWN")))break;
       try{await summarize(db,env,j,now,fetcher);detail.summaries++}catch(e){detail.errors.push("summary:"+j.match_id+":"+message(e));await backoff(db,"external_summary_jobs",j,now,message(e));}
     }
-    const jobs=await many(db,"SELECT j.*,e.kickoff FROM external_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? AND COALESCE(j.last_error,'') NOT IN ('OPENING_CHANGED','OPENING_MISMATCH','IDENTITY_REVIEW','HISTORY_REVISED') ORDER BY CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff,j.operator_id LIMIT 10",now,now-3600);
+    await candidatesFromCurrent(db,now);
+    const jobs=await many(db,"SELECT j.*,e.kickoff FROM external_jobs j JOIN external_events e USING(match_id) WHERE j.next_due<=? AND e.quarantine IS NULL AND e.kickoff>? AND COALESCE(j.last_error,'') NOT IN ('OPENING_CHANGED','OPENING_MISMATCH','IDENTITY_REVIEW','HISTORY_REVISED') ORDER BY CASE WHEN EXISTS(SELECT 1 FROM external_candidates c WHERE c.match_id=j.match_id) THEN 0 ELSE 1 END,CASE WHEN j.last_ok IS NULL THEN 0 ELSE 1 END,e.kickoff,j.operator_id LIMIT 10",now,now-86400);
     for(const j of jobs){
+      if(Date.now()>deadline||detail.errors.some(e=>e.includes("SOURCE_COOLDOWN")))break;
       try{await history(db,env,j,now,fetcher);detail.histories++}catch(e){detail.errors.push("history:"+j.match_id+":"+j.operator_id+":"+message(e));await backoff(db,"external_jobs",j,now,message(e));}
     }
+    if(Date.now()<deadline&&!detail.errors.some(e=>e.includes("SOURCE_COOLDOWN")))try{detail.settled=await settle(db,env,now,fetcher)}catch(e){detail.errors.push("settlement:"+message(e))}
     if(detail.errors.length)status="PARTIAL";
   }catch(e){detail.errors.push(message(e));status=lease?"ERROR":"BLOCKED";}
   finally{
@@ -143,12 +210,15 @@ export default {
   async scheduled(_controller,env,ctx){ctx.waitUntil(run(env));},
   async fetch(req,env){
     const u=new URL(req.url);
-    if(req.method!=="GET")return json({error:"METHOD_NOT_ALLOWED"},405);
-    if(u.pathname==="/health"){
+    if(u.pathname==="/health"&&req.method==="GET"){
       await one(env.EXTERNAL_DB,"SELECT 1 AS ok");
-      return json({service:"sb-cutremur-external-v1",isolated:true,sourceApproved:env.SOURCE_APPROVED==="1",mode:env.SOURCE_APPROVED==="1"?"RESEARCH":"DISABLED"});
+      const last=await one(env.EXTERNAL_DB,"SELECT started_at,finished_at,status FROM external_runs ORDER BY started_at DESC LIMIT 1");
+      return json({service:"sb-cutremur-external-v1",isolated:true,sourceApproved:env.SOURCE_APPROVED==="1",mode:env.SOURCE_APPROVED==="1"?"RESEARCH":"DISABLED",lastRun:last});
     }
     if(!env.RESEARCH_TOKEN||req.headers.get("Authorization")!=="Bearer "+env.RESEARCH_TOKEN)return json({error:"UNAUTHORIZED"},401);
+    if(u.pathname==="/research/run"&&req.method==="POST")return json(await run(env));
+    if(req.method!=="GET")return json({error:"METHOD_NOT_ALLOWED"},405);
+    if(u.pathname==="/research/status")return json({events:await one(env.EXTERNAL_DB,"SELECT COUNT(*) AS n FROM external_events"),operators:await one(env.EXTERNAL_DB,"SELECT COUNT(*) AS n FROM external_operators"),quotes:await one(env.EXTERNAL_DB,"SELECT COUNT(*) AS n FROM external_quotes"),jobs:await one(env.EXTERNAL_DB,"SELECT COUNT(*) AS n FROM external_jobs"),detections:await one(env.EXTERNAL_DB,"SELECT COUNT(*) AS n FROM external_detections"),runs:await many(env.EXTERNAL_DB,"SELECT * FROM external_runs ORDER BY started_at DESC LIMIT 5")});
     if(u.pathname==="/research/operators")return json(await many(env.EXTERNAL_DB,"SELECT o.name,d.* FROM external_operator_dna d JOIN external_operators o USING(operator_id) ORDER BY first_shared DESC,operator_id"));
     if(u.pathname==="/research/events")return json(await many(env.EXTERNAL_DB,"SELECT e.match_id,e.home,e.away,e.kickoff,e.status,e.quarantine,d.operator_id,o.name,d.first_hit,d.discovered_at,d.side,d.fingerprint,d.quality FROM external_events e LEFT JOIN external_detections d USING(match_id) LEFT JOIN external_operators o USING(operator_id) ORDER BY e.kickoff DESC LIMIT 200"));
     if(u.pathname==="/research/graph"){
