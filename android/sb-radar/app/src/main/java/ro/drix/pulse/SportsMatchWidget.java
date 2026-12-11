@@ -24,7 +24,8 @@ public class SportsMatchWidget extends AppWidgetProvider{
    int bg=live?R.drawable.widget_score_live:dna?R.drawable.widget_score_dna:R.drawable.widget_score_extrem;
    if(!RadarSurface.transparent(c))bg=R.drawable.widget_score_solid;
    v.setInt(R.id.score_card,"setBackgroundResource",bg);
-   int accent=live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
+   boolean external="external".equals(s.section);
+   int accent=external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
    v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
@@ -40,7 +41,12 @@ public class SportsMatchWidget extends AppWidgetProvider{
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
    v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,hasTicket?0xffddf8e9:0xffb6c8d8);
-   v.setOnClickPendingIntent(R.id.score_card,RadarSurface.open(c,s.section,s.id));if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));return v;
+   PendingIntent open;
+   if(external){
+     Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+     open=PendingIntent.getActivity(c,0x5E000000|(s.id.hashCode()&0x00ffffff),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+   }else open=RadarSurface.open(c,s.section,s.id);
+   v.setOnClickPendingIntent(R.id.score_card,open);if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));return v;
  }
  private static void render(Context c,AppWidgetManager m,int id){
    List<SmartRadar.State> states=SmartRadar.widgetStates(c);int count=capacity(m,id),pages=Math.max(1,(states.size()+count-1)/count);
