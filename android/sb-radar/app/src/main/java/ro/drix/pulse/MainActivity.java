@@ -42,8 +42,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   LinearLayout nativeSplash;
   android.animation.AnimatorSet splashAnimator;
   LinearLayout nativeBottomTabs;
-  MatchCenterView matchCenterView;
-  boolean matchCenterShown=false;
   int routeGeneration=0;
   OrionResearchView orionResearchView;
   OrionWinterSleigh orionWinterSleigh;
@@ -52,7 +50,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   final TextView[] nativeTabGlyphs=new TextView[6];
   final TextView[] nativeTabLabels=new TextView[6];
   static final String[] NATIVE_ROUTES={"cutremur","live","orion","slip","roi","profile"};
-  static final String[] NATIVE_LABELS={"RADAR","DOSARE","ORION","SLIP","PORTOFEL","PROFIL"};
+  static final String[] NATIVE_LABELS={"RADAR","MECIURI","ORION","SLIP","PORTOFEL","PROFIL"};
   static final String[] NATIVE_GLYPHS={"〽","▤","✧","▤","▱","♙"};
   boolean nativeTabsVisible=false;
   String nativeActiveRoute="cutremur";
@@ -170,11 +168,10 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       }
       @Override public void onPageCommitVisible(WebView view,String url){
         super.onPageCommitVisible(view,url);
-        if(sportsMotion!=null&&isAppWebPage(url)&&nativeSportsView==null&&!matchCenterShown)sportsMotion.reveal(view);
+        if(sportsMotion!=null&&isAppWebPage(url)&&nativeSportsView==null)sportsMotion.reveal(view);
       }
       @Override public void onPageFinished(WebView view,String url){
         super.onPageFinished(view,url);
-        if(matchCenterShown)return;
         if(isAppWebPage(url)){
           if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
           orionWinterSleigh.capture(view);
@@ -189,10 +186,10 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
           view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);
           // A slow page may finish its JS setup after the HTML load event.
           view.postDelayed(()->{
-            if(!isFinishing()&&web==view&&!matchCenterShown){view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);}
+            if(!isFinishing()&&web==view){view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);}
           },380);
           view.postDelayed(()->{
-            if(!isFinishing()&&web==view&&!matchCenterShown){view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);}
+            if(!isFinishing()&&web==view){view.evaluateJavascript(NATIVE_NAV_SCRIPT,null);view.evaluateJavascript(NATIVE_UNIFIED_SCRIPT,null);}
           },1150);
           // If native navigation arrived from Admin, the destination document is
           // new. Its tab handler must select the requested screen after load.
@@ -203,7 +200,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
           if(destination!=null){
             final String selected=destination;final int generation=routeGeneration;
             view.postDelayed(()->{
-              if(!isFinishing()&&web==view&&!matchCenterShown&&generation==routeGeneration&&url.equals(view.getUrl())&&isAppWebPage(view.getUrl())){
+              if(!isFinishing()&&web==view&&generation==routeGeneration&&url.equals(view.getUrl())&&isAppWebPage(view.getUrl())){
                 view.evaluateJavascript("try{if(typeof tab==='function')tab('"+selected+"')}catch(e){}",null);
               }
             },450);
@@ -341,7 +338,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeBottomTabs.setBackgroundColor(0xff101923);
     for(int i=0;i<NATIVE_ROUTES.length;i++){
       final int n=i;
-      if("orion".equals(NATIVE_ROUTES[i])||"slip".equals(NATIVE_ROUTES[i]))continue;
+      if("live".equals(NATIVE_ROUTES[i])||"orion".equals(NATIVE_ROUTES[i])||"slip".equals(NATIVE_ROUTES[i]))continue;
       LinearLayout cell=new LinearLayout(this);
       cell.setOrientation(LinearLayout.VERTICAL);
       cell.setGravity(Gravity.CENTER);
@@ -364,7 +361,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       cell.setOnTouchListener((v,e)->{SportsMotion.press(v,e.getActionMasked());return false;});
       cell.setOnClickListener(v->{
         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-        if("live".equals(NATIVE_ROUTES[n]))showMatchCenter();else selectNativeTab(NATIVE_ROUTES[n]);
+        selectNativeTab(NATIVE_ROUTES[n]);
       });
       if("cutremur".equals(NATIVE_ROUTES[n]))cell.setOnLongClickListener(v->{
         if(!nativeTabsVisible)return false;
@@ -432,7 +429,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeSportsReturnSection=null;
     routeGeneration++;
     closeNativeMatch();
-    closeMatchCenter();
+    
     if("cutremur".equals(route)&&prefs.getBoolean("native_home_v24",true)&&!token(this).isEmpty()){
       if(orionWinterSleigh!=null&&isAppWebPage(web.getUrl()))orionWinterSleigh.capture(web);
       closeComposeCutremur();showComposeCutremur(null);return;
@@ -466,28 +463,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       });
   }
 
-  private void showMatchCenter(){
-    if(isFinishing()||nativeSurface==null||token(this).isEmpty())return;
-    if(matchCenterShown)return;
-    routeGeneration++;
-    closeNativeMatch();
-    if(sportsMotion!=null)sportsMotion.clear();
-    closeComposeCutremur();
-    if(orionWinterSleigh!=null)orionWinterSleigh.stop();
-    if(orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
-    matchCenterShown=true;nativeActiveRoute="live";renderNativeTabState();
-    web.setVisibility(View.GONE);web.onPause();
-    if(matchCenterView==null){matchCenterView=new MatchCenterView(this);nativeSurface.addView(matchCenterView,new FrameLayout.LayoutParams(-1,-1));}
-    matchCenterView.setVisibility(View.VISIBLE);matchCenterView.bringToFront();matchCenterView.setActive(isAppForeground());showNativeTabs(true);
-    if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
-    orionWinterSleigh.setCompact(true);if(isAppForeground())orionWinterSleigh.start(web);
-    hideNativeSplash();
-  }
-  private void closeMatchCenter(){
-    if(!matchCenterShown)return;
-    matchCenterShown=false;if(orionWinterSleigh!=null){orionWinterSleigh.stop();orionWinterSleigh.setCompact(false);}if(matchCenterView!=null){matchCenterView.setActive(false);matchCenterView.setVisibility(View.GONE);}
-    if(web!=null){web.setVisibility(View.VISIBLE);web.onResume();}
-  }
   private void showComposeCutremur(String eventId){showComposeCutremur(eventId,"monitor");}
   private void showComposeCutremur(String eventId,String initialSection){
     closeNativeMatch();
@@ -518,7 +493,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   private void showNativeMatch(String id,String deck){showNativeMatch(id,deck,"chart");}
   private void showNativeMatch(String id,String deck,String initialView){
-    if(isFinishing()||nativeMatchView!=null||matchCenterShown||token(this).isEmpty())return;
+    if(isFinishing()||nativeMatchView!=null||token(this).isEmpty())return;
     if(nativeSportsView==null&&!isCutremurPage(web.getUrl()))return;
     if(id==null||!id.matches("[0-9]{1,16}"))return;
     java.util.ArrayList<String> ids=new java.util.ArrayList<>();
@@ -573,7 +548,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     web.loadUrl(BASE+path);
   }
   private void showNativeTabs(boolean enabled){
-    if(matchCenterShown&&!enabled)return;
     nativeTabsVisible=enabled;
     if(!enabled&&orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(!enabled&&orionResearchView!=null){orionResearchView.setPollingActive(false);orionResearchView.setVisibility(View.GONE);}
@@ -583,7 +557,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void selectNativeTabFromWeb(String route){
-    if(matchCenterShown)return;
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE)return;
     for(String candidate:NATIVE_ROUTES)if(candidate.equals(route)){
       nativeActiveRoute=route;renderNativeTabState();return;
@@ -591,7 +564,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
 
   private void showOffline(){
-    if(matchCenterShown)return;
     closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();
@@ -602,7 +574,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   private void openIntent(Intent intent){
     nativeSportsReturnSection=null;
-    routeGeneration++;closeNativeMatch();closeMatchCenter();
+    routeGeneration++;closeNativeMatch();
     pendingOrionNotice=intent!=null&&OrionTicketNotifier.STAGE.equals(intent.getStringExtra("stage"))
         &&"orion".equals(intent.getStringExtra("tab"));
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
@@ -643,7 +615,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);acknowledgeAlert(i);if(web!=null)openIntent(i);}
   @Override public void onBackPressed(){
-    if(matchCenterShown){if(matchCenterView!=null&&matchCenterView.back())return;selectNativeTab("cutremur");return;}
     if(nativeMatchView!=null){closeNativeMatch();return;}
     if(nativeSportsView!=null){
       if(getOnBackPressedDispatcher().hasEnabledCallbacks())getOnBackPressedDispatcher().onBackPressed();
@@ -675,7 +646,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   @Override protected void onResume(){
     super.onResume();
     appForeground=true;
-    if(matchCenterShown&&matchCenterView!=null){matchCenterView.setActive(true);if(orionWinterSleigh!=null)orionWinterSleigh.start(web);}
     if((nativeSportsView!=null||nativeMatchView!=null)&&orionWinterSleigh!=null)orionWinterSleigh.startCached();
     if(orionResearchView!=null&&orionResearchView.getVisibility()==View.VISIBLE){
       orionResearchView.setPollingActive(true);
@@ -693,7 +663,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
   }
   @Override protected void onPause(){
     appForeground=false;
-    if(matchCenterView!=null)matchCenterView.setActive(false);
     if(orionWinterSleigh!=null)orionWinterSleigh.stop();
     if(orionResearchView!=null)orionResearchView.setPollingActive(false);
     pulseTimer.removeCallbacks(pulseTick);
@@ -702,7 +671,6 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     super.onPause();
   }
   @Override protected void onDestroy(){
-    if(matchCenterView!=null)matchCenterView.dispose();
     closeNativeMatch();
     if(sportsMotion!=null)sportsMotion.clear();
     closeComposeCutremur();

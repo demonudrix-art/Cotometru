@@ -476,7 +476,8 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
             }
         }
     }
-    LaunchedEffect(id,refresh){
+    LaunchedEffect(id,refresh,tab){
+        if(tab!=2)return@LaunchedEffect
         val target=id
         try{
             val d=request(a,"/api/breaking-news?event_id="+target)
