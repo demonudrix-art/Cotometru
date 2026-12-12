@@ -131,8 +131,16 @@ final class SmartRadar {
      p(c).edit().putString("externalRowsV2",accepted.toString()).putLong("externalAtV2",asOf).apply();
      if(payload.optBoolean("notifications_enabled",false)){
        long activated=payload.optLong("notification_activated_at",Long.MAX_VALUE);
-       for(JSONObject r:earliest.values()){
-         if(r.optLong("discovered_at")<activated)continue;
+       // Pick the first eligible discovery per fixture independently of the widget's
+       // earliest historical capture, which may predate notification activation.
+       Map<String,JSONObject> pending=new LinkedHashMap<>();
+       for(int i=0;i<accepted.length();i++){
+         JSONObject r=accepted.optJSONObject(i);
+         if(r==null||r.optLong("discovered_at")<activated||r.optLong("kickoff")*1000L<=now())continue;
+         String id=text(r,"match_id");JSONObject old=pending.get(id);
+         if(old==null||r.optLong("first_hit")<old.optLong("first_hit"))pending.put(id,r);
+       }
+       for(JSONObject r:pending.values()){
          Map<String,String> d=new HashMap<>();
          d.put("stage","CUTREMUR_EXTERNAL_INFO");d.put("source","ODDSPLOT");d.put("information_only","true");
          d.put("external_match_id",text(r,"match_id"));d.put("operator_id",text(r,"operator_id"));d.put("operator",text(r,"operator"));
