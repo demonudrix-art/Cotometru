@@ -64,6 +64,7 @@ public final class ExternalExtremeNotifier {
       // No app-specific quiet hours or age expiry; never alert for an already started match.
       if(hit<=0||found<hit||hit>now+60||found>now+60||hit>=kickoff||kickoff<=now){audit(c,id,"INVALID_OR_STARTED");return;}
       boolean delayed=found-hit>1200;
+      boolean early=kickoff-hit>36000L;
       if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){audit(c,id,"PERMISSION_BLOCKED");return;}
       NotificationManager nm=c.getSystemService(NotificationManager.class);
       if(nm==null||!nm.areNotificationsEnabled()){audit(c,id,"SYSTEM_NOTIFICATIONS_BLOCKED");return;}
@@ -80,11 +81,12 @@ public final class ExternalExtremeNotifier {
       PendingIntent pi=PendingIntent.getActivity(c,nid,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
       String body=d.getOrDefault("body","Observație 1X2 confirmată · OddsPlot");
       if(body.length()>250)body=body.substring(0,250);
+      if(early)body="⛔ DETECTAT >10h · "+((kickoff-hit)/3600L)+"h "+(((kickoff-hit)/60L)%60L)+"m înainte de start\n"+body;
       body+="\nAnomalie: "+timestamp(hit)+" · Descoperire: "+timestamp(found);
       if(delayed)body+="\nDescoperire tardivă · istoric verificat";
       Notification n=new Notification.Builder(c,CHANNEL)
         .setSmallIcon(android.R.drawable.ic_dialog_info)
-        .setContentTitle("CUTREMUR EXTREM EXTERN · "+operator+(delayed?" · TARDIV":""))
+        .setContentTitle((early?"⛔ ":"")+"CUTREMUR EXTREM EXTERN · "+operator+(delayed?" · TARDIV":""))
         .setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body))
         .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true)
         .setColor(0xff53c6ef).setCategory(Notification.CATEGORY_STATUS)

@@ -153,7 +153,10 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
         android.app.PendingIntent pi=android.app.PendingIntent.getActivity(this,nid,i,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);
         RemoteMessage.Notification n=message.getNotification();
         String body=d.getOrDefault("body",n!=null&&n.getBody()!=null?n.getBody():"Inversare extremă observată. Deschide fișa pentru detalii.");
-        String title=WinterNotice.title(WinterNotice.GIFT,"CUTREMUR EXTREM");
+        boolean early="true".equalsIgnoreCase(d.get("early_extreme"));
+        if(!early)try{long hit=java.time.Instant.parse(d.getOrDefault("detected_utc","")).toEpochMilli();long ko=java.time.Instant.parse(d.getOrDefault("kickoff_utc","")).toEpochMilli();early=ko-hit>36000000L;}catch(Exception ignored){}
+        if(early&&!body.contains("⛔ DETECTAT >10h"))body="⛔ DETECTAT >10h înainte de start\n"+body;
+        String title=WinterNotice.title(WinterNotice.GIFT,(early?"⛔ ":"")+"CUTREMUR EXTREM");
         android.app.Notification note=WinterNotice.decorate(new android.app.Notification.Builder(this,channel),WinterNotice.GIFT).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setContentIntent(WinterNotice.open(this,nid,"/app?tab=cutremur&cutremur=1&event_id="+event,title,body,WinterNotice.GIFT,pi)).setAutoCancel(true).build();
         nm.notify(nid,note);
         try{SmartRadar.received(this,d,body);}catch(Exception ignored){}

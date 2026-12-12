@@ -1027,6 +1027,8 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_
     val current=listOf("p1","px","p2").map{r.number(it)}
     PanelCard(Modifier.clickable{expanded=!expanded}.animateContentSize()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip("EXTREM · "+label,if(finished)Soft else Red);Spacer(Modifier.weight(1f));Text(dateTime(r.txt("kickoff_utc")),fontSize=10.sp,color=Soft)}
+        val hit=millis(r.txt("detected_utc"));val ko=millis(r.txt("kickoff_utc"))
+        if(hit>0&&ko-hit>36000000L)Chip("⛔ DETECTAT >10h · "+((ko-hit)/3600000L)+"h "+(((ko-hit)/60000L)%60)+"m",Red)
         MiniTeam(names[0],if(finished)number(r.number("home_score")) else "A",ClubColors[0]);MiniTeam(names[1],if(finished)number(r.number("away_score")) else "B",ClubColors[2])
         if(origin.all{it!=null}&&current.all{it!=null}){Text("Cote la detecție",fontSize=11.sp,color=Soft);OddsStrip(origin,current)}
         else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Scădere "+pct(r.number("drop")?.let{-it}),fontSize=14.sp,color=Green);Text("Creștere "+pct(r.number("rise")),fontSize=14.sp,color=Red)}

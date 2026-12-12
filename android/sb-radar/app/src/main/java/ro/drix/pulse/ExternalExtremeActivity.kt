@@ -216,6 +216,7 @@ class ExternalExtremeActivity:ComponentActivity(){
                         Text(family,modifier=Modifier.clip(RoundedCornerShape(7.dp)).background(familyColor.copy(alpha=.13f)).padding(horizontal=8.dp,vertical=4.dp),fontSize=10.sp,fontWeight=FontWeight.Bold,color=familyColor)
                         Spacer(Modifier.weight(1f));Text(exClock(first.optLong("kickoff"),true),fontSize=11.sp,color=ExMuted)
                     }
+                    EarlyExtremeTag(first)
                     Text(first.str("league"),fontSize=10.sp,color=ExMuted)
                     ExTeam(first.str("home"),"1")
                     ExTeam(first.str("away"),"2")
@@ -277,6 +278,7 @@ class ExternalExtremeActivity:ComponentActivity(){
                     Text(fingerprint(chosen.str("fingerprint")),fontSize=12.sp,fontWeight=FontWeight.Bold,color=familyColor)
                     Spacer(Modifier.weight(1f));Text(exClock(first.optLong("kickoff"),true),fontSize=12.sp,color=ExMuted)
                 }
+                EarlyExtremeTag(first)
                 Text(first.str("league"),fontSize=12.sp,color=ExMuted)
                 val reported=first.has("result_home")&&!first.isNull("result_home")&&!first.isNull("result_away")
                 Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -345,5 +347,14 @@ class ExternalExtremeActivity:ComponentActivity(){
                 Text(price(r.optDouble("p"+key)),fontSize=16.sp,color=ExText,fontWeight=FontWeight.Bold)
             }
         }
+    }
+}
+
+
+@Composable private fun EarlyExtremeTag(r:JSONObject){
+    val hit=r.optLong("first_hit");val kickoff=r.optLong("kickoff");val lead=kickoff-hit
+    if(hit>0&&lead>36000L){
+        val warning=Color(0xFFF18A95)
+        Text("⛔ DETECTAT >10h · "+(lead/3600L)+"h "+((lead/60L)%60L)+"m",modifier=Modifier.clip(RoundedCornerShape(7.dp)).background(warning.copy(alpha=.12f)).padding(horizontal=8.dp,vertical=5.dp),fontSize=11.sp,fontWeight=FontWeight.Bold,color=warning)
     }
 }
