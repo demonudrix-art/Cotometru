@@ -1497,6 +1497,9 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
                             }
                         }
                     }
+                    var allCoverageOpen by remember{mutableStateOf(false)}
+                    SmallAction(if(allCoverageOpen)"Restrânge acoperirea" else "Acoperire · toți cei "+coverage.size+" operatori",Modifier.fillMaxWidth()){allCoverageOpen=!allCoverageOpen}
+                    if(allCoverageOpen){ExternalOperatorCoverage(coverage)}
                     if(selectedCoverage!=null){
                         Text("Catalog: "+selectedCoverage.optInt("active_rows")+" premeci · istoric verificat "+selectedCoverage.optInt("history_checked")+"/"+selectedCoverage.optInt("history_jobs"),fontSize=11.sp,color=Soft)
                         val latest=selectedCoverage.optLong("latest_quote")
@@ -1889,6 +1892,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 ExternalSeismicPro(currentGraph,group.firstOrNull{it.optInt("operator_id")==graphOperator}?.txt("operator").orEmpty())
             }
         }
+        ExternalAllMatchOperators(r.txt("match_id"))
         Text("Mișcare raportată de sursă · nu este alertă Extrem.",fontSize=10.sp,color=Soft)
     }
 }
