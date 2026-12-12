@@ -23,13 +23,20 @@ import java.time.Instant
 @Composable internal fun ExternalSeismicPro(payload:JSONObject,operator:String){
     val points=remember(payload){
         val out=JSONArray()
-        val src=payload.optJSONArray("points")?:JSONArray()
-        for(i in 0 until src.length()){
-            val r=src.optJSONObject(i)?:continue
+        val byTime=java.util.TreeMap<Long,JSONObject>()
+        fun addPoint(r:JSONObject?){
+            if(r==null)return
             val ts=r.optLong("captured_at")
             val values=listOf("p1","px","p2").map{r.optDouble(it)}
-            if(ts>0&&values.all{it.isFinite()&&it>1})out.put(JSONObject().put("captured_utc",Instant.ofEpochSecond(ts).toString()).put("p1",values[0]).put("px",values[1]).put("p2",values[2]))
+            if(ts>0&&values.all{it.isFinite()&&it>1})byTime[ts]=JSONObject().put("captured_utc",Instant.ofEpochSecond(ts).toString()).put("p1",values[0]).put("px",values[1]).put("p2",values[2])
         }
+        val src=payload.optJSONArray("points")?:JSONArray()
+        for(i in 0 until src.length())addPoint(src.optJSONObject(i))
+        // Preserve the server's explicit anchors even when the series is downsampled.
+        addPoint(payload.optJSONObject("opening_point"))
+        addPoint(payload.optJSONObject("detection_point"))
+        addPoint(payload.optJSONObject("latest_point"))
+        byTime.values.forEach{out.put(it)}
         out
     }
     val hit=payload.optLong("first_hit")
