@@ -242,6 +242,11 @@ class ExternalExtremeActivity:ComponentActivity(){
                 Text("Operator DNA",fontSize=17.sp,fontWeight=FontWeight.Bold)
                 Text("Primele capturi · numai meciuri comune",fontSize=10.sp,color=ExMuted)
                 val dna=overview?.optJSONArray("dna")?.entries().orEmpty()
+                val coverage=overview?.optJSONArray("coverage")?.entries().orEmpty()
+                Text(coverage.size.toString()+" operatori în catalog · "+coverage.count{it.optInt("active_rows")>0}+" cu meciuri viitoare",fontSize=12.sp,color=ExBlue)
+                ExternalOperatorCoverage(coverage)
+                HorizontalDivider(color=ExMuted.copy(alpha=.2f))
+                Text("Confirmări istorice · numai cazuri validate",fontSize=12.sp,color=ExMuted)
                 if(dna.isEmpty())Text("Eșantion insuficient",fontSize=12.sp,color=ExMuted)
                 dna.forEach{r->
                     val shared=r.optInt("shared_matches")
@@ -321,6 +326,7 @@ class ExternalExtremeActivity:ComponentActivity(){
             }
             Text("Descoperit local "+exClock(chosen.optLong("discovered_at"))+" · OddsPlot",fontSize=10.sp,color=ExMuted)
         }}
+        item{ExCard{ExternalAllMatchOperators(first.str("match_id"))}}
     }
 }
 
@@ -356,5 +362,72 @@ class ExternalExtremeActivity:ComponentActivity(){
     if(hit>0&&lead>36000L){
         val warning=Color(0xFFF18A95)
         Text("⛔ DETECTAT >10h · "+(lead/3600L)+"h "+((lead/60L)%60L)+"m",modifier=Modifier.clip(RoundedCornerShape(7.dp)).background(warning.copy(alpha=.12f)).padding(horizontal=8.dp,vertical=5.dp),fontSize=11.sp,fontWeight=FontWeight.Bold,color=warning)
+    }
+}
+
+
+@Composable internal fun ExternalOperatorCoverage(coverage:List<JSONObject>){
+    if(coverage.isEmpty())Text("Catalog operatori indisponibil",fontSize=11.sp,color=ExMuted)
+    coverage.forEach{r->
+        val jobs=r.optInt("history_jobs");val checked=r.optInt("history_checked")
+        Row(Modifier.fillMaxWidth().padding(vertical=3.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f)){
+                Text(r.str("operator"),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+                Text(r.optInt("active_rows").toString()+" premeci · "+r.optInt("confirmations")+" confirmări istorice",fontSize=10.sp,color=ExMuted)
+                Text(if(r.optLong("latest_quote")>0)"Cotă: "+exClock(r.optLong("latest_quote"),true) else "Nicio cotă viitoare",fontSize=10.sp,color=ExMuted)
+            }
+            Text(if(jobs>0)"$checked/$jobs" else "—",fontSize=12.sp,color=ExBlue)
+        }
+        if(jobs>0)LinearProgressIndicator(progress={(checked.toFloat()/jobs).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(3.dp),color=ExBlue,trackColor=ExBlue.copy(alpha=.12f))
+    }
+}
+@Composable internal fun ExternalAllMatchOperators(matchId:String){
+    var open by remember(matchId){mutableStateOf(false)}
+    var data by remember(matchId){mutableStateOf<JSONObject?>(null)}
+    var problem by remember(matchId){mutableStateOf("")}
+    var book by remember(matchId){mutableStateOf("")}
+    var graph by remember(matchId){mutableStateOf<JSONObject?>(null)}
+    var graphProblem by remember(matchId){mutableStateOf("")}
+    LaunchedEffect(matchId,open){
+        if(!open||!matchId.matches(Regex("[A-Za-z0-9_-]{1,80}")))return@LaunchedEffect
+        while(true){
+            try{val result=externalRead("/mobile/v1/match-operators?match="+matchId);check(result.str("match_id")==matchId);data=result;problem=""}catch(e:CancellationException){throw e}catch(e:Exception){problem="Operatori indisponibili · ultima captură păstrată"}
+            delay(30000)
+        }
+    }
+    LaunchedEffect(matchId,book,open){
+        graph=null;graphProblem=""
+        if(!open||!book.matches(Regex("[0-9]{1,10}")))return@LaunchedEffect
+        try{val result=externalRead("/mobile/v1/mover-graph?match="+matchId+"&operator="+book);check(result.str("match_id")==matchId&&result.str("operator_id")==book);graph=result}catch(e:CancellationException){throw e}catch(e:Exception){graphProblem="Istoric indisponibil în D1"}
+    }
+    val rows=data?.optJSONArray("rows")?.entries().orEmpty()
+    TextButton(onClick={open=!open}){Text("Toți operatorii"+(if(rows.isNotEmpty())" · "+rows.size else "")+(if(open)"  ⌃" else "  ⌄"),color=ExBlue,fontWeight=FontWeight.Bold)}
+    if(open){
+        Text("Comparație cote · distinctă de cronologia confirmărilor",fontSize=11.sp,color=ExMuted)
+        if(problem.isNotBlank())Text(problem,fontSize=11.sp,color=ExAmber)
+        if(data==null&&problem.isBlank())Text("Se încarcă…",fontSize=11.sp,color=ExMuted)
+        rows.forEach{r->
+            val state=r.str("series_status")
+            val label=when(state){"EXTREME"->"Extrem confirmat";"HISTORY_VERIFIED"->"Istoric verificat";"CATALOG"->"Catalog · neverificat";"REVIEW"->"Integritate în revizuire";else->"Fără cote pentru acest meci"}
+            HorizontalDivider(color=ExMuted.copy(alpha=.15f))
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text(r.str("operator"),fontSize=14.sp,fontWeight=FontWeight.Bold,color=ExText)
+                    Text(label,fontSize=10.sp,color=if(state=="EXTREME")ExGreen else if(state=="REVIEW")ExAmber else ExMuted)
+                }
+                if(r.optBoolean("graph_available"))TextButton(onClick={book=if(book==r.str("operator_id"))"" else r.str("operator_id")}){Text(if(book==r.str("operator_id"))"Închide" else "Grafic",color=ExBlue)}
+            }
+            if(state!="UNAVAILABLE"&&state!="REVIEW"){
+                Text("Inițială: "+triple(r,"opening_"),fontSize=11.sp,color=ExMuted)
+                Text("Ultima: "+triple(r)+" · "+exClock(r.optLong("captured_at"),true),fontSize=12.sp,color=ExText)
+            }
+            if(book==r.str("operator_id")&&state!="REVIEW"){
+                val current=graph?.takeIf{it.str("operator_id")==book}
+                if(current!=null){
+                    Text(if(current.str("series_quality")=="CHECKED_HISTORY")"Istoric verificat" else "Capturi catalog · istoric parțial",fontSize=10.sp,color=ExMuted)
+                    ExternalSeismicPro(current,r.str("operator"))
+                }else Text(graphProblem.ifBlank{"Se încarcă graficul…"},fontSize=11.sp,color=ExMuted)
+            }
+        }
     }
 }
