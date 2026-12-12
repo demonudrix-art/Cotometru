@@ -18,7 +18,45 @@ import java.util.Map;
 /** External informational observation only. No Superbet ack, ticket, fullscreen or call. */
 public final class ExternalExtremeNotifier {
   private static final String CHANNEL="sb_radar_extrem_extern_v1";
+  private static final String ACK_URL="https://sb-cutremur-external-v1.drix-beast-xray.workers.dev/mobile/v1/notification-ack";
+  private static final String ACK_PREFIX="extrem_extern_pending_ack_v2_";
+  private static final java.util.concurrent.atomic.AtomicBoolean ACK_BUSY=new java.util.concurrent.atomic.AtomicBoolean(false);
+  private static final java.util.concurrent.ExecutorService ACK_EXEC=java.util.concurrent.Executors.newSingleThreadExecutor();
+  private static volatile long lastAckAttempt=0L;
   private ExternalExtremeNotifier(){}
+  // Acknowledgements are separate from notification delivery; retries never call notify().
+  static void flushReceipts(Context ctx){flushReceipts(ctx,false);}
+  private static void flushReceipts(Context ctx,boolean immediate){
+    Context c=ctx.getApplicationContext();
+    SharedPreferences p=c.getSharedPreferences(MainActivity.PREF_NAME,Context.MODE_PRIVATE);
+    String token=MainActivity.token(c);
+    if(token==null||token.isEmpty())return;
+    boolean pending=false;
+    for(String k:p.getAll().keySet())if(k.startsWith(ACK_PREFIX)){pending=true;break;}
+    if(!pending)return;
+    long now=android.os.SystemClock.elapsedRealtime();
+    if(!immediate&&lastAckAttempt>0&&now-lastAckAttempt<30000L)return;
+    if(!ACK_BUSY.compareAndSet(false,true))return;
+    lastAckAttempt=now;
+    ACK_EXEC.execute(()->{
+      try{
+        int sent=0;
+        for(Map.Entry<String,?> entry:p.getAll().entrySet()){
+          String k=entry.getKey();
+          if(!k.startsWith(ACK_PREFIX)||!(entry.getValue() instanceof String))continue;
+          if(sent++>=20)break;
+          String body=(String)entry.getValue();
+          try{
+            org.json.JSONObject receipt=new org.json.JSONObject(body);
+            if(!receipt.optString("local_device_id").equals(p.getString("device_id","")))continue;
+            receipt.remove("local_device_id");
+            String result=MainActivity.readHttp(ACK_URL,token,receipt.toString());
+            if(new org.json.JSONObject(result).optBoolean("ok",false)&&body.equals(p.getString(k,"")))p.edit().remove(k).apply();
+          }catch(Exception e){android.util.Log.w("SB_Radar_External","External receipt pending retry");}
+        }
+      }finally{ACK_BUSY.set(false);}
+    });
+  }
   // Preserve the RC65 cleanup hook; never clear the new OddsPlot channel.
   static void clearRetired(Context ctx){
     NotificationManager nm=ctx.getSystemService(NotificationManager.class);
@@ -34,6 +72,7 @@ public final class ExternalExtremeNotifier {
     RadarSurface.publish(ctx);
   }
   public static void ensureChannel(Context c){
+    flushReceipts(c);
     NotificationManager nm=c.getSystemService(NotificationManager.class);
     if(nm==null||nm.getNotificationChannel(CHANNEL)!=null)return;
     NotificationChannel ch=new NotificationChannel(CHANNEL,"Cutremur Extrem Extern",NotificationManager.IMPORTANCE_HIGH);
@@ -91,9 +130,19 @@ public final class ExternalExtremeNotifier {
         .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true)
         .setColor(0xff53c6ef).setCategory(Notification.CATEGORY_STATUS)
         .setVisibility(Notification.VISIBILITY_PRIVATE).build();
+      org.json.JSONObject receipt=new org.json.JSONObject();
+      receipt.put("match_id",id);
+      receipt.put("operator_id",Long.parseLong(book));
+      receipt.put("first_hit",hit);
+      receipt.put("local_device_id",p.getString("device_id",""));
+      boolean vibration=ch.shouldVibrate();
+      receipt.put("status",vibration?"APP_POSTED_VIBRATION_CONFIGURED":"APP_POSTED_VIBRATION_DISABLED");
       nm.notify(nid,n);
-      p.edit().putBoolean(key,true).apply();
-      audit(c,id,ch.shouldVibrate()?"POSTED_VIBRATION_CONFIGURED":"POSTED_VIBRATION_DISABLED");
+      // Persist the dedup marker and receipt in the same preference transaction.
+      boolean saved=p.edit().putBoolean(key,true).putString(ACK_PREFIX+id,receipt.toString()).commit();
+      if(!saved)android.util.Log.w("SB_Radar_External","External receipt persistence failed");
+      audit(c,id,vibration?"POSTED_VIBRATION_CONFIGURED":"POSTED_VIBRATION_DISABLED");
+      flushReceipts(c,true);
     }catch(Exception e){android.util.Log.w("SB_Radar_External","External notification ignored",e);}
   }
 }

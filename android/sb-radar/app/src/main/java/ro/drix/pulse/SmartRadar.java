@@ -115,6 +115,7 @@ final class SmartRadar {
    return r!=null&&text(r,"match_id").matches("[A-Za-z0-9_-]{1,80}")&&text(r,"operator_id").matches("[0-9]{1,10}")&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&r.optLong("kickoff",0)>0&&r.optLong("first_hit",0)>0;
  }
  static void acceptExternal(Context c,JSONObject payload){
+   ExternalExtremeNotifier.flushReceipts(c);
    try{
      if(!"ODDSPLOT".equals(text(payload,"source")))return;
      long asOf=payload.optLong("as_of",0)*1000L;
