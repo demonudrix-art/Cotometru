@@ -172,7 +172,7 @@ class ExternalExtremeActivity:ComponentActivity(){
             val enter=remember{Animatable(if(SportsMotion.enabled(activity))0f else 1f)}
             LaunchedEffect(Unit){enter.animateTo(1f,tween(300,easing=androidx.compose.animation.core.CubicBezierEasing(.18f,.83f,.2f,1f)))}
             Box(Modifier.fillMaxSize().graphicsLayer{alpha=.65f+.35f*enter.value;translationX=(1f-enter.value)*26.dp.toPx();scaleX=.98f+.02f*enter.value;scaleY=scaleX}){
-                ExternalMatchDetail(selected,chosen,graph?.takeIf{it.optString("match_id")==selectedId&&it.optString("operator_id")==selectedOp},graphError,{expanded=""},{selectedBook=it},{revision++})
+                ExternalMatchDetail(selected,chosen,graph?.takeIf{it.optString("match_id")==selectedId&&it.optString("operator_id")==selectedOp},graphError,receipts.firstOrNull{it.str("match_id")==selectedId},{expanded=""},{selectedBook=it},{revision++})
             }
         }
         return
@@ -329,7 +329,7 @@ class ExternalExtremeActivity:ComponentActivity(){
 @Composable private fun ExMetric(label:String,value:String,modifier:Modifier){
     ExternalSportsMetric(label,value.ifBlank{"—"},modifier)
 }
-@Composable private fun ExternalMatchDetail(group:List<JSONObject>,chosen:JSONObject,graph:JSONObject?,error:String,back:()->Unit,select:(String)->Unit,refresh:()->Unit){
+@Composable private fun ExternalMatchDetail(group:List<JSONObject>,chosen:JSONObject,graph:JSONObject?,error:String,receipt:JSONObject?,back:()->Unit,select:(String)->Unit,refresh:()->Unit){
     val first=group.first()
     val tabs=listOf("Rezumat","Cote","Formă","H2H")
     var tab by remember(first.str("match_id")){mutableStateOf("Rezumat")}
@@ -353,10 +353,12 @@ class ExternalExtremeActivity:ComponentActivity(){
                                 ExDelta("Scădere · "+down,chosen.optDouble("opening_"+down),chosen.optDouble("p"+down),ExGreen,Modifier.weight(1f))
                                 ExDelta("Creștere · "+up,chosen.optDouble("opening_"+up),chosen.optDouble("p"+up),ExAmber,Modifier.weight(1f))
                             }
+                            Text("Prima captură → la detecție",fontSize=11.sp,color=ExMuted)
                             ExOdds(chosen)
                             Text("Anomalie "+exClock(chosen.optLong("first_hit"))+" · detectată "+exClock(chosen.optLong("discovered_at")),fontSize=11.sp,color=ExMuted)
-                            TextButton(onClick={tab="Cote"}){Text("Vezi graficul complet ›",color=ExBlue,fontWeight=FontWeight.Bold)}
+                            TextButton(onClick={tab="Cote"},contentPadding=PaddingValues(horizontal=0.dp,vertical=2.dp)){Text("Vezi graficul complet ›",color=ExBlue,fontWeight=FontWeight.Bold)}
                         }}
+                        if(receipt!=null&&receipt.optDouble("stake_lei")==50.0)item{ExternalSportsReceipt(receipt,Instant.now().epochSecond){tab="Cote"}}
                         if(!first.isNull("live_corners_home")&&!first.isNull("live_corners_away")&&exLive(first))item{ExCard{
                             Text("Statistici LIVE",fontSize=16.sp,fontWeight=FontWeight.Bold)
                             Row(verticalAlignment=Alignment.CenterVertically){Text("Cornere",fontSize=13.sp,color=ExMuted,modifier=Modifier.weight(1f));Text(first.str("live_corners_home")+" – "+first.str("live_corners_away"),fontSize=16.sp,fontWeight=FontWeight.Bold)}
