@@ -60,19 +60,19 @@ internal object SportsVisual {
             Text(league.ifBlank{"Fotbal"},fontSize=11.sp,fontWeight=FontWeight.Medium,color=SportsVisual.muted,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(whenText,fontSize=11.sp,color=SportsVisual.muted)
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(6.dp)){
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                homeMark()
-                Text(home,fontSize=16.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)
+                Box(Modifier.height(44.dp),contentAlignment=Alignment.Center){homeMark()}
+                Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(home,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
             }
-            Column(Modifier.weight(1.05f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+            Column(Modifier.weight(1.05f).padding(top=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text(phase,fontSize=10.sp,fontWeight=FontWeight.Bold,color=if(live)SportsVisual.green else SportsVisual.text,textAlign=TextAlign.Center,maxLines=2)
                 val score=if(homeScore!=null&&awayScore!=null)homeScore+" – "+awayScore else if(phase=="PROGRAMAT")"VS" else "—"
                 AnimatedContent(targetState=score,label="Shared match score"){s->Text(s,fontSize=34.sp,fontWeight=FontWeight.Bold,color=SportsVisual.text,maxLines=1)}
             }
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                awayMark()
-                Text(away,fontSize=16.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)
+                Box(Modifier.height(44.dp),contentAlignment=Alignment.Center){awayMark()}
+                Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(away,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
             }
         }
         if(progress!=null)LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(4.dp),color=SportsVisual.green,trackColor=Color.White.copy(alpha=.16f))
