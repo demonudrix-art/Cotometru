@@ -127,10 +127,10 @@ class ExternalExtremeActivity:ComponentActivity(){
         }
     }
     val rows=overview?.optJSONArray("rows")?.entries().orEmpty()
-    val now=overview?.optLong("as_of")?:Instant.now().epochSecond
+    val now=Instant.now().epochSecond
     val groups=rows.groupBy{it.str("match_id")}.values.map{it.sortedBy{r->r.optLong("first_hit")}}.filter{it.isNotEmpty()}
-    val current=groups.filter{it.first().optLong("kickoff")>now||exLive(it.first())}
-    val history=groups.filter{it.first().optLong("kickoff")<=now&&!exLive(it.first())}
+    val current=groups.filter{externalObservationActive(it.first(),now)}
+    val history=groups.filter{!externalObservationActive(it.first(),now)}
     val selected=groups.firstOrNull{it.first().str("match_id")==expanded}
     val chosen=selected?.firstOrNull{it.str("operator_id")==selectedBook}?:selected?.firstOrNull()
     val selectedId=chosen?.str("match_id").orEmpty()
@@ -175,8 +175,8 @@ class ExternalExtremeActivity:ComponentActivity(){
                     Spacer(Modifier.weight(1f));Text(exClock(last?.optLong("finished_at")?:0),fontSize=10.sp,color=ExMuted)
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    ExMetric("Extrem active",if(overview==null)"—" else counts?.str("active_extreme_matches")?.ifBlank{current.size.toString()}?:current.size.toString(),Modifier.weight(1f))
-                    ExMetric("Confirmări",if(overview==null)"—" else counts?.str("active_confirmations")?.ifBlank{current.sumOf{it.size}.toString()}?:current.sumOf{it.size}.toString(),Modifier.weight(1f))
+                    ExMetric("Extrem active",if(overview==null)"—" else current.size.toString(),Modifier.weight(1f))
+                    ExMetric("Confirmări",if(overview==null)"—" else current.sumOf{it.size}.toString(),Modifier.weight(1f))
                     ExMetric("Operatori",counts?.str("operators").orEmpty(),Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -209,7 +209,7 @@ class ExternalExtremeActivity:ComponentActivity(){
             }
         }
         if(section!="Operatori"){
-            val paperVisible=receipts.filter{if(section=="Arhivă")it.optLong("kickoff")<=now&&!exLive(it) else if(section=="Active")it.optLong("kickoff")>now||exLive(it) else true}
+            val paperVisible=receipts.filter{if(section=="Arhivă")!externalObservationActive(it,now) else if(section=="Active")externalObservationActive(it,now) else true}
             if(paperVisible.isNotEmpty())item{Text("Simulări · 50 lei virtuali",fontSize=15.sp,fontWeight=FontWeight.Bold,color=ExText)}
             items(paperVisible,key={"paper:"+it.str("match_id")}){r->ExternalSportsReceipt(r,now){expanded=r.str("match_id");selectedBook=r.str("operator_id");section="Toate"}}
         }
