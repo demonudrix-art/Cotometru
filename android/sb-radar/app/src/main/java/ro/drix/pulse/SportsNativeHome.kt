@@ -1852,7 +1852,12 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     val state=r.txt("result_status").ifBlank{"PENDING"}
     val mapped=externalSportsRow(r,now).put("stake_lei",50)
     if(!r.isNull("result_home")&&!r.isNull("result_away"))mapped.put("home90",r.optInt("result_home")).put("away90",r.optInt("result_away"))
-    VirtualReceipt(mapped,null,"EXTREM EXTERN",DnaBlue,r.txt("selection"),r.number("odds"),state,meta="OddsPlot · "+r.txt("operator"),footer="Observație virtuală înregistrată înainte de start. Fără tranzacții reale.",compact=true,allowSuperbet=false,onOpen=onOpen)
+    val live=if(r.txt("status")=="LIVE"&&!r.isNull("live_home")&&!r.isNull("live_away")&&r.optLong("score_observed_at")>0)JSONObject()
+        .put("home_score",r.optInt("live_home")).put("away_score",r.optInt("live_away"))
+        .put("minute",r.opt("live_minute")).put("period",r.txt("live_period"))
+        .put("live_utc",Instant.ofEpochSecond(r.optLong("score_observed_at")).toString())
+        .put("kickoff_utc",mapped.txt("kickoff_utc")) else null
+    VirtualReceipt(mapped,live,"EXTREM EXTERN",DnaBlue,r.txt("selection"),r.number("odds"),state,meta="OddsPlot · "+r.txt("operator")+(if(live!=null)" · Scor "+r.txt("score_source") else ""),footer="Observație virtuală înregistrată înainte de start. Fără tranzacții reale.",compact=true,allowSuperbet=false,onOpen=onOpen)
 }
 
 
