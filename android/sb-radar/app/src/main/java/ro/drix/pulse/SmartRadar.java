@@ -179,7 +179,7 @@ final class SmartRadar {
      for(int i=0;i<paper.length();i++){JSONObject r=paper.optJSONObject(i);if(externalValid(r))receipts.put(text(r,"match_id"),r);}
      Map<String,JSONObject> first=new LinkedHashMap<>();Map<String,Integer> counts=new HashMap<>();
      for(int i=0;i<a.length();i++){
-       JSONObject r=a.optJSONObject(i);if(!externalValid(r)||r.optLong("kickoff")*1000L<now()-14400000L||Arrays.asList("FINISHED","CANCELLED","POSTPONED").contains(text(r,"status"))||externalSettlementValid(receipts.get(text(r,"match_id"))))continue;
+       JSONObject r=a.optJSONObject(i);if(!externalValid(r)||r.optLong("kickoff")*1000L<now()-14400000L||Arrays.asList("FINISHED","CANCELLED","CANCELED","POSTPONED","ABANDONED","MARKET_SETTLED").contains(text(r,"status"))||Arrays.asList("WIN","LOSS","VOID").contains(text(receipts.get(text(r,"match_id")),"result_status")))continue;
        String id=text(r,"match_id");counts.put(id,counts.getOrDefault(id,0)+1);
        JSONObject old=first.get(id);if(old==null||r.optLong("first_hit")<old.optLong("first_hit"))first.put(id,r);
      }
@@ -204,14 +204,7 @@ final class SmartRadar {
        if(receipt!=null&&"PENDING".equals(text(receipt,"result_status"))&&Double.isFinite(receipt.optDouble("odds",Double.NaN))&&receipt.optDouble("stake_lei")==50)x.ticketLine="Virtual · "+text(receipt,"selection")+" @ "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",receipt.optDouble("odds"))+" · 50 lei";
        x.contextLine=x.detail+" · Cote OddsPlot"+("LIVE".equals(x.mode)?" · Scor "+text(r,"score_source"):"");out.add(x);
      }
-     if(fresh)for(JSONObject r:receipts.values()){
-       if(!externalSettlementValid(r)||!recent(r.optLong("score_observed_at")*1000L,3600000L))continue;
-       State x=new State();x.section="external";x.id=text(r,"match_id");x.externalOperator=text(r,"operator_id");x.fixture=text(r,"home")+" – "+text(r,"away");
-       boolean win="WIN".equals(text(r,"result_status"));x.mode=win?"FINAL_WIN":"FINAL_LOSS";x.title="EXTREM EXTERN · "+text(r,"result_status");x.value=pair(r,"result_home","result_away");x.valueLabel="Final";x.stamp="FINAL";
-       x.observed=r.optLong("score_observed_at")*1000L;
-       x.ticketLine="Virtual · 50 lei @ "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",r.optDouble("odds"))+" · "+String.format(Locale.forLanguageTag("ro-RO"),"%+.2f lei",r.optDouble("virtual_net_lei"));
-       x.contextLine=text(r,"operator")+" · Scor verificat · "+clock(x.observed);out.add(x);
-     }
+
    }catch(Exception ignored){}
    return out;
  }
@@ -219,8 +212,8 @@ final class SmartRadar {
    List<JSONObject> eligible=new ArrayList<>();Set<String> seen=new HashSet<>();
    SharedPreferences pref=p(c);boolean fresh=recent(pref.getLong("liveAt",0),180000L)&&!pref.getBoolean("error",false);
    JSONArray a=rows(c);JSONObject notice=event(c);String stage=text(notice,"stage");
-   for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(!isExtreme(r)||terminal(r)||time(text(r,"kickoff_utc"))<=0)continue;
-     if(recent(notice.optLong("at",0),1800000L)&&Arrays.asList("PAPER_WIN","PAPER_LOSS").contains(stage)&&text(notice,"id").equals(text(r,"event_id")))continue;
+   for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(!isExtreme(r)||terminal(r)||Arrays.asList("WIN","LOSS","VOID").contains(text(r,"result_status"))||time(text(r,"kickoff_utc"))<=0)continue;
+     if(Arrays.asList("PAPER_WIN","PAPER_LOSS").contains(stage)&&text(notice,"id").equals(text(r,"event_id")))continue;
      if(seen.add(text(r,"event_id")+"|"+text(r,"kickoff_utc")+"|"+text(r,"source")))eligible.add(r);
    }
    eligible.sort(Comparator.comparingInt((JSONObject r)->fresh&&live(r)?0:time(text(r,"kickoff_utc"))<=now()?1:2).thenComparingLong(r->time(text(r,"kickoff_utc"))));
@@ -236,12 +229,20 @@ final class SmartRadar {
    }
    int own=states.size();
    List<State> external=externalStates(c);states.addAll(external);
+   // Widget shows live observations first, then scheduled observations and only upcoming ranking entries.
+   states.sort(Comparator.comparingInt((State s)->"LIVE".equals(s.mode)?0:"SCHEDULED".equals(s.mode)?1:2));
    Set<String> existing=new HashSet<>();for(State x:states)existing.add(x.id);
    if(RadarSurface.fresh(c)){
-     JSONArray ranks=RadarSurface.rows(c);
-     for(int i=0;i<Math.min(3,ranks.length());i++){State x=topState(c,i);if(!x.id.isEmpty()&&existing.add(x.id))states.add(x);}
+     JSONArray ranks=RadarSurface.rows(c);int added=0;
+     for(int i=0;i<ranks.length()&&added<3;i++){
+       JSONObject row=ranks.optJSONObject(i);
+       if(row==null||time(text(row,"kickoff"))<=now())continue;
+       State x=topState(c,i);if(!x.id.isEmpty()&&existing.add(x.id)){states.add(x);added++;}
+     }
    }
-   if(states.isEmpty())states.add(current(c));
+   if(states.isEmpty()){
+     State idle=new State();idle.mode="IDLE";idle.title="SB RADAR · MONITORIZARE";idle.fixture="Niciun meci activ";idle.value="—";idle.valueLabel="";idle.stamp="";idle.detail=fresh?"Monitorizare internă activă":"Sincronizare în așteptare";states.add(idle);
+   }
    for(State x:states){if(!"external".equals(x.section))x.contextLine=(fresh&&own>0?"Extrem "+own:"")+(!external.isEmpty()?(fresh&&own>0?" · ":"")+"Extern "+external.size():"");if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":"SCHEDULED".equals(x.mode)?"Start":"Stare";}
    return states;
  }
