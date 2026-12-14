@@ -134,8 +134,8 @@ class ExternalExtremeActivity:ComponentActivity(){
     var graph by remember{mutableStateOf<JSONObject?>(null)}
     var graphError by remember{mutableStateOf("")}
     var section by remember{mutableStateOf("Meciuri")}
-    var matchFilter by remember{mutableStateOf("Active")}
-    var receiptFilter by remember{mutableStateOf("LIVE")}
+    var matchFilter by remember{mutableStateOf("Toate")}
+    var receiptFilter by remember{mutableStateOf("Toate")}
     var byOperator by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     val tabs=listOf("Meciuri","Radar","Simulări","Operatori")
@@ -150,8 +150,8 @@ class ExternalExtremeActivity:ComponentActivity(){
     val rows=overview?.optJSONArray("rows")?.entries().orEmpty()
     val now=Instant.now().epochSecond
     val groups=rows.groupBy{it.str("match_id")}.values.map{it.sortedBy{r->r.optLong("first_hit")}}.filter{it.isNotEmpty()}
-    val current=groups.filter{externalObservationActive(it.first(),now)}
-    val history=groups.filter{!externalObservationActive(it.first(),now)}
+    val current=groups.filter{externalObservationActive(it.first(),now)}.sortedWith(compareBy<List<JSONObject>>{if(exLive(it.first()))0 else 1}.thenBy{it.first().optLong("kickoff")})
+    val history=groups.filter{!externalObservationActive(it.first(),now)}.sortedByDescending{it.first().optLong("kickoff")}
     val selected=groups.firstOrNull{it.first().str("match_id")==expanded}
     val chosen=selected?.firstOrNull{it.str("operator_id")==selectedBook}?:selected?.firstOrNull()
     val selectedId=chosen?.str("match_id").orEmpty()
@@ -189,20 +189,27 @@ class ExternalExtremeActivity:ComponentActivity(){
         Text("Cutremur Extrem Extern",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ExText)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             ExMetric("Active",if(overview==null)"—" else current.size.toString(),Modifier.weight(1f))
-            ExMetric("Confirmări",if(overview==null)"—" else current.sumOf{it.size}.toString(),Modifier.weight(1f))
+            ExMetric("Arhivă",if(overview==null)"—" else history.size.toString(),Modifier.weight(1f))
             ExMetric("Operatori",counts?.str("operators").orEmpty(),Modifier.weight(1f))
         }
+        Text(if(overview==null)"Sincronizare…" else rows.size.toString()+" confirmări totale · "+(if(fresh)"Actualizat "+exClock(last?.optLong("finished_at")?:0) else "Ultimele date disponibile"),fontSize=10.sp,color=ExMuted)
         if(error.isNotBlank())Text("Ultima captură · "+error,color=ExAmber,fontSize=10.sp)
         ExternalSportsSegments(tabs,section){section=it}
         ExGlide(section,tabs,Modifier.weight(1f)){page->
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                 when(page){
                     "Meciuri"->{
-                        item{ExternalSportsSegments(listOf("Active","Arhivă"),matchFilter){matchFilter=it}}
-                        val visible=if(matchFilter=="Active")current else history
-                        if(visible.isEmpty())item{ExCard{Text(if(overview==null)"Se încarcă…" else "Niciun meci în această secțiune",fontSize=15.sp,color=ExMuted)}}
+                        item{ExternalSportsSegments(listOf("Toate","Active","Arhivă"),matchFilter){matchFilter=it}}
+                        val visible=when(matchFilter){"Active"->current;"Arhivă"->history;else->current+history}
+                        if(overview!=null&&current.isEmpty()&&matchFilter!="Arhivă")item{ExCard{
+                            Text("Niciun cutremur activ",fontSize=14.sp,fontWeight=FontWeight.Bold)
+                            Text("Detecțiile finalizate rămân în arhivă. Monitorizarea continuă.",fontSize=11.sp,color=ExMuted)
+                            if(matchFilter=="Active"&&history.isNotEmpty())TextButton(onClick={matchFilter="Arhivă"}){Text("Vezi arhiva · "+history.size+" meciuri ›",color=ExBlue)}
+                        }}
+                        if(visible.isEmpty()&&(overview==null||current.isNotEmpty()||matchFilter=="Arhivă"))item{ExCard{Text(if(overview==null)"Se încarcă…" else "Niciun meci în această secțiune",fontSize=15.sp,color=ExMuted)}}
                         items(visible,key={it.first().str("match_id")}){group->
                             val first=group.first()
+                            if(matchFilter=="Toate"&&(group==visible.firstOrNull()||group==history.firstOrNull()))Text(if(externalObservationActive(first,now))"MECIURI ACTIVE" else "ARHIVĂ · "+history.size+" meciuri",fontSize=11.sp,fontWeight=FontWeight.Bold,color=ExMuted,modifier=Modifier.padding(vertical=4.dp))
                             ExCard(Modifier.sportsTap{expanded=first.str("match_id");selectedBook=first.str("operator_id")}){
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     Text(first.str("league"),fontSize=11.sp,color=ExMuted,modifier=Modifier.weight(1f))
@@ -234,14 +241,18 @@ class ExternalExtremeActivity:ComponentActivity(){
                             Text("Registru virtual · 50 lei",fontSize=16.sp,fontWeight=FontWeight.Bold)
                             ExternalSportsPerformance(overview?.optJSONObject("performance"))
                         }}
-                        item{ExternalSportsSegments(listOf("LIVE","Programate","Istoric"),receiptFilter){receiptFilter=it}}
-                        val visible=receipts.filter{r->when(receiptFilter){
-                            "LIVE"->r.optLong("kickoff")<=now&&externalObservationActive(r,now)
-                            "Programate"->r.optLong("kickoff")>now&&externalObservationActive(r,now)
-                            else->!externalObservationActive(r,now)
+                        item{ExternalSportsSegments(listOf("Toate","LIVE","Programate","Istoric"),receiptFilter){receiptFilter=it}}
+                        fun category(r:JSONObject)=when{!externalObservationActive(r,now)->"Istoric";r.optLong("kickoff")>now->"Programate";else->"LIVE"}
+                        val categories=listOf("LIVE","Programate","Istoric")
+                        val visible=receipts.filter{receiptFilter=="Toate"||category(it)==receiptFilter}.sortedWith(compareBy<JSONObject>{categories.indexOf(category(it))}.thenByDescending{it.optLong("kickoff")})
+                        if(visible.isEmpty())item{ExCard{
+                            Text(if(overview==null)"Se încarcă simulările…" else "Nicio simulare în această secțiune",fontSize=13.sp,color=ExMuted)
+                            if(receiptFilter!="Toate"&&receipts.isNotEmpty())TextButton(onClick={receiptFilter="Toate"}){Text("Vezi toate simulările ›",color=ExBlue)}
                         }}
-                        if(visible.isEmpty())item{ExCard{Text("Nicio simulare în această secțiune",fontSize=13.sp,color=ExMuted)}}
-                        items(visible,key={"paper:"+it.str("match_id")}){r->ExternalSportsReceipt(r,now){expanded=r.str("match_id");selectedBook=r.str("operator_id")}}
+                        items(visible,key={"paper:"+it.str("match_id")}){r->
+                            if(receiptFilter=="Toate"&&r==visible.firstOrNull{category(it)==category(r)})Text(category(r).uppercase(Locale.ROOT),fontSize=11.sp,fontWeight=FontWeight.Bold,color=ExMuted,modifier=Modifier.padding(vertical=4.dp))
+                            ExternalSportsReceipt(r,now){expanded=r.str("match_id");selectedBook=r.str("operator_id")}
+                        }
                     }
                     "Operatori"->{
                         item{ExCard{
