@@ -187,7 +187,23 @@ object SportsNativeHome {
             while(true){radarLive=RadarSurface.enabled(activity);nowBarState=RadarSurface.diagnostic(activity);kotlinx.coroutines.delay(3000)}
         }
     }
-    val hItems=health?.optJSONArray("items")?.objs().orEmpty()
+    // Retired editorial services may remain in older server health payloads.
+    // Use the same filtered list for cards, indicators and warning counts.
+    val hItems=health?.optJSONArray("items")?.objs().orEmpty().filterNot { item ->
+        val key=item.txt("key").lowercase(Locale.ROOT)
+        val label=item.txt("label").lowercase(Locale.ROOT)
+        item.has("enabled") && !item.optBoolean("enabled",true) ||
+            item.has("active") && !item.optBoolean("active",true) ||
+            item.optBoolean("retired",false) ||
+            label.startsWith("dosare") || label.startsWith("dosar ") ||
+            label.contains("news intelligence") || label.contains("market dna") ||
+            label.contains("puls v5") || label.startsWith("orion") ||
+            key.startsWith("dossier") || key.startsWith("dosar") ||
+            key.startsWith("editorial") || key.startsWith("news") ||
+            key.startsWith("orion") || key.startsWith("market_dna") ||
+            key.startsWith("market-dna") || key.startsWith("puls_v5") ||
+            key.startsWith("puls-v5")
+    }
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
     fun open(p:String){if(p in listOf("top3","extrem","calendar"))selectPage(p) else if(p!="monitor")navigate(p)}
