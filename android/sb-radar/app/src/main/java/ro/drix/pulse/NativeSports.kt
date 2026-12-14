@@ -284,31 +284,19 @@ private fun safeColor(v:String,fallback:Color):Color {
     val scoreText=if(score?.length()==2) score.optString(0)+" – "+score.optString(1) else if(status=="SCHEDULED") "VS" else "—"
     val state=when(status){"LIVE"->"LIVE "+(h?.str("minute").orEmpty()).let{if(it.isBlank())"" else it+"′"};"HALFTIME"->"PAUZĂ";"FINAL"->"FINAL";"SCHEDULED"->"PROGRAMAT";"POSTPONED"->"AMÂNAT";"SUSPENDED"->"SUSPENDAT";"CANCELLED","CANCELED"->"ANULAT";else->"NECONFIRMAT"}
     var delta by remember { mutableFloatStateOf(0f) }
-    Column(Modifier.fillMaxWidth().clip(Shape).background(SportsVisual.hero(safeColor(home?.str("color").orEmpty(),Color(0xFF63303E)),safeColor(away?.str("color").orEmpty(),Color(0xFF253E60)))).pointerInput(step){
-        detectHorizontalDragGestures(onDragStart={delta=0f},onDragEnd={if(abs(delta)>85f)step(if(delta<0)1 else -1);delta=0f},onDragCancel={delta=0f}){_,amount->delta+=amount}
-    }.padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        Text(h?.str("league")?.ifBlank{"Fotbal"}?:"Fotbal",fontSize=11.sp,color=Muted)
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Crest(home,hName);Text(hName,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold,fontSize=16.sp)}
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
-                Text(state,color=Mint,fontSize=10.sp,fontWeight=FontWeight.SemiBold)
-                AnimatedContent(scoreText,label="score"){Text(it,fontSize=38.sp,fontWeight=FontWeight.Bold)}
-                Text(date(match?.str("kickoff_utc").orEmpty()),fontSize=10.sp,color=Muted)
-            }
-            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Crest(away,aName);Text(aName,textAlign=TextAlign.Center,fontWeight=FontWeight.Bold,fontSize=16.sp)}
-        }
+    val validScore=score?.length()==2 && !score.isNull(0) && !score.isNull(1)
+    val context=LocalContext.current
+    val url=SuperbetMatchLink.exact(match?.str("event_id").orEmpty(),match?.str("fixture").orEmpty(),match?.str("superbet_url").orEmpty())
+    SportsMatchHero(h?.str("league").orEmpty(),date(match?.str("kickoff_utc").orEmpty()),hName,aName,
+        if(validScore)score?.optString(0) else null,if(validScore)score?.optString(1) else null,state,status=="LIVE"||status=="HALFTIME",
+        if(h?.str("checked_utc").orEmpty().isNotBlank())"Scor · "+date(h?.str("checked_utc").orEmpty()) else "",
+        safeColor(home?.str("color").orEmpty(),Color(0xFF472B48)),safeColor(away?.str("color").orEmpty(),Color(0xFF1D4161)),
+        modifier=Modifier.pointerInput(step){
+            detectHorizontalDragGestures(onDragStart={delta=0f},onDragEnd={if(abs(delta)>85f)step(if(delta<0)1 else -1);delta=0f},onDragCancel={delta=0f}){_,amount->delta+=amount}
+        },homeMark={Crest(home,hName)},awayMark={Crest(away,aName)}){
         val market=d.optJSONObject("parallel")?.optJSONObject("superbet")?.optJSONObject("current")
-        if(market!=null){
-            Text("Ultima captură · "+date(market.str("captured_utc")),fontSize=10.sp,color=Muted)
-            OddsRow(listOf("p1","px","p2").map{market.optDouble(it)})
-        }
-        Text("Scor verificat: "+date(h?.str("checked_utc").orEmpty()),fontSize=10.sp,color=Muted)
-        val context=LocalContext.current
-        val url=SuperbetMatchLink.exact(match?.str("event_id").orEmpty(),match?.str("fixture").orEmpty(),match?.str("superbet_url").orEmpty())
-        Spacer(Modifier.height(6.dp))
+        if(market!=null){OddsRow(listOf("p1","px","p2").map{market.optDouble(it)});Text("Cote · "+date(market.str("captured_utc")),fontSize=10.sp,color=Muted)}
         if(url.isNotBlank())OutlinedButton(onClick={SuperbetMatchLink.open(context,url)},modifier=Modifier.fillMaxWidth()){Text("Meci exact Superbet ↗")}
-        else Text("Link Superbet indisponibil",fontSize=10.sp,color=Muted)
     }
 }
 @Composable private fun Summary(d:JSONObject){
@@ -445,7 +433,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     var error by remember{mutableStateOf("")}
     var newsError by remember{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
-    var tab by remember{mutableIntStateOf(when(initialView){"chart","replay"->1;"news"->2;else->0})}
+    var tab by remember{mutableIntStateOf(when(initialView){"chart"->1;"news"->2;"replay"->4;else->0})}
     var following by remember{mutableStateOf(SportsLive.isFollowing(a,id))}
     val cache=remember{linkedMapOf<String,Pair<Long,JSONObject>>()}
     val haptic=LocalHapticFeedback.current
@@ -485,11 +473,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
         }catch(e:CancellationException){throw e}catch(_:Exception){newsError=true}
     }
     Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(horizontal=14.dp)){
-        Row(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick=close){Text("‹ Înapoi")}
-            Text("Fișa meciului",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f),textAlign=TextAlign.Center)
-            TextButton(onClick={refresh++}){Text("↻",fontSize=22.sp)}
-        }
+        SportsMatchBar(close){refresh++}
         if(error.isNotBlank())Text(error,color=Color(0xFFFFC38A),fontSize=12.sp)
         AnimatedContent(id,transitionSpec={(slideInHorizontally{it/5}+fadeIn()).togetherWith(slideOutHorizontally{-it/7}+fadeOut())},label="match slide",modifier=Modifier.weight(1f)){target->
             val d=detail?.takeIf{it.optJSONObject("match")?.str("event_id")==target}
@@ -510,15 +494,17 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                     if(status in listOf("LIVE","HALFTIME","SCHEDULED")||following){
                         Text("Radar Live se activează din monitorul principal.",fontSize=10.sp,color=Muted)
                     }
-                    val matchTabs=listOf("Rezumat","Cote","Știri","Timeline")
-                    SportsSegments(matchTabs,matchTabs[tab.coerceIn(0,3)]){tab=matchTabs.indexOf(it).coerceAtLeast(0)}
+                    val matchTabs=listOf("Rezumat","Cote","Știri","Timeline","Replay","XI")
+                    SportsSegments(matchTabs,matchTabs[tab.coerceIn(0,5)]){tab=matchTabs.indexOf(it).coerceAtLeast(0)}
                     AnimatedContent(tab,transitionSpec={(fadeIn()+slideInHorizontally{if(targetState>initialState)it/10 else -it/10}).togetherWith(fadeOut()+slideOutHorizontally{if(targetState>initialState)-it/10 else it/10})},label="match tabs"){selectedTab->
                         Column(Modifier.fillMaxWidth()){
                             when(selectedTab){
                                 0->Summary(d)
                                 1->InteractiveHistory(d,news,initialView=="replay")
                                 2->EditorialNews(news,newsError)
-                                else->MatchTimeline(d,news)
+                                3->MatchTimeline(d,news)
+                                4->InteractiveHistory(d,news,true)
+                                else->Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){MatchEditorial(d)}
                             }
                         }
                     }
