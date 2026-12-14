@@ -17,6 +17,14 @@ final class SmartRadar {
  static boolean recent(long t,long limit){long age=now()-t;return t>0&&age>=-10000L&&age<limit;}
  static String clock(long t){return t<=0?"—":DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.ofEpochMilli(t));}
  static String fixture(JSONObject r){return text(r,"fixture").replace("·"," — ");}
+ static String kickoffLabel(long t){
+   if(t<=0)return "—";
+   ZoneId zone=ZoneId.of("Europe/Bucharest");
+   ZonedDateTime date=Instant.ofEpochMilli(t).atZone(zone);
+   LocalDate today=Instant.ofEpochMilli(now()).atZone(zone).toLocalDate();
+   String day=date.toLocalDate().equals(today)?"Azi":date.toLocalDate().equals(today.plusDays(1))?"Mâine":date.format(DateTimeFormatter.ofPattern("dd.MM"));
+   return day+" "+date.format(DateTimeFormatter.ofPattern("HH:mm"));
+ }
  static boolean validId(String id){return id.matches("[0-9]{1,16}");}
  static boolean isExtreme(JSONObject r){return r!=null&&"CUTREMUR_EXTREM".equals(r.optString("source","CUTREMUR_EXTREM"));}
  static JSONArray rows(Context c){try{return new JSONArray(p(c).getString("liveRows","[]"));}catch(Exception e){return new JSONArray();}}
@@ -107,7 +115,7 @@ final class SmartRadar {
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
    String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="",contextEventId="",homeOdds="",awayOdds="",externalOperator="";
-   int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;
+   int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;double radarDrop=Double.NaN,radarRise=Double.NaN;long radarHit=0;
    String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
  }
@@ -188,7 +196,7 @@ final class SmartRadar {
        State x=new State();x.section="external";x.id=text(r,"match_id");x.externalOperator=text(r,"operator_id");x.fixture=text(r,"home")+" – "+text(r,"away");x.observed=at;
        long ko=r.optLong("kickoff")*1000L;boolean pre=ko>now();
        x.mode=fresh&&pre?"SCHEDULED":"STALE";x.title="CUTREMUR EXTREM EXTERN · "+(!fresh?"DATE VECHI":pre?"PROGRAMAT":"AȘTEPTARE SCOR");
-       x.value=fresh&&pre?clock(ko):"—";x.valueLabel=pre?"Start":"Stare";x.stamp=pre?eta(ko):clock(ko);
+       x.value=fresh&&pre?clock(ko):"—";x.valueLabel=pre?"Start":"Stare";x.stamp=pre?kickoffLabel(ko):kickoffLabel(ko);
        long scoreAt=r.optLong("score_observed_at")*1000L;
        if(fresh&&"LIVE".equals(text(r,"status"))&&recent(scoreAt,180000L)&&scoreAt>=ko&&!"—".equals(num(r,"live_home"))&&!"—".equals(num(r,"live_away"))){
          x.mode="LIVE";x.title="CUTREMUR EXTREM EXTERN · LIVE";x.value=pair(r,"live_home","live_away");x.valueLabel="Scor";x.observed=scoreAt;
@@ -200,6 +208,10 @@ final class SmartRadar {
        double a1=r.optDouble("p1",Double.NaN),a2=r.optDouble("p2",Double.NaN),o1=r.optDouble("opening_1",Double.NaN),o2=r.optDouble("opening_2",Double.NaN);
        if(Double.isFinite(a1)&&a1>1&&Double.isFinite(o1)&&o1>1){x.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a1);x.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a1/o1-1));}
        if(Double.isFinite(a2)&&a2>1&&Double.isFinite(o2)&&o2>1){x.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a2);x.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a2/o2-1));}
+       if(Double.isFinite(a1)&&Double.isFinite(a2)&&o1>1&&o2>1){
+         boolean home="HOME".equals(text(r,"side"));
+         x.radarDrop=100*(1-(home?a1/o1:a2/o2));x.radarRise=100*((home?a2/o2:a1/o1)-1);x.radarHit=r.optLong("first_hit")*1000L;
+       }
        JSONObject receipt=receipts.get(x.id);
        if(receipt!=null&&"PENDING".equals(text(receipt,"result_status"))&&Double.isFinite(receipt.optDouble("odds",Double.NaN))&&receipt.optDouble("stake_lei")==50)x.ticketLine="Virtual · "+text(receipt,"selection")+" @ "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",receipt.optDouble("odds"))+" · 50 lei";
        x.contextLine=x.detail+" · Cote OddsPlot"+("LIVE".equals(x.mode)?" · Scor "+text(r,"score_source"):"");out.add(x);
@@ -223,7 +235,7 @@ final class SmartRadar {
      if(hasTicket(r))s.ticketLine=ticket(r);
      if(!fresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.stamp=clock(s.observed);s.value="—";s.detail="Sincronizare necesară";}
      else if(live(r)){s.mode="LIVE";s.title=label+" · LIVE";s.value=pair(r,"home_score","away_score");s.observed=time(text(r,"live_utc"));String minute=num(r,"minute");boolean ht="HT".equals(text(r,"period"));s.stamp=ht?"PAUZĂ":"—".equals(minute)?"LIVE":minute+"′";s.progress=ht?50:Math.min(100,Math.max(0,r.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);s.stats=true;s.corners=pair(r,"corners_home","corners_away");if(recent(time(text(r,"stats_utc")),120000L)&&time(text(r,"stats_utc"))>=ko){s.shots=pair(r,"shots_home","shots_away");s.onTarget=pair(r,"shots_on_home","shots_on_away");}}
-     else if(ko>now()){s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=clock(ko);s.stamp=eta(ko);}
+     else if(ko>now()){s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=clock(ko);s.stamp=kickoffLabel(ko);}
      else{s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(ko);s.detail="Scor neconfirmat";}
      states.add(s);
    }
@@ -295,7 +307,7 @@ final class SmartRadar {
    State s=new State();JSONObject top=RadarSurface.rows(c).optJSONObject(index);s.observed=RadarSurface.prefs(c).getLong("rankAt",0);
    s.title=RadarSurface.fresh(c)?"SB RADAR · PRIMA POZIȚIE":"SB RADAR · DATE VECHI";
    s.stamp=clock(s.observed)+" · 6h";s.detail=RadarSurface.pulse(c);
-   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP "+(index+1)+" · SUPERBET":"SB RADAR · DATE VECHI";s.valueLabel="Praguri Extrem";if(fresh&&top.has("aDelta")&&top.has("bDelta")){s.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("aDelta"));s.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("bDelta"));}long ko=time(text(top,"kickoff"));if(ko>now())s.stamp="Start "+clock(ko);if(fresh&&top.has("aOdds")&&top.has("bOdds")&&top.has("xOdds")&&top.has("extreme")){s.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("aOdds"));s.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("bOdds"));s.detail=(top.optBoolean("reversal")?"Favorit inversat":"Favorit neschimbat")+" · X "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("xOdds"))+" · "+clock(time(text(top,"confirmedUtc")));}else{s.detail=fresh?"Cote actuale neconfirmate":"Ultima actualizare "+clock(s.observed);}}
+   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP "+(index+1)+" · SUPERBET":"SB RADAR · DATE VECHI";s.valueLabel="Praguri Extrem";if(fresh&&top.has("aDelta")&&top.has("bDelta")){s.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("aDelta"));s.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("bDelta"));}long ko=time(text(top,"kickoff"));if(ko>now())s.stamp=kickoffLabel(ko);if(fresh&&top.has("aOdds")&&top.has("bOdds")&&top.has("xOdds")&&top.has("extreme")){s.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("aOdds"));s.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("bOdds"));s.detail=(top.optBoolean("reversal")?"Favorit inversat":"Favorit neschimbat")+" · X "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("xOdds"))+" · "+clock(time(text(top,"confirmedUtc")));}else{s.detail=fresh?"Cote actuale neconfirmate":"Ultima actualizare "+clock(s.observed);}}
    return s;
  }
 }
