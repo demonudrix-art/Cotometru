@@ -1200,13 +1200,13 @@ private fun newsOrigin(s:String)=when(s){
     val context=LocalContext.current
     val id=r.txt("sb_event_id").ifBlank{r.txt("event_id")}
     val url=if(allowSuperbet)SuperbetMatchLink.exact(id,r.txt("fixture"),r.txt("superbet_url")) else ""
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(accent.copy(alpha=.10f),Color(0xFF19232E),Color(0xFF111A24)))).border(1.dp,accent.copy(alpha=.30f),shape).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(accent.copy(alpha=.10f),Color(0xFF19232E),Color(0xFF111A24)))).border(1.dp,accent.copy(alpha=.30f),shape).then(if(!allowSuperbet&&onOpen!=null)Modifier.sportsTap{onOpen()} else Modifier).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
         Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text("SIMULARE · "+module,fontSize=10.sp,fontWeight=FontWeight.Bold,color=accent,maxLines=2)
                 if(meta.startsWith("ADN ")){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){VoteMarks(r.optJSONObject("proof"),r.optInt("votes",-1));Text(meta,fontSize=10.sp,color=Soft,fontWeight=FontWeight.SemiBold)}}else if(meta.isNotBlank())Text(meta,fontSize=10.sp,color=Soft)
             }
-            Chip(status,if(fresh)Green else if(result=="LOSS")Red else if(final)Soft else Gold)
+            Chip(status,if(fresh||result=="WIN")Green else if(result=="LOSS")Red else if(final)Soft else Gold)
         }
         Canvas(Modifier.fillMaxWidth().height(9.dp)){
             val y=size.height/2
@@ -1833,7 +1833,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     }
     return result
 }
-@Composable internal fun ExternalSportsPanel(content:@Composable ColumnScope.()->Unit){PanelCard(content=content)}
+@Composable internal fun ExternalSportsPanel(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){PanelCard(modifier,content)}
 @Composable internal fun ExternalSportsSegments(values:List<String>,selected:String,set:(String)->Unit){Segments(values,selected,set)}
 @Composable internal fun ExternalSportsMetric(label:String,value:String,modifier:Modifier){DnaStat(label,value,modifier,DnaBlue)}
 @Composable internal fun ExternalSportsPerformance(p:JSONObject?){Performance(p)}
@@ -1859,7 +1859,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     if(!r.isNull("result_home")&&!r.isNull("result_away"))mapped.put("home90",r.optInt("result_home")).put("away90",r.optInt("result_away"))
     val live=if(r.txt("status")=="LIVE"&&!r.isNull("live_home")&&!r.isNull("live_away")&&r.optLong("score_observed_at")>0)JSONObject()
         .put("home_score",r.optInt("live_home")).put("away_score",r.optInt("live_away"))
-        .put("minute",r.opt("live_minute")).put("period",r.txt("live_period"))
+        .put("minute",r.opt("live_minute")).put("period",r.txt("live_period")).put("corners_home",r.opt("live_corners_home")).put("corners_away",r.opt("live_corners_away"))
         .put("live_utc",Instant.ofEpochSecond(r.optLong("score_observed_at")).toString())
         .put("kickoff_utc",mapped.txt("kickoff_utc")) else null
     VirtualReceipt(mapped,live,"EXTREM EXTERN",DnaBlue,r.txt("selection"),r.number("odds"),state,meta="OddsPlot · "+r.txt("operator")+(if(live!=null)" · Scor "+r.txt("score_source") else ""),footer="Observație virtuală înregistrată înainte de start. Fără tranzacții reale.",compact=true,allowSuperbet=false,onOpen=onOpen)
