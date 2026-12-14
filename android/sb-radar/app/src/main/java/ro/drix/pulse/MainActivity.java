@@ -155,7 +155,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){
         Uri u=r.getUrl();if("https".equals(u.getScheme())&&"ghost-equal-alert-v1.drix-beast-xray.workers.dev".equals(u.getHost())){
           if(r.isForMainFrame()&&isAppWebPage(u.toString())&&"cutremur".equals(u.getQueryParameter("tab"))&&u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))&&prefs.getBoolean("native_home_v24",true)&&!token(MainActivity.this).isEmpty()){
-            String section=u.getQueryParameter("section");if(section==null||"external".equals(section)||"news-intelligence".equals(section)||"dna".equals(section)||"puls".equals(section))section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","top3","extrem","calendar").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return true;}
+            String section=u.getQueryParameter("section");if(section==null||"external".equals(section)||"news-intelligence".equals(section)||"dna".equals(section)||"puls".equals(section)||"calendar".equals(section))section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","top3","extrem").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return true;}
           }
           if(r.isForMainFrame()&&isAppWebPage(u.toString())&&!u.toString().equals(view.getUrl())&&sportsMotion!=null)
             sportsMotion.begin(view,1);
@@ -534,7 +534,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(section==null)return;
     String path;
     if(section.startsWith("event:")){String[] target=section.substring(6).split(":",2);if(!target[0].matches("[0-9]{1,16}"))return;String view=target.length>1&&java.util.Arrays.asList("live","chart","news","replay").contains(target[1])?target[1]:"live";path="/app?tab=cutremur&cutremur=1&event_id="+target[0]+"&native_classic=1&view="+view;}
-    else{String target=section.startsWith("legacy:")?section.substring(7):section;if(!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna","calendar").contains(target))return;path="/app?tab=cutremur&section="+target+"&native_classic=1";}
+    else{String target=section.startsWith("legacy:")?section.substring(7):section;if(!java.util.Arrays.asList("top3","breaking","news","radar","archive","extrem","dna").contains(target))return;path="/app?tab=cutremur&section="+target+"&native_classic=1";}
     if(nativeSportsView!=null)nativeSportsReturnSection=nativeSportsSection;
     if(sportsMotion!=null)sportsMotion.begin(nativeSportsView,1);
     closeComposeCutremur();nativeActiveRoute="cutremur";renderNativeTabState();web.loadUrl(BASE+path);
@@ -580,7 +580,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     if(pendingOrionNotice&&nativeTabsVisible){pendingOrionNotice=false;selectNativeTab("orion");return;}
     String tab="cutremur",id=null,bet=null;
     Uri u=intent==null?null:intent.getData();
-    if(u!=null&&isAppWebPage(u.toString())&&"cutremur".equals(u.getQueryParameter("tab"))&&u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))&&!token(this).isEmpty()&&prefs.getBoolean("native_home_v24",true)){String section=u.getQueryParameter("section");if(section==null||"external".equals(section)||"news-intelligence".equals(section)||"dna".equals(section)||"puls".equals(section))section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","top3","extrem","calendar").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return;}}
+    if(u!=null&&isAppWebPage(u.toString())&&"cutremur".equals(u.getQueryParameter("tab"))&&u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))&&!token(this).isEmpty()&&prefs.getBoolean("native_home_v24",true)){String section=u.getQueryParameter("section");if(section==null||"external".equals(section)||"news-intelligence".equals(section)||"dna".equals(section)||"puls".equals(section)||"calendar".equals(section))section="monitor";if("radar".equals(section)||"archive".equals(section))section="extrem";if(java.util.Arrays.asList("monitor","top3","extrem").contains(section)){closeComposeCutremur();showComposeCutremur(null,section);return;}}
     if(u!=null){tab="cutremur".equals(u.getQueryParameter("tab"))||"1".equals(u.getQueryParameter("cutremur"))?"cutremur":"slip".equals(u.getQueryParameter("tab"))?"slip":"live";id=u.getQueryParameter("event_id");bet=u.getQueryParameter("bet_id");}
     else if(intent!=null){
       // FCM notification payloads from Android's system tray have extras, not a URI.
@@ -740,7 +740,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     }
     @JavascriptInterface public void sportsHome(){
       runOnUiThread(()->{
-        if(isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_v24",true)){Uri u=Uri.parse(web.getUrl());if(u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))){String section=u.getQueryParameter("section");if(section==null||"external".equals(section)||"news-intelligence".equals(section)||"dna".equals(section)||"puls".equals(section))section="monitor";if(java.util.Arrays.asList("monitor","top3","extrem","calendar").contains(section))showComposeCutremur(null,section);}}
+        if(isCutremurPage(web.getUrl())&&prefs.getBoolean("native_home_v24",true)){Uri u=Uri.parse(web.getUrl());if(u.getQueryParameter("event_id")==null&&!"1".equals(u.getQueryParameter("native_classic"))){String section=u.getQueryParameter("section");if(section==null||"external".equals(section)||"news-intelligence".equals(section)||"dna".equals(section)||"puls".equals(section)||"calendar".equals(section))section="monitor";if(java.util.Arrays.asList("monitor","top3","extrem").contains(section))showComposeCutremur(null,section);}}
       });
     }
     @JavascriptInterface public String getToken(){return token(MainActivity.this);}
