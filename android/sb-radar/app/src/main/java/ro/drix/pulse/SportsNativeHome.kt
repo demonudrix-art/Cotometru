@@ -84,14 +84,14 @@ import java.io.ByteArrayInputStream
 
 private const val HOST = "ghost-equal-alert-v1.drix-beast-xray.workers.dev"
 private const val BASE_URL = "https://"+HOST
-private val Ink = Color(0xFF080B10)
-private val White = Color(0xFFF4F6FB)
-private val Soft = Color(0xFFA3AFBF)
-private val Green = Color(0xFF80DFC3)
-private val Panel = Color(0xFF1B2632)
-private val Gold = Color(0xFFE4B15D)
-private val Red = Color(0xFFF18A95)
-private val R = RoundedCornerShape(14.dp)
+private val Ink = SportsVisual.bg
+private val White = SportsVisual.text
+private val Soft = SportsVisual.muted
+private val Green = SportsVisual.green
+private val Panel = SportsVisual.panel
+private val Gold = SportsVisual.gold
+private val Red = SportsVisual.red
+private val R = SportsVisual.smallShape
 private const val LOGO = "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"
 private fun JSONObject.txt(k:String)=if(isNull(k))"" else optString(k)
 private fun JSONArray.objs()=(0 until length()).mapNotNull{optJSONObject(it)}
@@ -220,7 +220,7 @@ object SportsNativeHome {
             }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF0B0F14))){
+    Column(Modifier.fillMaxSize().background(SportsVisual.backdrop())){
         val scroll=rememberScrollState(activity.nativeHomeScroll)
         DisposableEffect(scroll){onDispose{activity.nativeHomeScroll=scroll.value}}
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(15.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
@@ -229,8 +229,8 @@ object SportsNativeHome {
                         if(bitmap!=null)Image(bitmap,"Sigla SB Radar",Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)){
-                            Text("SB RADAR",fontSize=23.sp,fontWeight=FontWeight.Bold,color=White)
-                            Text("Market Intelligence",fontSize=11.sp,color=Color(0xFFC1D9D3))
+                            Text("SB Radar",fontSize=28.sp,fontWeight=FontWeight.Bold,color=White)
+                            Text("Monitorizare sportivă",fontSize=12.sp,color=Color(0xFFC1D9D3))
                         }
                         Text(if(overview==null)"NECONFIRMAT" else if(overview!!.optBoolean("enabled"))"● Activ" else "Oprit",color=if(overview?.optBoolean("enabled")==true)Green else Soft,fontSize=10.sp)
                         TextButton(onClick={revision++},modifier=Modifier.size(42.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=22.sp)}
@@ -254,7 +254,7 @@ object SportsNativeHome {
                         hItems.chunked(2).forEach{items->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){items.forEach{item->Column(Modifier.weight(1f).clip(R).background(Panel).padding(8.dp)){Text(item.txt("label"),fontSize=11.sp,fontWeight=FontWeight.Bold);Text(stateText(item.txt("status")),color=stateColor(item.txt("status")),fontSize=10.sp);Text(item.txt("detail"),color=Soft,fontSize=10.sp)}};if(items.size==1)Spacer(Modifier.weight(1f))}}}}
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet · OddsPlot >80%",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
-                    NavCard("extrem","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
+                    NavCard("external","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · stare contextuală",fontSize=10.sp,color=Soft)}
@@ -280,12 +280,12 @@ object SportsNativeHome {
     }
 }
 @Composable private fun NavCard(key:String,label:String,count:String,a:Color,b:Color,accent:Color,onClick:()->Unit){
-    val tint=if(key=="top3")Gold else Color(0xFF4DA3FF)
+    val tint=accent
     val interactions=remember{MutableInteractionSource()}
     val pressed by interactions.collectIsPressedAsState()
     val scale by animateFloatAsState(if(pressed).97f else 1f,animationSpec=spring(dampingRatio=.8f,stiffness=550f),label="card press")
     val haptic=LocalHapticFeedback.current
-    Row(Modifier.fillMaxWidth().heightIn(min=72.dp).graphicsLayer{scaleX=scale;scaleY=scale}.clip(RoundedCornerShape(19.dp)).background(Color(0xFF18212C)).border(1.dp,Color(0xFF263241),RoundedCornerShape(19.dp)).clickable(interactionSource=interactions,indication=LocalIndication.current){haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().heightIn(min=82.dp).graphicsLayer{scaleX=scale;scaleY=scale}.clip(SportsVisual.shape).background(Brush.horizontalGradient(listOf(a.copy(alpha=.68f),SportsVisual.panel,b.copy(alpha=.65f)))).border(1.dp,accent.copy(alpha=.20f),SportsVisual.shape).clickable(interactionSource=interactions,indication=LocalIndication.current){haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()}.padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha=.075f)),contentAlignment=Alignment.Center){
             Canvas(Modifier.size(20.dp)){
                 val w=size.width;val h=size.height;val stroke=1.8.dp.toPx()
@@ -324,9 +324,9 @@ object SportsNativeHome {
 }
 
 
-private val DnaBlue=Color(0xFF83D7FF)
-private val CardShape=RoundedCornerShape(20.dp)
-private val PageBg=Color(0xFF0B121C)
+private val DnaBlue = SportsVisual.blue
+private val CardShape = SportsVisual.shape
+private val PageBg = SportsVisual.bg
 private fun dateTime(v:String)=runCatching{DateTimeFormatter.ofPattern("dd.MM · HH:mm").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.parse(v))}.getOrDefault(v.take(10).ifBlank{"—"})
 private fun millis(v:String)=runCatching{Instant.parse(v).toEpochMilli()}.getOrDefault(0L)
 private fun teams(f:String):List<String>{val t=f.split(Regex("\\s*[·–—]\\s*|\\s+-\\s+"),limit=2);return if(t.size==2)t else listOf(f,"")}
@@ -337,24 +337,30 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){TextButton(onClick=back,contentPadding=PaddingValues(horizontal=4.dp)){Text("‹ Monitor",color=tint,fontSize=13.sp)};Spacer(Modifier.weight(1f));Text(title,fontSize=12.sp,color=Soft,fontWeight=FontWeight.SemiBold);Spacer(Modifier.weight(1f));TextButton(onClick=reload,modifier=Modifier.size(42.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=24.sp,color=tint)}}
 }
 @Composable private fun PanelCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(Brush.linearGradient(listOf(Color(0xFF1B2937),Color(0xFF131E2A)))).border(1.dp,Color.White.copy(alpha=.07f),CardShape).then(modifier).padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(SportsVisual.card()).border(1.dp,Color.White.copy(alpha=.07f),CardShape).then(modifier).padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
 }
 @Composable private fun SectionTitle(s:String,detail:String=""){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Text(s,modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=15.sp,color=White,maxLines=3,overflow=TextOverflow.Ellipsis);if(detail.isNotBlank())Text(detail,modifier=Modifier.widthIn(max=110.dp),fontSize=10.sp,color=Soft,maxLines=2,overflow=TextOverflow.Ellipsis)}}
 @Composable private fun Chip(label:String,tint:Color){Text(label,modifier=Modifier.clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)).padding(horizontal=8.dp,vertical=5.dp),fontSize=10.sp,color=tint,fontWeight=FontWeight.SemiBold,maxLines=1)}
-@Composable private fun Segments(values:List<String>,selected:String,set:(String)->Unit){
-    val context=LocalContext.current
-    val enabled=SportsMotion.enabled(context)
-    Row(Modifier.fillMaxWidth().clip(R).background(Color(0xFF111C2A)).padding(4.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
-        values.forEach{v->
-            val chosen=v==selected
-            val fill by androidx.compose.animation.animateColorAsState(if(chosen)Color(0xFF2A435A)else Color.Transparent,animationSpec=tween(if(enabled)210 else 0),label="segment fill")
-            val foreground by androidx.compose.animation.animateColorAsState(if(chosen)White else Soft,animationSpec=tween(if(enabled)210 else 0),label="segment text")
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(fill).sportsTap{if(!chosen)set(v)}.heightIn(min=44.dp).padding(horizontal=3.dp,vertical=10.dp),contentAlignment=Alignment.Center){
-                Text(v,color=foreground,fontSize=12.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+@Composable internal fun SportsSegments(values:List<String>,selected:String,set:(String)->Unit){
+    if(values.isEmpty())return
+    val enabled=SportsMotion.enabled(LocalContext.current)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(SportsVisual.segment).padding(4.dp)){
+        val cell=maxWidth/values.size
+        val index=values.indexOf(selected).coerceAtLeast(0)
+        val position by androidx.compose.animation.core.animateDpAsState(cell*index,animationSpec=tween(if(enabled)280 else 0,easing=SportsVisual.easing),label="segment glide")
+        Box(Modifier.offset(x=position).width(cell).height(44.dp).padding(horizontal=2.dp).clip(SportsVisual.smallShape).background(SportsVisual.selection))
+        Row(Modifier.fillMaxWidth()){
+            values.forEach{v->
+                val chosen=v==selected
+                val foreground by androidx.compose.animation.animateColorAsState(if(chosen)White else Soft,animationSpec=tween(if(enabled)210 else 0),label="segment text")
+                Box(Modifier.weight(1f).clip(SportsVisual.smallShape).sportsTap{if(!chosen)set(v)}.height(44.dp).padding(horizontal=3.dp),contentAlignment=Alignment.Center){
+                    Text(v,color=foreground,fontSize=12.sp,fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,maxLines=2,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                }
             }
         }
     }
 }
+@Composable private fun Segments(values:List<String>,selected:String,set:(String)->Unit)=SportsSegments(values,selected,set)
 @Composable private fun TeamLine(name:String,score:String,tint:Color=White){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         val initials=name.trim().split(Regex("\\s+")).take(2).map{it.take(1)}.joinToString("").uppercase(Locale.ROOT)
@@ -862,7 +868,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         val ini=name.split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
         Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(ini.ifBlank{"—"},fontSize=10.sp,color=tint,fontWeight=FontWeight.Bold)}
-        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=14.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
         Text(side,fontSize=10.sp,color=Soft)
     }
 }
@@ -991,14 +997,14 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
     val label=if(finished)"FINAL" else if(status in listOf("CANCELLED","CANCELED","POSTPONED","ABANDONED"))"REPROGRAMAT / ANULAT" else if(millis(r.txt("kickoff_utc"))>System.currentTimeMillis())"PROGRAMAT" else "REZULTAT NECONFIRMAT"
     val origin=listOf("opening_1","opening_x","opening_2").map{r.number(it)}
     val current=listOf("p1","px","p2").map{r.number(it)}
-    PanelCard(Modifier.clickable{expanded=!expanded}.animateContentSize()){
+    PanelCard(Modifier.sportsTap{navigate(eventLink(r))}.animateContentSize()){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Chip("EXTREM · "+label,if(finished)Soft else Red);Spacer(Modifier.weight(1f));Text(dateTime(r.txt("kickoff_utc")),fontSize=10.sp,color=Soft)}
         val hit=millis(r.txt("detected_utc"));val ko=millis(r.txt("kickoff_utc"))
         if(hit>0&&ko-hit>36000000L)Chip("⛔ DETECTAT >10h · "+((ko-hit)/3600000L)+"h "+(((ko-hit)/60000L)%60)+"m",Red)
         MiniTeam(names[0],if(finished)number(r.number("home_score")) else "A",ClubColors[0]);MiniTeam(names[1],if(finished)number(r.number("away_score")) else "B",ClubColors[2])
         if(origin.all{it!=null}&&current.all{it!=null}){Text("Cote la detecție",fontSize=11.sp,color=Soft);OddsStrip(origin,current)}
         else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("Scădere "+pct(r.number("drop")?.let{-it}),fontSize=14.sp,color=Green);Text("Creștere "+pct(r.number("rise")),fontSize=14.sp,color=Red)}
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Detalii detecție",Modifier.weight(1f),fontSize=12.sp,color=Soft);Text(if(expanded)"⌃" else "⌄",color=DnaBlue)}
+        Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically){Text("Detalii detecție",Modifier.weight(1f),fontSize=12.sp,color=Soft);Text(if(expanded)"⌃" else "⌄",color=DnaBlue)}
         if(expanded){Text("Detectat "+dateTime(r.txt("detected_utc")),color=Soft,fontSize=11.sp);Text("Start programat "+dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft);Text("Referință: "+origin.joinToString(" / "){number(it,2)},fontSize=11.sp,color=Soft)}
         SmallAction("Fișa meciului",Modifier.fillMaxWidth()){navigate(eventLink(r))}
     }
@@ -1145,12 +1151,12 @@ private fun newsOrigin(s:String)=when(s){
         scheduled->"PROGRAMAT"
         else->"SCOR NECONFIRMAT"
     }
-    val shape=RoundedCornerShape(18.dp)
+    val shape=SportsVisual.shape
     var details by remember(identity(r),module){mutableStateOf(false)}
     val context=LocalContext.current
     val id=r.txt("sb_event_id").ifBlank{r.txt("event_id")}
     val url=if(allowSuperbet)SuperbetMatchLink.exact(id,r.txt("fixture"),r.txt("superbet_url")) else ""
-    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(accent.copy(alpha=.10f),Color(0xFF19232E),Color(0xFF111A24)))).border(1.dp,accent.copy(alpha=.30f),shape).then(if(!allowSuperbet&&onOpen!=null)Modifier.sportsTap{onOpen()} else Modifier).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
+    Column(Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(accent.copy(alpha=.10f),SportsVisual.panel,SportsVisual.panelEnd))).border(1.dp,accent.copy(alpha=.30f),shape).then(if(!allowSuperbet&&onOpen!=null)Modifier.sportsTap{onOpen()} else Modifier).animateContentSize(),verticalArrangement=Arrangement.spacedBy(0.dp)){
         Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text("SIMULARE · "+module,fontSize=10.sp,fontWeight=FontWeight.Bold,color=accent,maxLines=2)
@@ -1359,7 +1365,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
             }
         }
     }
-    LazyColumn(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(if(page=="extrem")Color(0xFF143D3C) else Color(0xFF294A6C),Color(0xFF132437),PageBg),endY=650f)),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+    LazyColumn(Modifier.fillMaxSize().background(SportsVisual.backdrop(if(page=="extrem")Color(0xFF432635) else Color(0xFF253E60))),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         item{SectionBar(if(page=="top3")"TOP 3" else "EXTREM",back,{revision++},tint)}
         item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){if(topSource=="Superbet")"Superbet · toate ofertele eligibile" else "OddsPlot · liste originale, fără alerte Extrem"} else "Detectorul original · −50% / +100%",fontSize=11.sp,color=Soft)}}
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
