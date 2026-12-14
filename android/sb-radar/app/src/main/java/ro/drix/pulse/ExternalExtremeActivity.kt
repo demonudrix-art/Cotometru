@@ -316,26 +316,12 @@ class ExternalExtremeActivity:ComponentActivity(){
     val live=exLive(r)
     val final=r.str("status")=="FINISHED"&&!r.isNull("result_home")&&!r.isNull("result_away")
     val phase=if(live)exPhase(r) else if(final)"FINAL" else if(r.optLong("kickoff")>Instant.now().epochSecond)"PROGRAMAT" else "SCOR NECONFIRMAT"
-    Column(Modifier.fillMaxWidth().clip(SportsVisual.shape).background(SportsVisual.hero(Color(0xFF472B48),Color(0xFF1D4161))).padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text(phase,fontSize=12.sp,fontWeight=FontWeight.Bold,color=if(live)ExGreen else ExText)
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            listOf("home","away").forEach{side->
-                val name=r.str(side)
-                val score=if(live)r.str("live_"+side) else if(final)r.str("result_"+side) else "—"
-                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
-                    AnimatedContent(targetState=score,label="Hero score"){s->Text(s,fontSize=48.sp,fontWeight=FontWeight.Bold,color=ExText)}
-                    Box(Modifier.size(42.dp).clip(SportsVisual.smallShape).background(Color.White.copy(alpha=.13f)),contentAlignment=Alignment.Center){Text(name.trim().split(" ").take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT),fontSize=15.sp,fontWeight=FontWeight.Bold,color=ExText)}
-                    Text(name,fontSize=17.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=ExText)
-                }
-            }
-        }
-        if(live){
-            val progress by animateFloatAsState(if(r.str("live_period")=="HT").5f else (r.optInt("live_minute")/90f).coerceIn(0f,1f),label="Hero timeline")
-            if(!r.isNull("live_minute")||r.str("live_period")=="HT")LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(4.dp),color=ExGreen,trackColor=Color.White.copy(alpha=.14f))
-            Text("Scor "+r.str("score_source")+" · "+exClock(r.optLong("score_observed_at")),fontSize=11.sp,color=ExMuted)
-        }else if(final)Text(if(r.str("result_source").contains("VERIFIED")&&!r.str("result_source").contains("UNVERIFIED"))"Scor verificat" else "Scor raportat",fontSize=11.sp,color=ExMuted)
-        else Text(exClock(r.optLong("kickoff"),true),fontSize=11.sp,color=ExMuted)
-    }
+    val progress=if(live&&(!r.isNull("live_minute")||r.str("live_period")=="HT"))if(r.str("live_period")=="HT").5f else (r.optInt("live_minute")/90f).coerceIn(0f,1f) else null
+    val source=if(live)"Scor "+r.str("score_source")+" · "+exClock(r.optLong("score_observed_at")) else if(final)if(r.str("result_source").contains("VERIFIED")&&!r.str("result_source").contains("UNVERIFIED"))"Scor verificat" else "Scor raportat" else ""
+    SportsMatchHero(r.str("league"),exClock(r.optLong("kickoff"),true),r.str("home"),r.str("away"),
+        if(live)r.str("live_home") else if(final)r.str("result_home") else null,
+        if(live)r.str("live_away") else if(final)r.str("result_away") else null,
+        phase,live,source,Color(0xFF472B48),Color(0xFF1D4161),progress=progress)
 }
 @Composable private fun ExCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
     ExternalSportsPanel(modifier,content)
@@ -348,18 +334,8 @@ class ExternalExtremeActivity:ComponentActivity(){
     val tabs=listOf("Rezumat","Cote","Formă","H2H")
     var tab by remember(first.str("match_id")){mutableStateOf("Rezumat")}
     Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick=back){Text("‹  Extern",color=ExBlue,fontWeight=FontWeight.Bold)}
-            Spacer(Modifier.weight(1f));Text("FIȘĂ MECI",fontSize=10.sp,color=ExMuted,fontWeight=FontWeight.Bold)
-            TextButton(onClick=refresh){Text("↻",fontSize=22.sp,color=ExBlue)}
-        }
-        ExCard{
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text(first.str("league"),fontSize=11.sp,color=ExMuted,modifier=Modifier.weight(1f))
-                Text(exClock(first.optLong("kickoff"),true),fontSize=11.sp,color=ExMuted)
-            }
-            ExHero(first)
-        }
+        SportsMatchBar(back,refresh)
+        ExHero(first)
         ExternalSportsSegments(tabs,tab){tab=it}
         ExGlide(tab,tabs,Modifier.weight(1f)){page->
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
@@ -371,7 +347,7 @@ class ExternalExtremeActivity:ComponentActivity(){
                                 Text(fingerprint(chosen.str("fingerprint")),fontSize=11.sp,color=ExMuted)
                             }
                             EarlyExtremeTag(first)
-                            Text(chosen.str("operator")+" · "+group.size+" confirmări",fontSize=14.sp,fontWeight=FontWeight.Bold)
+                            Text(chosen.str("operator")+" · "+group.size+(if(group.size==1)" confirmare" else " confirmări"),fontSize=14.sp,fontWeight=FontWeight.Bold)
                             val down=if(chosen.str("side")=="HOME")"1" else "2";val up=if(down=="1")"2" else "1"
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 ExDelta("Scădere · "+down,chosen.optDouble("opening_"+down),chosen.optDouble("p"+down),ExGreen,Modifier.weight(1f))
