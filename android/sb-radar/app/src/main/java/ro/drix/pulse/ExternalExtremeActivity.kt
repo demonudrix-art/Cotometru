@@ -102,14 +102,24 @@ internal suspend fun externalRead(path:String):JSONObject=withContext(Dispatcher
 }
 
 class ExternalExtremeActivity:ComponentActivity(){
+    private var requestedMatch by mutableStateOf("")
+    private var requestedBook by mutableStateOf("")
+    private var openRevision by mutableIntStateOf(0)
+    private fun consumeIntent(value:android.content.Intent){
+        requestedMatch=value.getStringExtra("external_match_id").orEmpty()
+        requestedBook=value.getStringExtra("operator_id").orEmpty()
+        openRevision++
+    }
+    override fun onNewIntent(intent:android.content.Intent){
+        super.onNewIntent(intent);setIntent(intent);consumeIntent(intent)
+    }
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         ExternalExtremeNotifier.ensureChannel(this)
-        val match=intent.getStringExtra("external_match_id").orEmpty()
-        val book=intent.getStringExtra("operator_id").orEmpty()
+        consumeIntent(intent)
         setContent{
             MaterialTheme(colorScheme=darkColorScheme(primary=ExBlue,onPrimary=ExBg,background=ExBg,onBackground=ExText,surface=ExPanel,onSurface=ExText)){
-                Surface(Modifier.fillMaxSize(),color=ExBg,contentColor=ExText){ExternalScreen(this,match,book)}
+                Surface(Modifier.fillMaxSize(),color=ExBg,contentColor=ExText){key(openRevision){ExternalScreen(this,requestedMatch,requestedBook)}}
             }
         }
     }
