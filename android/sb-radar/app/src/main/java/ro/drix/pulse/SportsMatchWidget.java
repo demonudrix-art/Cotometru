@@ -29,19 +29,19 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static int height(AppWidgetManager m,int id){Bundle b=m.getAppWidgetOptions(id);return b.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,150);}
  private static int style(Context c,AppWidgetManager m,int id){int v=prefs(c).getInt("style"+id,0);if(v!=0)return v;int h=height(m,id);return h>=390?3:h>=200?2:1;}
  private static int capacity(Context c,AppWidgetManager m,int id){
-   int h=height(m,id),style=style(c,m,id),available=h-30-(style==3?106:0);
-   if(style==3&&available<120)return 0;
-   return Math.max(1,Math.min(3,available/(style==1?112:158)));
+   int h=height(m,id),style=style(c,m,id),available=h-34-(style==3?94:0);
+   if(style==3&&available<105)return 0;
+   return Math.max(1,Math.min(3,available/(style==2?156:112)));
  }
  private static PendingIntent styleClick(Context c,int id){Intent i=new Intent(c,SportsMatchWidget.class).setAction(STYLE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);return PendingIntent.getBroadcast(c,0x64000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static PendingIntent openExternal(Context c,int id){Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/radar")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);return PendingIntent.getActivity(c,0x65000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static Bitmap miniRadar(List<SmartRadar.State> states){
    Bitmap bitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
    Canvas canvas=new Canvas(bitmap);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);float center=128f,outer=108f;
-   paint.setStyle(Paint.Style.FILL);paint.setColor(0x291e7690);canvas.drawCircle(center,center,outer,paint);
-   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.7f);
-   for(int i=1;i<=4;i++){paint.setColor(i==2?0xaac7a16b:0x805892a6);canvas.drawCircle(center,center,outer*i/4f,paint);}
-   paint.setColor(0x50477d96);
+   paint.setStyle(Paint.Style.FILL);paint.setColor(0x50214965);canvas.drawCircle(center,center,outer,paint);
+   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
+   for(int i=1;i<=4;i++){paint.setColor(i==2?0xffe6c482:0xcc83cbe9);canvas.drawCircle(center,center,outer*i/4f,paint);}
+   paint.setColor(0x9a81b8d2);
    for(int i=0;i<8;i++){double angle=i*Math.PI/4;canvas.drawLine(center,center,center+(float)Math.cos(angle)*outer,center+(float)Math.sin(angle)*outer,paint);}
    paint.setStyle(Paint.Style.FILL);paint.setColor(0xff75d4fb);canvas.drawCircle(center,center,4,paint);
    for(SmartRadar.State s:states){
@@ -60,24 +60,25 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static RemoteViews card(Context c,SmartRadar.State s,boolean compact){
    RemoteViews v=new RemoteViews(c.getPackageName(),compact?R.layout.sports_widget_compact_card:R.layout.sports_widget_score_card);
    boolean live="LIVE".equals(s.mode),dna="dna".equals(s.section),scheduled="SCHEDULED".equals(s.mode),hasTicket=!s.ticketLine.isEmpty();
-   v.setInt(R.id.score_card,"setBackgroundColor",android.graphics.Color.TRANSPARENT);
+   // The child layout owns the translucent contrast surface.
    boolean external="external".equals(s.section);
-   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff80dfc3:finalLoss?0xfff18a95:external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
+   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff8df5cb:finalLoss?0xffffa9b4:external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xfff0f7ff;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
    v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
    v.setTextViewText(R.id.score_home,names[0]);v.setTextViewText(R.id.score_away,names[1]);
-   v.setTextViewText(R.id.score_home_mark,initials(names[0]));v.setTextViewText(R.id.score_away_mark,initials(names[1]));v.setViewVisibility(R.id.score_home_mark,View.VISIBLE);v.setViewVisibility(R.id.score_away_mark,View.VISIBLE);
-   boolean idle="IDLE".equals(s.mode);v.setViewVisibility(R.id.score_home_mark,idle?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_group,names[1].isEmpty()?View.GONE:View.VISIBLE);
+   boolean idle="IDLE".equals(s.mode);
+   v.setTextViewText(R.id.score_home_mark,initials(names[0]));v.setTextViewText(R.id.score_away_mark,initials(names[1]));
+   v.setViewVisibility(R.id.score_home_mark,idle?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_mark,names[1].isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_group,names[1].isEmpty()?View.GONE:View.VISIBLE);
    v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,s.title.startsWith("TOP ")?0xffffd383:0xffffffff);
    v.setTextViewText(R.id.score_value_label,s.valueLabel);v.setTextViewText(R.id.score_home_odds,s.homeOdds);v.setTextViewText(R.id.score_away_odds,s.awayOdds);v.setViewVisibility(R.id.score_home_odds,s.homeOdds.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_odds,s.awayOdds.isEmpty()?View.GONE:View.VISIBLE);v.setTextViewText(R.id.score_home_metric,s.homeMetric);v.setTextViewText(R.id.score_away_metric,s.awayMetric);
-   v.setTextColor(R.id.score_home_metric,s.homeMetric.startsWith("-")?0xff80dfc3:0xfff18a95);v.setTextColor(R.id.score_away_metric,s.awayMetric.startsWith("-")?0xff80dfc3:0xfff18a95);
+   v.setTextColor(R.id.score_home_metric,s.homeMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);v.setTextColor(R.id.score_away_metric,s.awayMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
    v.setViewVisibility(R.id.score_home_metric,s.homeMetric.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_metric,s.awayMetric.isEmpty()?View.GONE:View.VISIBLE);
    v.setTextViewText(R.id.score_context,s.contextLine);v.setViewVisibility(R.id.score_context,s.contextLine.isEmpty()?View.GONE:View.VISIBLE);
    v.setProgressBar(R.id.score_progress,100,s.progress,false);v.setViewVisibility(R.id.score_progress_row,idle||(compact&&!live&&!hasTicket&&s.title.startsWith("TOP "))?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_progress,s.bar?View.VISIBLE:View.GONE);
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
-   v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,finalWin?0xff80dfc3:finalLoss?0xfff18a95:hasTicket?0xffddf8e9:0xffb6c8d8);
+   v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,finalWin?0xff8df5cb:finalLoss?0xffffa9b4:hasTicket?0xffddf8e9:0xffe7eff8);
    PendingIntent open;
    if(external){
      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -89,8 +90,8 @@ public class SportsMatchWidget extends AppWidgetProvider{
    List<SmartRadar.State> states=SmartRadar.widgetStates(c);int style=style(c,m,id),count=capacity(c,m,id),pages=count==0?1:Math.max(1,(states.size()+count-1)/count);
    int page=Math.max(0,Math.min(pages-1,prefs(c).getInt("page"+id,0)));prefs(c).edit().putInt("page"+id,page).apply();
    int start=page*count,end=Math.min(start+count,states.size());
-   RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.sports_match_widget);v.removeAllViews(R.id.widget_cards);
    boolean radar=style==3;
+   RemoteViews v=new RemoteViews(c.getPackageName(),radar?R.layout.sports_match_widget_radar:R.layout.sports_match_widget);v.removeAllViews(R.id.widget_cards);
    v.setViewVisibility(R.id.widget_radar_header,radar?View.VISIBLE:View.GONE);
    if(radar){
      boolean extFresh=SmartRadar.recent(SmartRadar.p(c).getLong("externalAtV2",0),180000L);
@@ -102,8 +103,9 @@ public class SportsMatchWidget extends AppWidgetProvider{
    }
    for(int i=start;i<end;i++){SmartRadar.State s=states.get(i);if(radar&&"IDLE".equals(s.mode))continue;v.addView(R.id.widget_cards,card(c,s,style==1||radar));}
    String[] names={"Auto","Compact","Scor","Radar"};int selected=prefs(c).getInt("style"+id,0);
-   v.setTextViewText(R.id.widget_style,names[Math.max(0,Math.min(3,selected))]+" ▾");v.setOnClickPendingIntent(R.id.widget_style,styleClick(c,id));
-   v.setTextViewText(R.id.widget_page_label,count>0&&states.size()>1?(start+1)+(end>start+1?"–"+end:"")+" / "+states.size():"SB Radar");
+   v.setTextViewText(R.id.widget_style,(selected==0?"Auto · "+names[style]:names[Math.max(0,Math.min(3,selected))])+" ▾");v.setOnClickPendingIntent(R.id.widget_style,styleClick(c,id));
+   int shown=0;for(int i=start;i<end;i++)if(!(radar&&"IDLE".equals(states.get(i).mode)))shown++;
+   v.setTextViewText(R.id.widget_page_label,shown>0&&states.size()>1?(start+1)+(end>start+1?"–"+end:"")+" / "+states.size():count==0&&states.size()>0?"Mărește widgetul":"SB Radar");
    v.setViewVisibility(R.id.widget_pages,View.VISIBLE);
    v.setViewVisibility(R.id.widget_prev,pages>1?View.VISIBLE:View.INVISIBLE);v.setViewVisibility(R.id.widget_next,pages>1?View.VISIBLE:View.INVISIBLE);
    v.setOnClickPendingIntent(R.id.widget_prev,arrow(c,id,-1));v.setOnClickPendingIntent(R.id.widget_next,arrow(c,id,1));m.updateAppWidget(id,v);
