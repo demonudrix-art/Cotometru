@@ -113,6 +113,44 @@ public final class ExternalExtremeNotifier {
       if(channel.equals(n.getNotification().getChannelId())&&!active.contains(n.getId()))nm.cancel(n.getId());
     }
   }
+  // Receipts come only from the verified external paper ledger. No real wager or inferred FT.
+  static synchronized void updateSettlements(Context c,org.json.JSONArray paper){
+    NotificationManager nm=c.getSystemService(NotificationManager.class);
+    if(nm==null||!nm.areNotificationsEnabled())return;
+    if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
+    String channel="sb_external_paper_result_v1";
+    if(nm.getNotificationChannel(channel)==null){
+      NotificationChannel ch=new NotificationChannel(channel,"Cutremur extern · Decontări virtuale",NotificationManager.IMPORTANCE_HIGH);
+      ch.enableVibration(true);ch.setVibrationPattern(new long[]{0,250,100,250});ch.setSound(null,null);nm.createNotificationChannel(ch);
+    }
+    NotificationChannel ch=nm.getNotificationChannel(channel);
+    if(ch==null||ch.getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+    SharedPreferences p=c.getSharedPreferences(MainActivity.PREF_NAME,Context.MODE_PRIVATE);
+    for(int k=0;k<paper.length();k++){
+      org.json.JSONObject r=paper.optJSONObject(k);
+      if(!SmartRadar.externalSettlementValid(r))continue;
+      String id=r.optString("match_id"),book=r.optString("operator_id"),result=r.optString("result_status");
+      long now=System.currentTimeMillis()/1000L;
+      if(r.optLong("kickoff")<now-86400L||r.optLong("kickoff")>now)continue;
+      long t=r.optLong("score_observed_at",0);
+      if(t>0&&(t<r.optLong("kickoff")||t>now+10||now-t>86400L))continue;
+      String key="ext_paper_settled_v1_"+id+"_"+book+"_"+r.optLong("first_hit");
+      if(p.getBoolean(key,false))continue;
+      boolean win="WIN".equals(result);
+      String score=r.optInt("result_home")+" – "+r.optInt("result_away");
+      double net=r.optDouble("virtual_net_lei");
+      int nid=0x5D000000|(id.hashCode()&0x00ffffff);
+      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+id+"/"+book)).putExtra("external_match_id",id).putExtra("operator_id",book).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+      PendingIntent pi=PendingIntent.getActivity(c,nid,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+      String body=r.optString("home")+" – "+r.optString("away")+"  "+score+"\n50 lei virtuali · "+String.format(java.util.Locale.forLanguageTag("ro-RO"),"%+.2f lei",net)+" · "+r.optString("operator");
+      Notification n=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("EXTREM EXTERN · "+result+" · SIMULARE").setContentText(body)
+        .setStyle(new Notification.BigTextStyle().bigText(body)).setColor(win?0xff36c98a:0xffed6578)
+        .setContentIntent(pi).setAutoCancel(true).setOnlyAlertOnce(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setCategory(Notification.CATEGORY_STATUS).build();
+      try{nm.notify(nid,n);p.edit().putBoolean(key,true).commit();}catch(SecurityException ignored){}
+    }
+  }
   private static String timestamp(long t){
     return DateTimeFormatter.ofPattern("dd.MM HH:mm:ss").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.ofEpochSecond(t));
   }
