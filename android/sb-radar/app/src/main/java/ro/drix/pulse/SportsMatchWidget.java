@@ -60,9 +60,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static RemoteViews card(Context c,SmartRadar.State s,boolean compact){
    RemoteViews v=new RemoteViews(c.getPackageName(),compact?R.layout.sports_widget_compact_card:R.layout.sports_widget_score_card);
    boolean live="LIVE".equals(s.mode),dna="dna".equals(s.section),scheduled="SCHEDULED".equals(s.mode),hasTicket=!s.ticketLine.isEmpty();
-   int bg=live?R.drawable.widget_score_live:dna?R.drawable.widget_score_dna:R.drawable.widget_score_extrem;
-   if(!RadarSurface.transparent(c))bg=R.drawable.widget_score_solid;
-   v.setInt(R.id.score_card,"setBackgroundResource",bg);
+   v.setInt(R.id.score_card,"setBackgroundColor",android.graphics.Color.TRANSPARENT);
    boolean external="external".equals(s.section);
    boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff80dfc3:finalLoss?0xfff18a95:external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
@@ -102,7 +100,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
      v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"ODDSPLOT "+SmartRadar.clock(SmartRadar.p(c).getLong("externalAtV2",0)):"Sincronizare"));
      v.setOnClickPendingIntent(R.id.widget_radar_header,openExternal(c,id));
    }
-   for(int i=start;i<end;i++)v.addView(R.id.widget_cards,card(c,states.get(i),style==1));
+   for(int i=start;i<end;i++){SmartRadar.State s=states.get(i);if(radar&&"IDLE".equals(s.mode))continue;v.addView(R.id.widget_cards,card(c,s,style==1||radar));}
    String[] names={"Auto","Compact","Scor","Radar"};int selected=prefs(c).getInt("style"+id,0);
    v.setTextViewText(R.id.widget_style,names[Math.max(0,Math.min(3,selected))]+" ▾");v.setOnClickPendingIntent(R.id.widget_style,styleClick(c,id));
    v.setTextViewText(R.id.widget_page_label,count>0&&states.size()>1?(start+1)+(end>start+1?"–"+end:"")+" / "+states.size():"SB Radar");
