@@ -26,6 +26,6 @@
 </LinearLayout>
 <TextView android:id="@+id/score_stats" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:textColor="#FFD4E3ED" android:textSize="10sp" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
 <ImageView android:id="@+id/score_perforation" android:layout_width="match_parent" android:layout_height="2dp" android:layout_marginTop="3dp" android:src="@drawable/widget_ticket_perforation" android:scaleType="fitXY" android:contentDescription="@null"/>
-<TextView android:id="@+id/score_ticket" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="4dp" android:textSize="10sp" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
-<TextView android:id="@+id/score_context" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:textSize="10sp" android:textColor="#FFD5E6F2" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
+<TextView android:id="@+id/score_ticket" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="4dp" android:textSize="10sp" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
+<TextView android:id="@+id/score_context" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:textSize="10sp" android:textColor="#FFD5E6F2" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
 </LinearLayout>
