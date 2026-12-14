@@ -864,7 +864,7 @@ private fun priceDelta(a:Double?,b:Double?)=if(a!=null&&b!=null&&a.isFinite()&&b
 private fun pct(v:Double?)=if(v==null)"—" else signed(v,2)+"%"
 private fun pctColor(v:Double?)=when{v==null||kotlin.math.abs(v)<.00001->Soft;v<0->Green;else->Red}
 private fun matchCount(n:Int)=if(n==1)"1 meci" else "$n meciuri"
-private fun eventLink(r:JSONObject,view:String="live")="event:"+r.txt("sb_event_id").ifBlank{r.txt("event_id") }+":"+view
+private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean("external_radar"))r.txt("event_id") else r.txt("sb_event_id").ifBlank{r.txt("event_id")})+":"+view
 @Composable private fun MiniTeam(name:String,side:String,tint:Color=Soft){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         val ini=name.split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
@@ -1301,7 +1301,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
     val rows=points.filter{(all||it.txt("status")!="VERIFICAT")&&millis(it.txt("detected_utc"))>0&&it.number("drop")!=null&&it.number("rise")!=null}
     val focus=rows.find{identity(it)==selected}?:rows.firstOrNull()
     val teal=if(external)DnaBlue else Color(0xFF6BDCC8)
-    fun color(r:JSONObject)=if(r.txt("status")=="VERIFICAT")Soft else if(tickets.any{receiptMatch(r,it)})Gold else teal
+    fun color(r:JSONObject)=if(r.txt("status")=="VERIFICAT")Soft else if(tickets.any{if(external)it.txt("event_id")==r.txt("event_id")&&it.txt("kickoff_utc")==r.txt("kickoff_utc") else receiptMatch(r,it)})Gold else teal
     PanelCard{
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f)){Text(if(external)"Radar Extern 1X2" else "Radar 1X2",fontSize=19.sp,fontWeight=FontWeight.Bold,color=White);Text(rows.size.toString()+(if(rows.size==1)" observație" else " observații")+" · ora RO",fontSize=10.sp,color=Soft)}
@@ -1809,6 +1809,11 @@ private fun pulsName(v:String)=when(v){"1"->"Gazde";"X"->"Egal";"2"->"Oaspeți";
 
 // External-only adapters reuse the original SB Radar visual components. No SB API,
 // receipt store, live score cache, numeric match ID or Superbet link is involved.
+internal fun externalObservationActive(r:JSONObject,now:Long):Boolean{
+    if(r.txt("status") in listOf("FINISHED","CANCELLED","CANCELED","POSTPONED","ABANDONED","MARKET_SETTLED")||r.txt("result_status") in listOf("WIN","LOSS","VOID"))return false
+    val kickoff=r.optLong("kickoff")
+    return kickoff>0&&(kickoff>now||now-kickoff<=4*3600L)
+}
 private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     val id=r.txt("match_id")
     val side=r.txt("side")
@@ -1821,7 +1826,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
         .put("event_id",id).put("fixture",r.txt("home")+" — "+r.txt("away"))
         .put("kickoff_utc",Instant.ofEpochSecond(r.optLong("kickoff")).toString())
         .put("detected_utc",Instant.ofEpochSecond(r.optLong("first_hit")).toString())
-        .put("status",if(r.optLong("kickoff")<=now)"VERIFICAT" else "ACTIV")
+        .put("status",if(externalObservationActive(r,now))"ACTIV" else "VERIFICAT")
         .put("event_status",r.txt("status"))
     if(start!=null&&at!=null&&start>1&&startOther!=null&&atOther!=null&&startOther>1){
         result.put("drop",100*(1-at/start));result.put("rise",100*(atOther/startOther-1))
@@ -1834,7 +1839,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
 @Composable internal fun ExternalSportsPerformance(p:JSONObject?){Performance(p)}
 @Composable internal fun ExternalSportsRadar(rows:List<JSONObject>,receipts:List<JSONObject>,now:Long,byOperator:Boolean,onOpen:(String,String)->Unit){
     fun adapt(r:JSONObject):JSONObject {
-        val mapped=externalSportsRow(r,now)
+        val mapped=externalSportsRow(r,now).put("external_radar",true)
         if(byOperator)mapped.put("event_id",r.txt("match_id")+"~"+r.txt("operator_id")).put("fixture",mapped.txt("fixture")+" · "+r.txt("operator"))
         return mapped
     }
