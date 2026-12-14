@@ -133,12 +133,12 @@ class ExternalExtremeActivity:ComponentActivity(){
     var selectedBook by remember{mutableStateOf(initialBook)}
     var graph by remember{mutableStateOf<JSONObject?>(null)}
     var graphError by remember{mutableStateOf("")}
-    var section by remember{mutableStateOf("Meciuri")}
+    var section by remember{mutableStateOf("Radar")}
     var matchFilter by remember{mutableStateOf("Toate")}
     var receiptFilter by remember{mutableStateOf("Toate")}
     var byOperator by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    val tabs=listOf("Meciuri","Radar","Simulări","Operatori")
+    val tabs=listOf("Radar","Meciuri","Simulări","Operatori")
     LaunchedEffect(revision){
         activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
             while(true){
