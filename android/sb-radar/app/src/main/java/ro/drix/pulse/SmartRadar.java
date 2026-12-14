@@ -114,6 +114,15 @@ final class SmartRadar {
  static boolean externalValid(JSONObject r){
    return r!=null&&text(r,"match_id").matches("[A-Za-z0-9_-]{1,80}")&&text(r,"operator_id").matches("[0-9]{1,10}")&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&r.optLong("kickoff",0)>0&&r.optLong("first_hit",0)>0;
  }
+ static boolean externalSettlementValid(JSONObject r){
+   if(!externalValid(r)||!"FINISHED".equals(text(r,"status"))||!Arrays.asList("WIN","LOSS").contains(text(r,"result_status"))||
+     !Arrays.asList("SUPERBET_1X2_REGULATION_VERIFIED","ODDSPLOT_REGULATION_SCORE_VERIFIED").contains(text(r,"result_source")))return false;
+   int h=r.optInt("result_home",-1),a=r.optInt("result_away",-1);
+   String selection=text(r,"selection"),winner=h>a?"1":h<a?"2":"X";
+   double net=r.optDouble("virtual_net_lei",Double.NaN),odds=r.optDouble("odds",Double.NaN);
+   boolean win=selection.equals(winner);
+   return h>=0&&a>=0&&Arrays.asList("1","2").contains(selection)&&r.optDouble("stake_lei")==50&&Double.isFinite(odds)&&odds>1&&Double.isFinite(net)&&Math.abs(net-(win?50*(odds-1):-50))<0.011&&text(r,"result_status").equals(win?"WIN":"LOSS");
+ }
  static void acceptExternal(Context c,JSONObject payload){
    ExternalExtremeNotifier.flushReceipts(c);
    try{
@@ -150,6 +159,11 @@ final class SmartRadar {
          ExternalExtremeNotifier.post(c,d);
        }
      }
+     JSONArray paper=payload.optJSONArray("paper");
+     if(paper!=null){
+       p(c).edit().putString("externalPaperV1",paper.toString()).apply();
+       if(payload.optBoolean("notifications_enabled",false))ExternalExtremeNotifier.updateSettlements(c,paper);
+     }
      ExternalExtremeNotifier.updateProgress(c,accepted);
      SportsMatchWidget.refresh(c);
    }catch(Exception e){android.util.Log.w("SB_Radar_External","External widget update unavailable",e);}
@@ -160,9 +174,12 @@ final class SmartRadar {
      SharedPreferences pref=p(c);long at=pref.getLong("externalAtV2",0);boolean fresh=recent(at,180000L);
      if(!recent(at,7200000L))return out;
      JSONArray a=new JSONArray(pref.getString("externalRowsV2","[]"));
+     JSONArray paper=new JSONArray(pref.getString("externalPaperV1","[]"));
+     Map<String,JSONObject> receipts=new HashMap<>();
+     for(int i=0;i<paper.length();i++){JSONObject r=paper.optJSONObject(i);if(externalValid(r))receipts.put(text(r,"match_id"),r);}
      Map<String,JSONObject> first=new LinkedHashMap<>();Map<String,Integer> counts=new HashMap<>();
      for(int i=0;i<a.length();i++){
-       JSONObject r=a.optJSONObject(i);if(!externalValid(r)||r.optLong("kickoff")*1000L<now()-7200000L||Arrays.asList("FINISHED","CANCELLED","POSTPONED").contains(text(r,"status")))continue;
+       JSONObject r=a.optJSONObject(i);if(!externalValid(r)||r.optLong("kickoff")*1000L<now()-14400000L||Arrays.asList("FINISHED","CANCELLED","POSTPONED").contains(text(r,"status"))||externalSettlementValid(receipts.get(text(r,"match_id"))))continue;
        String id=text(r,"match_id");counts.put(id,counts.getOrDefault(id,0)+1);
        JSONObject old=first.get(id);if(old==null||r.optLong("first_hit")<old.optLong("first_hit"))first.put(id,r);
      }
@@ -176,14 +193,24 @@ final class SmartRadar {
        if(fresh&&"LIVE".equals(text(r,"status"))&&recent(scoreAt,180000L)&&scoreAt>=ko&&!"—".equals(num(r,"live_home"))&&!"—".equals(num(r,"live_away"))){
          x.mode="LIVE";x.title="CUTREMUR EXTREM EXTERN · LIVE";x.value=pair(r,"live_home","live_away");x.valueLabel="Scor";x.observed=scoreAt;
          boolean ht="HT".equals(text(r,"live_period"));int minute=r.optInt("live_minute",-1);
-         x.stamp=ht?"PAUZĂ":minute>=0?minute+"′":"LIVE";x.bar=ht||minute>=0;x.progress=ht?50:Math.max(0,Math.min(100,minute*100/90));
+         x.stamp=ht?"PAUZĂ":minute>=0?minute+"′":"LIVE";x.bar=ht||minute>=0;x.progress=ht?50:Math.max(0,Math.min(100,minute*100/90));if(!r.isNull("live_corners_home")&&!r.isNull("live_corners_away")){x.stats=true;x.corners=pair(r,"live_corners_home","live_corners_away");}
        }
        x.detail=text(r,"operator")+" · "+clock(r.optLong("first_hit")*1000L)+" · "+counts.getOrDefault(x.id,1)+" confirmări";
        if(!fresh)x.detail="Ultima detecție stocată · "+x.detail;
        double a1=r.optDouble("p1",Double.NaN),a2=r.optDouble("p2",Double.NaN),o1=r.optDouble("opening_1",Double.NaN),o2=r.optDouble("opening_2",Double.NaN);
        if(Double.isFinite(a1)&&a1>1&&Double.isFinite(o1)&&o1>1){x.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a1);x.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a1/o1-1));}
        if(Double.isFinite(a2)&&a2>1&&Double.isFinite(o2)&&o2>1){x.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a2);x.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a2/o2-1));}
-       x.contextLine="Cote la detecție · OddsPlot"+("LIVE".equals(x.mode)?" · Scor "+text(r,"score_source"):"");out.add(x);
+       JSONObject receipt=receipts.get(x.id);
+       if(receipt!=null&&"PENDING".equals(text(receipt,"result_status"))&&Double.isFinite(receipt.optDouble("odds",Double.NaN))&&receipt.optDouble("stake_lei")==50)x.ticketLine="Virtual · "+text(receipt,"selection")+" @ "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",receipt.optDouble("odds"))+" · 50 lei";
+       x.contextLine=x.detail+" · Cote OddsPlot"+("LIVE".equals(x.mode)?" · Scor "+text(r,"score_source"):"");out.add(x);
+     }
+     if(fresh)for(JSONObject r:receipts.values()){
+       if(!externalSettlementValid(r)||!recent(r.optLong("score_observed_at")*1000L,3600000L))continue;
+       State x=new State();x.section="external";x.id=text(r,"match_id");x.externalOperator=text(r,"operator_id");x.fixture=text(r,"home")+" – "+text(r,"away");
+       boolean win="WIN".equals(text(r,"result_status"));x.mode=win?"FINAL_WIN":"FINAL_LOSS";x.title="EXTREM EXTERN · "+text(r,"result_status");x.value=pair(r,"result_home","result_away");x.valueLabel="Final";x.stamp="FINAL";
+       x.observed=r.optLong("score_observed_at")*1000L;
+       x.ticketLine="Virtual · 50 lei @ "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",r.optDouble("odds"))+" · "+String.format(Locale.forLanguageTag("ro-RO"),"%+.2f lei",r.optDouble("virtual_net_lei"));
+       x.contextLine=text(r,"operator")+" · Scor verificat · "+clock(x.observed);out.add(x);
      }
    }catch(Exception ignored){}
    return out;
