@@ -150,6 +150,7 @@ final class SmartRadar {
          ExternalExtremeNotifier.post(c,d);
        }
      }
+     ExternalExtremeNotifier.updateProgress(c,accepted);
      SportsMatchWidget.refresh(c);
    }catch(Exception e){android.util.Log.w("SB_Radar_External","External widget update unavailable",e);}
  }
@@ -171,12 +172,18 @@ final class SmartRadar {
        long ko=r.optLong("kickoff")*1000L;boolean pre=ko>now();
        x.mode=fresh&&pre?"SCHEDULED":"STALE";x.title="CUTREMUR EXTREM EXTERN · "+(!fresh?"DATE VECHI":pre?"PROGRAMAT":"AȘTEPTARE SCOR");
        x.value=fresh&&pre?clock(ko):"—";x.valueLabel=pre?"Start":"Stare";x.stamp=pre?eta(ko):clock(ko);
+       long scoreAt=r.optLong("score_observed_at")*1000L;
+       if(fresh&&"LIVE".equals(text(r,"status"))&&recent(scoreAt,180000L)&&scoreAt>=ko&&!"—".equals(num(r,"live_home"))&&!"—".equals(num(r,"live_away"))){
+         x.mode="LIVE";x.title="CUTREMUR EXTREM EXTERN · LIVE";x.value=pair(r,"live_home","live_away");x.valueLabel="Scor";x.observed=scoreAt;
+         boolean ht="HT".equals(text(r,"live_period"));int minute=r.optInt("live_minute",-1);
+         x.stamp=ht?"PAUZĂ":minute>=0?minute+"′":"LIVE";x.bar=ht||minute>=0;x.progress=ht?50:Math.max(0,Math.min(100,minute*100/90));
+       }
        x.detail=text(r,"operator")+" · "+clock(r.optLong("first_hit")*1000L)+" · "+counts.getOrDefault(x.id,1)+" confirmări";
        if(!fresh)x.detail="Ultima detecție stocată · "+x.detail;
        double a1=r.optDouble("p1",Double.NaN),a2=r.optDouble("p2",Double.NaN),o1=r.optDouble("opening_1",Double.NaN),o2=r.optDouble("opening_2",Double.NaN);
        if(Double.isFinite(a1)&&a1>1&&Double.isFinite(o1)&&o1>1){x.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a1);x.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a1/o1-1));}
        if(Double.isFinite(a2)&&a2>1&&Double.isFinite(o2)&&o2>1){x.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",a2);x.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",100*(a2/o2-1));}
-       x.contextLine="Cote la detecție · OddsPlot";out.add(x);
+       x.contextLine="Cote la detecție · OddsPlot"+("LIVE".equals(x.mode)?" · Scor "+text(r,"score_source"):"");out.add(x);
      }
    }catch(Exception ignored){}
    return out;
