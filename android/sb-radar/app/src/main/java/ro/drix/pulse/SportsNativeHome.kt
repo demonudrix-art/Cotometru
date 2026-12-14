@@ -1293,7 +1293,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
 }
 @Composable private fun ExtremeRadarPlot(points:List<JSONObject>,tickets:List<JSONObject>,navigate:(String)->Unit,external:Boolean=false){
     var spatial by remember{mutableStateOf(true)}
-    var all by remember{mutableStateOf(false)}
+    var all by remember(external){mutableStateOf(external)}
     var zoom by remember{mutableFloatStateOf(1f)}
     var pan by remember{mutableStateOf(Offset.Zero)}
     var selected by remember{mutableStateOf("")}
