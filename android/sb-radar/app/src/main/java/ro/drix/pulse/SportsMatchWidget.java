@@ -25,7 +25,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    if(!RadarSurface.transparent(c))bg=R.drawable.widget_score_solid;
    v.setInt(R.id.score_card,"setBackgroundResource",bg);
    boolean external="external".equals(s.section);
-   int accent=external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
+   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff80dfc3:finalLoss?0xfff18a95:external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xffc7dcf3;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
    v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
@@ -40,7 +40,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setProgressBar(R.id.score_progress,100,s.progress,false);v.setViewVisibility(R.id.score_progress_row,View.VISIBLE);v.setViewVisibility(R.id.score_progress,s.bar?View.VISIBLE:View.GONE);
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
-   v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,hasTicket?0xffddf8e9:0xffb6c8d8);
+   v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,finalWin?0xff80dfc3:finalLoss?0xfff18a95:hasTicket?0xffddf8e9:0xffb6c8d8);
    PendingIntent open;
    if(external){
      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
