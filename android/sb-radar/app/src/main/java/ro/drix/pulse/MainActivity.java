@@ -144,8 +144,8 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       byte[] v=new byte[32];new SecureRandom().nextBytes(v);
       prefs.edit().putString("device_id",UUID.randomUUID().toString()).putString("token",Base64.getUrlEncoder().withoutPadding().encodeToString(v)).apply();
     }
-    root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff101719);
-    web=new WebView(this);web.setBackgroundColor(0xff101719);
+    root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff0b1018);
+    web=new WebView(this);web.setBackgroundColor(0xff0b1018);
     web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);
     web.getSettings().setAllowContentAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     WebView.setWebContentsDebuggingEnabled(false);
@@ -212,7 +212,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       @Override public void onReceivedHttpError(WebView view,WebResourceRequest req,WebResourceResponse resp){if(req.isForMainFrame()&&resp.getStatusCode()>=500)showOffline();}
     });
     nativeSurface=new FrameLayout(this);
-    nativeSurface.setBackgroundColor(0xff101719);
+    nativeSurface.setBackgroundColor(0xff0b1018);
     nativeSurface.addView(web,new FrameLayout.LayoutParams(-1,-1));
     sportsMotion=new SportsMotion(this,nativeSurface);
     buildNativeSplash();
@@ -335,7 +335,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeBottomTabs.setOrientation(LinearLayout.HORIZONTAL);
     nativeBottomTabs.setGravity(Gravity.CENTER_VERTICAL);
     nativeBottomTabs.setPadding(dp(8),dp(5),dp(8),dp(5));
-    nativeBottomTabs.setBackgroundColor(0xff101923);
+    nativeBottomTabs.setBackgroundColor(0xff111a26);
     for(int i=0;i<NATIVE_ROUTES.length;i++){
       final int n=i;
       if("live".equals(NATIVE_ROUTES[i])||"orion".equals(NATIVE_ROUTES[i])||"slip".equals(NATIVE_ROUTES[i]))continue;
@@ -385,7 +385,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       boolean active=NATIVE_ROUTES[i].equals(nativeActiveRoute)||("roi".equals(NATIVE_ROUTES[i])&&"slip".equals(nativeActiveRoute));
       if(nativeTabCells[i]==null)continue;
       boolean changed=nativeTabCells[i].isSelected()!=active;
-      nativeTabCells[i].setBackground(nativeBackground(active?0xff20374a:0xff101923,
+      nativeTabCells[i].setBackground(nativeBackground(active?0xff344a63:0xff111a26,
           active?0xff7fbcdf:0,14));
       nativeTabCells[i].setElevation(active?dp(5):0f);
       int tint=active?0xffe5f4ff:0xffa4afbf;
