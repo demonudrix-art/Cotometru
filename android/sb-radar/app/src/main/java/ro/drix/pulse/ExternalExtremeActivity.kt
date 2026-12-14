@@ -62,15 +62,15 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val ExternalHost="https://sb-cutremur-external-v1.drix-beast-xray.workers.dev"
-private val ExBg=Color(0xFF080B10)
-private val ExPanel=Color(0xFF172431)
-private val ExText=Color(0xFFF4F6FB)
-private val ExMuted=Color(0xFFA3AFBF)
-private val ExBlue=Color(0xFF75D4FB)
+private val ExBg = SportsVisual.bg
+private val ExPanel = SportsVisual.panel
+private val ExText = SportsVisual.text
+private val ExMuted = SportsVisual.muted
+private val ExBlue = SportsVisual.blue
 private val ExPurple=Color(0xFFB7A1FA)
-private val ExGreen=Color(0xFF80DFC3)
-private val ExAmber=Color(0xFFE4B15D)
-private val ExRound=RoundedCornerShape(18.dp)
+private val ExGreen = SportsVisual.green
+private val ExAmber = SportsVisual.gold
+private val ExRound = SportsVisual.shape
 private fun JSONObject.str(k:String)=if(isNull(k))"" else optString(k)
 private fun JSONArray.entries()=(0 until length()).mapNotNull{optJSONObject(it)}
 private fun exClock(t:Long,day:Boolean=false)=if(t<=0)"—" else runCatching{DateTimeFormatter.ofPattern(if(day)"dd.MM · HH:mm" else "HH:mm:ss").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.ofEpochSecond(t))}.getOrDefault("—")
@@ -179,14 +179,14 @@ class ExternalExtremeActivity:ComponentActivity(){
     }
     val enter=remember{Animatable(if(SportsMotion.enabled(activity))0f else 1f)}
     LaunchedEffect(Unit){enter.animateTo(1f,tween(300,easing=androidx.compose.animation.core.CubicBezierEasing(.18f,.83f,.2f,1f)))}
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF163B51),Color(0xFF101D28),ExBg),endY=580f)).graphicsLayer{alpha=.65f+.35f*enter.value;translationX=-(1f-enter.value)*22.dp.toPx()}.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+    Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).graphicsLayer{alpha=.65f+.35f*enter.value;translationX=-(1f-enter.value)*22.dp.toPx()}.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             TextButton(onClick={activity.finish()},contentPadding=PaddingValues(0.dp)){Text("‹  Radar",color=ExBlue,fontWeight=FontWeight.Bold)}
             Spacer(Modifier.weight(1f))
             Text(if(fresh)"● ODDSPLOT" else "○ ODDSPLOT",fontSize=10.sp,fontWeight=FontWeight.Bold,color=if(fresh)ExGreen else ExAmber)
             TextButton(onClick={revision++}){Text("↻",fontSize=23.sp,color=ExBlue)}
         }
-        Text("Cutremur Extrem Extern",fontSize=25.sp,fontWeight=FontWeight.Bold,color=ExText)
+        Text("Cutremur Extrem Extern",fontSize=28.sp,fontWeight=FontWeight.Bold,color=ExText)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
             ExMetric("Active",if(overview==null)"—" else current.size.toString(),Modifier.weight(1f))
             ExMetric("Arhivă",if(overview==null)"—" else history.size.toString(),Modifier.weight(1f))
@@ -285,9 +285,9 @@ class ExternalExtremeActivity:ComponentActivity(){
     val motion=SportsMotion.enabled(LocalContext.current)
     AnimatedContent(targetState=selected,modifier=modifier,transitionSpec={
         val direction=if(tabs.indexOf(targetState)>=tabs.indexOf(initialState))1 else -1
-        val ms=if(motion)300 else 0
-        (slideInHorizontally(tween(ms)){it*direction/3}+fadeIn(tween(if(motion)220 else 0))) togetherWith
-        (slideOutHorizontally(tween(ms)){-it*direction/3}+fadeOut(tween(if(motion)160 else 0)))
+        val ms=if(motion)320 else 0
+        (slideInHorizontally(tween(ms,easing=SportsVisual.easing)){it*direction/3}+fadeIn(tween(if(motion)220 else 0))) togetherWith
+        (slideOutHorizontally(tween(ms,easing=SportsVisual.easing)){-it*direction/3}+fadeOut(tween(if(motion)160 else 0)))
     },label="External section glide"){page->content(page)}
 }
 
@@ -312,6 +312,31 @@ class ExternalExtremeActivity:ComponentActivity(){
         if(!r.isNull("live_minute")||r.str("live_period")=="HT")LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(4.dp),color=ExGreen,trackColor=ExGreen.copy(alpha=.13f))
     }else if(final)Text("FINAL · "+if(r.str("result_source").contains("VERIFIED")&&!r.str("result_source").contains("UNVERIFIED"))"scor verificat" else "scor raportat",fontSize=10.sp,color=ExMuted)
 }
+@Composable private fun ExHero(r:JSONObject){
+    val live=exLive(r)
+    val final=r.str("status")=="FINISHED"&&!r.isNull("result_home")&&!r.isNull("result_away")
+    val phase=if(live)exPhase(r) else if(final)"FINAL" else if(r.optLong("kickoff")>Instant.now().epochSecond)"PROGRAMAT" else "SCOR NECONFIRMAT"
+    Column(Modifier.fillMaxWidth().clip(SportsVisual.shape).background(SportsVisual.hero(Color(0xFF472B48),Color(0xFF1D4161))).padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(phase,fontSize=12.sp,fontWeight=FontWeight.Bold,color=if(live)ExGreen else ExText)
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            listOf("home","away").forEach{side->
+                val name=r.str(side)
+                val score=if(live)r.str("live_"+side) else if(final)r.str("result_"+side) else "—"
+                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    AnimatedContent(targetState=score,label="Hero score"){s->Text(s,fontSize=48.sp,fontWeight=FontWeight.Bold,color=ExText)}
+                    Box(Modifier.size(42.dp).clip(SportsVisual.smallShape).background(Color.White.copy(alpha=.13f)),contentAlignment=Alignment.Center){Text(name.trim().split(" ").take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT),fontSize=15.sp,fontWeight=FontWeight.Bold,color=ExText)}
+                    Text(name,fontSize=17.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=ExText)
+                }
+            }
+        }
+        if(live){
+            val progress by animateFloatAsState(if(r.str("live_period")=="HT").5f else (r.optInt("live_minute")/90f).coerceIn(0f,1f),label="Hero timeline")
+            if(!r.isNull("live_minute")||r.str("live_period")=="HT")LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth().height(4.dp),color=ExGreen,trackColor=Color.White.copy(alpha=.14f))
+            Text("Scor "+r.str("score_source")+" · "+exClock(r.optLong("score_observed_at")),fontSize=11.sp,color=ExMuted)
+        }else if(final)Text(if(r.str("result_source").contains("VERIFIED")&&!r.str("result_source").contains("UNVERIFIED"))"Scor verificat" else "Scor raportat",fontSize=11.sp,color=ExMuted)
+        else Text(exClock(r.optLong("kickoff"),true),fontSize=11.sp,color=ExMuted)
+    }
+}
 @Composable private fun ExCard(modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit){
     ExternalSportsPanel(modifier,content)
 }
@@ -322,7 +347,7 @@ class ExternalExtremeActivity:ComponentActivity(){
     val first=group.first()
     val tabs=listOf("Rezumat","Cote","Formă","H2H")
     var tab by remember(first.str("match_id")){mutableStateOf("Rezumat")}
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF183C50),ExBg),endY=720f)).padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+    Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             TextButton(onClick=back){Text("‹  Extern",color=ExBlue,fontWeight=FontWeight.Bold)}
             Spacer(Modifier.weight(1f));Text("FIȘĂ MECI",fontSize=10.sp,color=ExMuted,fontWeight=FontWeight.Bold)
@@ -333,7 +358,7 @@ class ExternalExtremeActivity:ComponentActivity(){
                 Text(first.str("league"),fontSize=11.sp,color=ExMuted,modifier=Modifier.weight(1f))
                 Text(exClock(first.optLong("kickoff"),true),fontSize=11.sp,color=ExMuted)
             }
-            ExScoreTeams(first,true)
+            ExHero(first)
         }
         ExternalSportsSegments(tabs,tab){tab=it}
         ExGlide(tab,tabs,Modifier.weight(1f)){page->
