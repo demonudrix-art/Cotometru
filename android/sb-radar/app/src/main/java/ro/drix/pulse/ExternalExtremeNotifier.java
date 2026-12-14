@@ -82,6 +82,37 @@ public final class ExternalExtremeNotifier {
     ch.setSound(null,null);
     nm.createNotificationChannel(ch);
   }
+  static synchronized void updateProgress(Context c,org.json.JSONArray rows){
+    NotificationManager nm=c.getSystemService(NotificationManager.class);
+    if(nm==null||!nm.areNotificationsEnabled())return;
+    if(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)return;
+    String channel="sb_external_match_progress_v1";
+    NotificationChannel ch=new NotificationChannel(channel,"Cutremur extern · Parcurs LIVE",NotificationManager.IMPORTANCE_LOW);
+    ch.setDescription("Scor și progres pentru observațiile externe confirmate");ch.setSound(null,null);ch.enableVibration(false);nm.createNotificationChannel(ch);
+    java.util.Set<Integer> active=new java.util.HashSet<>();
+    long now=System.currentTimeMillis();
+    for(int k=0;k<rows.length();k++){
+      org.json.JSONObject r=rows.optJSONObject(k);if(r==null||!SmartRadar.externalValid(r)||!"LIVE".equals(r.optString("status")))continue;
+      long t=r.optLong("score_observed_at")*1000L,age=now-t;
+      if(t<r.optLong("kickoff")*1000L||age<0||age>=180000L||r.isNull("live_home")||r.isNull("live_away"))continue;
+      String id=r.optString("match_id"),book=r.optString("operator_id");int nid=0x5F000000|(id.hashCode()&0x00ffffff);active.add(nid);
+      boolean ht="HT".equals(r.optString("live_period"));int minute=r.optInt("live_minute",-1);
+      String phase=ht?"PAUZĂ":minute>=0?minute+"′ LIVE":"LIVE",score=r.optString("live_home")+" – "+r.optString("live_away");
+      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+id+"/"+book)).putExtra("external_match_id",id).putExtra("operator_id",book).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+      PendingIntent pi=PendingIntent.getActivity(c,nid,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+      Notification.Builder b=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(r.optString("home")+" – "+r.optString("away")).setContentText(score+" · "+phase)
+        .setSubText("Extrem extern · OddsPlot / "+r.optString("score_source")).setContentIntent(pi)
+        .setCategory(Notification.CATEGORY_STATUS).setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(true).setWhen(t).setTimeoutAfter(180000L-age);
+      if(ht||minute>=0)b.setProgress(100,ht?50:Math.min(100,Math.max(0,minute*100/90)),false);
+      if(Build.VERSION.SDK_INT>=36){try{Notification.Builder.class.getMethod("setRequestPromotedOngoing",boolean.class).invoke(b,true);}catch(ReflectiveOperationException ignored){}}
+      try{nm.notify(nid,b.build());}catch(SecurityException ignored){}
+    }
+    for(android.service.notification.StatusBarNotification n:nm.getActiveNotifications()){
+      if(channel.equals(n.getNotification().getChannelId())&&!active.contains(n.getId()))nm.cancel(n.getId());
+    }
+  }
   private static String timestamp(long t){
     return DateTimeFormatter.ofPattern("dd.MM HH:mm:ss").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.ofEpochSecond(t));
   }
