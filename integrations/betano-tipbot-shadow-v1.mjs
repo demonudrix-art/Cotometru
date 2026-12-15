@@ -44,6 +44,9 @@ async function run(env){
   for(let i=0;i<writes.length;i+=40){const result=await db.batch(writes.slice(i,i+40));saved+=result.reduce((a,b,j)=>a+(j%2===0?(b.meta?.changes||0):0),0);}
   const detail={region:"CZ",rows:rows.length,matches:baseline+changed+unchanged,saved,baseline,changed,unchanged,identityRejected,regressed,fresh5:fresh,minAgeSec:ages.length?Math.min(...ages):null,maxAgeSec:ages.length?Math.max(...ages):null,sourceTime:"provider_reported_not_verified_poll_time",truncatedPossible:rows.length>=1000};
   await db.prepare("INSERT INTO "+POLL+" (id,last_attempt_utc,last_success_utc,status,rows_count,events_count,changed_count,unchanged_count,detail) VALUES(1,?,?,'OK',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_attempt_utc=excluded.last_attempt_utc,last_success_utc=excluded.last_success_utc,status='OK',rows_count=excluded.rows_count,events_count=excluded.events_count,changed_count=excluded.changed_count,unchanged_count=excluded.unchanged_count,detail=excluded.detail").bind(stamp,receipt,rows.length,detail.matches,changed,unchanged,JSON.stringify(detail)).run();
+  const hit=await db.prepare("INSERT OR IGNORE INTO betano_tipbot_detector_hits_v1(event_id,kickoff_utc,home,away,origin_utc,detected_utc,source_utc,opening1,openingx,opening2,p1,px,p2,drop_pct,rise_pct) SELECT event_id,kickoff_utc,home,away,origin_utc,last_seen_utc,source_utc,opening1,openingx,opening2,p1,px,p2,drop_pct,rise_pct FROM betano_tipbot_detector_v1 WHERE extreme_shadow=1 AND last_change_observed_utc=last_seen_utc").run();
+  detail.shadow_hits_new=hit.meta?.changes||0;
+  detail.alerts_enabled=false;
   return health("SHADOW_ONLY",detail);
  }catch(e){return health("FETCH_OR_PARSE_ERROR",{message:String(e.message||e).slice(0,120)},now+300000)}
 }
