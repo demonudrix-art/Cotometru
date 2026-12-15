@@ -1,7 +1,38 @@
 const reply=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+
+// Same mathematical ranking definitions as SB market universe / peak views.
+// Provider freshness and coverage remain independent.
+function move(o,p){
+ const side=o[0]>o[2]?0:2,opp=2-side;
+ const reversed=o[0]!==o[2]&&p[side]<p[opp];
+ const drop=100*(1-p[side]/o[side]),rise=100*(p[opp]/o[opp]-1);
+ const amplitude=q=>(1/q[0]-1/q[2])/(1/q[0]+1/q[1]+1/q[2]);
+ return {reversed,drop_pct:drop,rise_pct:rise,progress:reversed?Math.max(0,Math.min(drop/50,rise/100)*100):0,inversion_amplitude_pp:100*Math.abs(amplitude(p)-amplitude(o))};
+}
+function iso(v){return v?v.replace(" ","T")+"Z":null}
+function ranks(fixtures,quotes,mode,hours,now){
+ const by=new Map();for(const q of quotes){if(!by.has(q.event_id))by.set(q.event_id,[]);by.get(q.event_id).push(q);}
+ const rows=[];
+ for(const f of fixtures){
+  const h=by.get(f.event_id)||[],first=h.find(q=>q.closed===0),last=h.at(-1);
+  if(!first||!last||last.closed!==0||f.kickoff_raw<=now||first.o1===first.o2)continue;
+  const o=[first.o1,first.ox,first.o2],current=[last.o1,last.ox,last.o2],c=move(o,current);
+  const cutoff=new Date(Date.parse(iso(now))-hours*3600000).toISOString().slice(0,19).replace("T"," ");
+  const before=h.filter(q=>q.source_time_raw<cutoff).at(-1);const window=[...(before?[before]:[]),...h.filter(q=>q.source_time_raw>=cutoff)].filter(q=>q.closed===0);
+  let peak=last,m=c;
+  if(mode!=="current"){
+   const candidates=window.map(q=>({q,m:move(o,[q.o1,q.ox,q.o2])})).filter(x=>x.m.reversed&&(mode==="inversion"||(x.m.drop_pct>0&&x.m.rise_pct>0)));
+   candidates.sort((a,b)=>(mode==="inversion"?b.m.inversion_amplitude_pp-a.m.inversion_amplitude_pp:b.m.progress-a.m.progress)||b.q.source_time_raw.localeCompare(a.q.source_time_raw));
+   if(!candidates.length)continue;peak=candidates[0].q;m=candidates[0].m;
+  }
+  rows.push({event_id:f.event_id,fixture:f.home+" · "+f.away,league:f.league,kickoff_utc:iso(f.kickoff_raw),o1:o[0],ox:o[1],o2:o[2],current1:current[0],currentx:current[1],current2:current[2],p1:peak.o1,px:peak.ox,p2:peak.o2,ts:iso(peak.source_time_raw),current_utc:iso(last.source_time_raw),last_received:f.last_poll_utc,observed_utc:null,origin_utc:iso(first.source_time_raw),current_progress:c.progress,...m,ranking_metric:mode==="inversion"?"INVERSION_AMPLITUDE":mode==="extreme"?"PEAK_EXTREME_PROGRESS":"CURRENT_EXTREME_PROGRESS",operator:"Betano"});
+ }
+ return rows.sort((a,b)=>(mode==="inversion"?b.inversion_amplitude_pp-a.inversion_amplitude_pp:b.progress-a.progress)||a.event_id.localeCompare(b.event_id)).map((r,i)=>({...r,rank:i+1}));
+}
+
 export default {async fetch(req,env){
  const u=new URL(req.url);
- if(req.method!=="GET"||!["/mobile/v1/overview","/mobile/v1/history"].includes(u.pathname))return reply({error:"NOT_FOUND"},404);
+ if(req.method!=="GET"||!["/mobile/v1/overview","/mobile/v1/history","/mobile/v1/ranking"].includes(u.pathname))return reply({error:"NOT_FOUND"},404);
  const auth=req.headers.get("Authorization");
  if(!auth||!/^Bearer [A-Za-z0-9_-]{20,200}$/.test(auth))return reply({error:"UNAUTHORIZED"},401);
  try{
@@ -15,6 +46,16 @@ export default {async fetch(req,env){
  const age=tick?Date.now()-Date.parse(tick.slot+":00Z"):Infinity;
  const active=!!(c?.enabled&&c.profile_utc_confirmed&&tick?.status==="OK"&&age>=0&&age<600000);
  const meta={source:"TOTALCORNER",operator:"Betano",region:"UNSPECIFIED",mode:active?"SHADOW_ACTIVE":"TRIAL_OR_OFFLINE",alerts_enabled:false,reason:active?"SHADOW_ONLY":c?.blocked_reason||"NO_RECENT_TICK",last_received:last?.last_received||null,captures:last?.captures||0};
+ if(u.pathname.endsWith("/ranking")){
+ const mode=["current","extreme","inversion"].includes(u.searchParams.get("mode"))?u.searchParams.get("mode"):"current";
+ const hours=[1,3,6,12,24,48].includes(Number(u.searchParams.get("hours")))?Number(u.searchParams.get("hours")):6;
+ const now=new Date().toISOString().slice(0,19).replace("T"," ");
+ const fixtures=(await db.prepare("SELECT event_id,home,away,league,kickoff_raw,last_poll_utc FROM tc_betano_fixtures WHERE kickoff_raw>? ORDER BY kickoff_raw LIMIT 300").bind(now).all()).results;
+ const quotes=(await db.prepare("SELECT q.event_id,q.source_time_raw,q.closed,q.o1,q.ox,q.o2 FROM tc_betano_quotes q JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE f.kickoff_raw>? AND q.source_time_raw<f.kickoff_raw AND q.source_time_raw<=? ORDER BY q.event_id,q.source_time_raw LIMIT 30000").bind(now,now).all()).results;
+ const archive=ranks(fixtures,quotes,mode,hours,now);
+ const rows=active?archive.filter(x=>Date.now()-Date.parse(x.last_received)<180000).map(x=>({...x,observed_utc:x.last_received})):[];
+ return reply({...meta,mode,hours,rows,archive_rows:archive,coverage:{eligible:rows.length,reversed:rows.filter(x=>x.reversed).length,ranked:rows.length}});
+ }
  if(u.pathname.endsWith("/history")){
  const id=u.searchParams.get("event_id")||"";if(!/^\d{1,15}$/.test(id))return reply({error:"INVALID_EVENT"},400);
  const fixture=await db.prepare("SELECT event_id,home,away,league,kickoff_raw FROM tc_betano_fixtures WHERE event_id=?").bind(id).first();if(!fixture)return reply({error:"NOT_FOUND"},404);
