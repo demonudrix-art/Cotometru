@@ -1,11 +1,10 @@
+import argparse
 import json
 import os
 import time
 import uuid
 import urllib.request
 import urllib.parse
-
-from playwright.sync_api import sync_playwright
 
 DAY = 86400000
 POLL_INTERVAL = 1.0
@@ -14,7 +13,9 @@ MAX_RESPONSE_BYTES = 3500000
 
 
 def https_url(name):
-    url = os.environ[name]
+    url = os.environ.get(name)
+    if not url:
+        raise ValueError(f"CONFIG_MISSING: {name}")
     parsed = urllib.parse.urlsplit(url)
 
     if (
@@ -54,37 +55,47 @@ def scheduled_days():
             time.sleep(remaining)
 
 
-def main():
+def read_config():
+    if os.environ.get("BETANO_AUTOMATION_APPROVED") != "1":
+        raise RuntimeError("AUTOMATION_NOT_CONFIGURED: set BETANO_AUTOMATION_APPROVED=1 in the authorized runtime")
+
     source = https_url("BETANO_APPROVED_CALENDAR_URL")
     sink = https_url("BETANO_BROWSER_RECEIVER_URL")
-    token = os.environ["BETANO_BROWSER_TOKEN"]
+    token = os.environ.get("BETANO_BROWSER_TOKEN", "")
 
     if len(token) < 32:
         raise ValueError("RECEIVER_TOKEN_INVALID")
 
-    if os.environ.get("BETANO_AUTOMATION_APPROVED") != "1":
-        raise RuntimeError("AUTOMATION_NOT_CONFIGURED")
-
-    mode = os.environ["BETANO_APPROVED_AUTH_MODE"]
-
+    mode = os.environ.get("BETANO_APPROVED_AUTH_MODE", "")
     headers = {"Accept": "application/json"}
 
     if mode == "authorization":
-        headers["Authorization"] = os.environ[
-            "BETANO_APPROVED_CREDENTIAL"
-        ]
+        credential = os.environ.get("BETANO_APPROVED_CREDENTIAL", "")
+        if not credential.strip():
+            raise ValueError("CONFIG_MISSING: BETANO_APPROVED_CREDENTIAL")
+        headers["Authorization"] = credential
     elif mode != "none":
         raise ValueError("INVALID_AUTH_MODE")
 
     if urllib.parse.urlsplit(sink).path != "/v1/browser-ingest":
         raise ValueError("INVALID_RECEIVER_PATH")
 
-    if (
-        urllib.parse.urlsplit(source).hostname
-        == urllib.parse.urlsplit(sink).hostname
-    ):
+    if urllib.parse.urlsplit(source).hostname == urllib.parse.urlsplit(sink).hostname:
         raise ValueError("INVALID_RECEIVER_HOST")
 
+    return source, sink, token, headers
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Authorized browser collector")
+    parser.add_argument("--check-config", action="store_true", help="Validate configuration without network requests")
+    args = parser.parse_args()
+    source, sink, token, headers = read_config()
+    if args.check_config:
+        print(json.dumps({"status": "CONFIG_VALID", "networkTested": False, "intervalMs": 1000}))
+        return
+
+    from playwright.sync_api import sync_playwright
     client = urllib.request.build_opener(NoRedirect())
 
     with sync_playwright() as p:
@@ -239,6 +250,7 @@ if __name__ == "__main__":
     except Exception as exc:
         print(json.dumps({
             "status": "COLLECTOR_FAILED",
-            "errorType": type(exc).__name__
+            "errorType": type(exc).__name__,
+            "configError": str(exc) if str(exc).startswith(("CONFIG_MISSING:", "AUTOMATION_NOT_CONFIGURED", "RECEIVER_TOKEN_INVALID", "INVALID_AUTH_MODE", "INVALID_RECEIVER_PATH", "INVALID_RECEIVER_HOST")) else None
         }), flush=True)
         raise
