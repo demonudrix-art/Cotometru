@@ -75,7 +75,7 @@ async function collect(env){
    let day=day0+i*86400000;
    try{
     let url=HOST+"/api/sports/upcoming/calendar/FOOT/?timeZoneId=UTC&day="+day+"&sort=Leagues";
-    let res=await fetch(url,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+    let res=await fetch(url,{headers:{Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(12000)});
     if([401,403,429,503].includes(res.status)){
      let ra=res.headers.get("Retry-After"),sec=ra&&/^\d+$/.test(ra)?Number(ra):Math.ceil((Date.parse(ra||"")-Date.now())/1000);
      await set(db,"cooldown_until",Date.now()+Math.max([401,403].includes(res.status)?86400:900,Number.isFinite(sec)?sec:0)*1000);
