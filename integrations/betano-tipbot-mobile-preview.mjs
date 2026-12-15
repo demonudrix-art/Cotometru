@@ -19,9 +19,12 @@ export async function tipbotPreview(req,env,auth){
  const scopes=await db.prepare("SELECT count(*) total,coalesce(sum(CASE WHEN last_success_utc IS NOT NULL THEN 1 ELSE 0 END),0) scanned FROM betano_tipbot_scope_v3 WHERE enabled=1").first();
  const meta={source:"TIPBOT",operator:"Betano",region:"CZ",mode:"current",feed_mode:"SHADOW_DIAGNOSTIC",alerts_enabled:false,production_active:false,trial_active:false,active,last_success_utc:poll?.last_success_utc||null,last_received:poll?.last_success_utc||null,coverage:{eligible:ranked.length,ranked:ranked.length,reversed:ranked.filter(x=>x.reversed).length,competitions:scopes?.total||0,competitions_scanned:scopes?.scanned||0},rows:ranked,top3:top};
  if(params.get("view")==="overview"){
-  const hits=(await db.prepare("SELECT * FROM betano_tipbot_detector_hits_v1 ORDER BY detected_utc DESC LIMIT 200").all()).results;
-  const points=hits.map(h=>({event_id:pref(h.event_id),fixture:h.home+" · "+h.away,kickoff_utc:h.kickoff_utc,detected_utc:h.detected_utc,received_utc:h.detected_utc,drop:h.drop_pct,rise:h.rise_pct,opening_1:h.opening1,opening_x:h.openingx,opening_2:h.opening2,p1:h.p1,px:h.px,p2:h.p2,status:"OBSERVAT",archive_only:true,alert_eligible:false,source:"TIPBOT",region:"CZ"}));
-  return reply({...meta,mode:"SHADOW_DIAGNOSTIC",points,paperTickets:[],performance:null,total:points.length});
+  const hits=(await db.prepare("SELECT * FROM betano_tipbot_paper_v1 ORDER BY detected_utc DESC LIMIT 200").all()).results;
+  const now=Date.now();
+  const points=hits.map(h=>{const hit=Date.parse(h.detected_utc),src=Date.parse(h.source_utc),ko=Date.parse(h.kickoff_utc),upcoming=ko>now;
+   const notice=active&&upcoming&&now-hit>=0&&now-hit<=300000&&hit-src>=0&&hit-src<=300000;
+   return {event_id:pref(h.event_id),fixture:h.home+" · "+h.away,kickoff_utc:h.kickoff_utc,detected_utc:h.detected_utc,received_utc:h.detected_utc,source_utc:h.source_utc,drop:h.drop_pct,rise:h.rise_pct,opening_1:h.opening1,opening_x:h.openingx,opening_2:h.opening2,p1:h.p1,px:h.px,p2:h.p2,status:"OBSERVAT",archive_only:!upcoming,alert_eligible:false,diagnostic_notice_eligible:notice,source:"TIPBOT",region:"CZ",paper_only:true,selection:h.selection,odds:h.odds,stake_lei:h.stake_lei,result_status:upcoming?"PENDING":"UNVERIFIED"};});
+  return reply({...meta,mode:"SHADOW_DIAGNOSTIC",diagnostic_notifications_enabled:true,points,paperTickets:points.map(p=>({...p,virtual_return_lei:Math.round(p.stake_lei*p.odds*100)/100,no_auto_bet:true})),performance:null,total:points.length});
  }
  if(new URL(req.url).searchParams.get("compare")!=="1")return reply(meta);
  const s=await env.AUTH.fetch("https://ghost-equal-alert-v1.drix-beast-xray.workers.dev/api/mobile/cutremur-ranking?hours=6&mode=current",{headers:{Authorization:auth,Accept:"application/json"},redirect:"manual"});
