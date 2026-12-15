@@ -87,9 +87,23 @@ function calendarUrl(config,day){
  u.searchParams.set("timeZoneId","UTC");u.searchParams.set("day",String(day));u.searchParams.set("sort","Leagues");
  return u.href;
 }
+/** Distinguish receipt time from HTTP cache freshness; unknown is not fresh. */
+function responseFreshness(headers,receivedMs){
+ const ageRaw=headers.get("Age");
+ const age=ageRaw!==null&&/^\d+$/.test(ageRaw)?Number(ageRaw):null;
+ if(ageRaw!==null&&(age===null||!Number.isSafeInteger(age)))throw Error("CACHE_AGE_INVALID");
+ const parsed=Date.parse(headers.get("Date")||"");
+ const date=Number.isFinite(parsed)?parsed:null;
+ if(date!==null&&date>receivedMs+5000)throw Error("SOURCE_CLOCK_SKEW");
+ if(age===null&&date===null)throw Error("SOURCE_FRESHNESS_UNVERIFIED");
+ const effectiveAge=Math.max(age??0,date===null?0:Math.ceil(Math.max(0,receivedMs-date)/1000));
+ if(effectiveAge>MAX_AGE)throw Error("CACHE_TOO_OLD");
+ const sourceDate=date===null?receivedMs-effectiveAge*1000:Math.min(date,receivedMs-effectiveAge*1000);
+ return {date:sourceDate,age:effectiveAge};
+}
 async function recordHttpDiagnostic(db,run,day,res){
  const safe={};
- for(const k of ["cf-ray","cf-mitigated","content-type","retry-after","age","date","cf-cache-status"]){
+ for(const k of ["cf-ray","cf-mitigated","content-type","retry-after","age","date","last-modified","etag","cache-control","cf-cache-status"]){
   const v=res.headers.get(k);if(v)safe[k]=v.slice(0,200);
  }
  await stmt(db,"INSERT OR REPLACE INTO betano_http_diagnostics_v1(run_id,day_ms,checked_ms,http_status,headers_json) VALUES(?,?,?,?,?)",run,day,Date.now(),res.status,JSON.stringify(safe)).run();
@@ -122,9 +136,9 @@ async function collect(env){
     }
     if(!res.ok)throw Error("HTTP_"+res.status);
     if(!(res.headers.get("content-type")||"").toLowerCase().includes("json"))throw Error("NOT_JSON");
-    let payload=await res.json(),t=Date.now(),ageRaw=res.headers.get("Age"),age=ageRaw!==null&&/^\d+$/.test(ageRaw)?Number(ageRaw):null;
-    let date=Date.parse(res.headers.get("Date")||"");if(!Number.isFinite(date))date=null;
-    if(age!==null){maxAge=maxAge===null?age:Math.max(maxAge,age);if(age>MAX_AGE)throw Error("CACHE_TOO_OLD");}
+    let payload=await res.json(),t=Date.now();
+    const {date,age}=responseFreshness(res.headers,t);
+    maxAge=maxAge===null?age:Math.max(maxAge,age);
     if(!Array.isArray(payload?.data?.blocks))throw Error("SCHEMA_BLOCKS");
     let entries=payload.data.blocks.flatMap(b=>Array.isArray(b.events)?b.events:[]);
     let uniq=new Map(), conflicts=new Set();
@@ -137,7 +151,7 @@ async function collect(env){
     }
     await stmt(db,"UPDATE betano_market_state SET observed_ms=?,state='NOT_OBSERVED',reason='ABSENT_FROM_SUCCESSFUL_CALENDAR' WHERE kickoff_ms>=? AND kickoff_ms<? AND kickoff_ms>? AND kickoff_ms<=? AND observed_ms<?",t,day,day+86400000,t,t+HORIZON,t).run();
     pages++;
-   }catch(e){let m=String(e?.message||"");err.push(/^(HTTP_\d+|NOT_JSON|SCHEMA_BLOCKS|CACHE_TOO_OLD)$/.test(m)?m:"COLLECT_PAGE_ERROR");}
+   }catch(e){let m=String(e?.message||"");err.push(/^(HTTP_\d+|NOT_JSON|SCHEMA_BLOCKS|CACHE_TOO_OLD|CACHE_AGE_INVALID|SOURCE_CLOCK_SKEW|SOURCE_FRESHNESS_UNVERIFIED)$/.test(m)?m:"COLLECT_PAGE_ERROR");}
   }
  }catch(e){err.push(String(e?.message||e).slice(0,100));}
  finally{
@@ -168,7 +182,11 @@ async function readOnly(req,env){
  let h=await db.prepare("SELECT * FROM betano_feed_health_v1").first();
  let base={source:SOURCE,mode:"SHADOW",health:h||{status:"MISSING"},alertsEnabled:false};
  let data;
- if(p==="/v1/status")data={...base,readiness:await db.prepare("SELECT * FROM betano_release_readiness_v1").first(),summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n};
+ if(p==="/v1/status"){
+  let configStatus="CONFIGURED";try{licensedRestConfig(env)}catch(e){configStatus=String(e.message);}
+  const captureAudit=await db.prepare("SELECT COUNT(*) complete_captures,COALESCE(SUM(staged_events),0) staged_events,COALESCE(SUM(staged_valid),0) staged_valid,MAX(imported_ms) latest_import_ms FROM betano_capture_audit_v1 WHERE status='COMPLETE_OFFLINE_CAPTURE'").first();
+  data={...base,readiness:await db.prepare("SELECT * FROM betano_release_readiness_v1").first(),summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n,transport:{configStatus,collectionEnabled:(await meta(db,"collection_enabled"))==="1",cadenceSeconds:60,maxResponseAgeSeconds:MAX_AGE,alertsEnabled:false},captureAudit};
+ }
  else if(p==="/v1/top3")data={...base,items:await result(db.prepare("SELECT * FROM betano_rank_live_v1"))};
  else if(p==="/v1/radar")data={...base,items:await result(db.prepare("SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) ORDER BY d.detected_ms DESC LIMIT 100"))};
  else if(p==="/v1/archive"){
@@ -193,7 +211,7 @@ async function readOnly(req,env){
  return Response.json(data,{headers:{"Cache-Control":"no-store"}});
 }
 
-export {normalize,licensedRestConfig,calendarUrl,ingestStatements};
+export {normalize,licensedRestConfig,calendarUrl,ingestStatements,responseFreshness};
 export default {
  async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{try{await collect(env);}finally{await monitor(env,controller.scheduledTime);}})());},
  async fetch(req,env){return readOnly(req,env);}
