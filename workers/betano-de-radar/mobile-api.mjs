@@ -10,14 +10,14 @@ function move(o,p){
  return {reversed,drop_pct:drop,rise_pct:rise,threshold_progress:Math.max(0,Math.min(drop/50,rise/100)*100),progress:reversed?Math.max(0,Math.min(drop/50,rise/100)*100):0,inversion_amplitude_pp:100*Math.abs(amplitude(p)-amplitude(o))};
 }
 function iso(v){return v?v.replace(" ","T")+"Z":null}
-function ranks(fixtures,quotes,mode,hours,now){
+function ranks(fixtures,quotes,mode,hours,now,includePast=false){
  const by=new Map();for(const q of quotes){if(!by.has(q.event_id))by.set(q.event_id,[]);by.get(q.event_id).push(q);}
  const rows=[];
  for(const f of fixtures){
   const h=by.get(f.event_id)||[],first=h.find(q=>q.closed===0),last=h.at(-1);
-  if(!first||!last||last.closed!==0||f.kickoff_raw<=now||first.o1===first.o2)continue;
+  if(!first||!last||last.closed!==0||(!includePast&&f.kickoff_raw<=now)||first.o1===first.o2)continue;
   const o=[first.o1,first.ox,first.o2],current=[last.o1,last.ox,last.o2],c=move(o,current);
-  const cutoff=new Date(Date.parse(iso(now))-hours*3600000).toISOString().slice(0,19).replace("T"," ");
+  const cutoff=new Date(Date.parse(iso(f.kickoff_raw<now?f.kickoff_raw:now))-hours*3600000).toISOString().slice(0,19).replace("T"," ");
   const before=h.filter(q=>q.source_time_raw<cutoff).at(-1);const window=[...(before?[before]:[]),...h.filter(q=>q.source_time_raw>=cutoff)].filter(q=>q.closed===0);
   let peak=last,m=c;
   if(mode!=="current"){
@@ -80,18 +80,18 @@ export default {async fetch(req,env){
   const betFresh=fresh(b.current_utc,180000)&&fresh(b.last_received,180000)&&productionActive;
   pairs.push({fixture:b.fixture,kickoff_utc:b.kickoff_utc,sb_event_id:sid,betano_event_id:b.event_id,sb_rank:ai+1,betano_rank:bi+1,sb:{o1:a.current1,ox:a.currentx,o2:a.current2,captured_utc:a.current_utc,confirmed_utc:a.observed_utc||a.confirmed_utc,fresh:sbFresh},betano:{o1:b.current1,ox:b.currentx,o2:b.current2,captured_utc:b.current_utc,confirmed_utc:b.last_received,fresh:betFresh},both_fresh:sbFresh&&betFresh,trial_sample:!productionActive});
  }
- return reply({...meta,pairs,comparison:"TOP3_CURRENT_SUPERBET_AND_BETANO_THRESHOLD",betano_archive:!productionActive});
+ return reply({...meta,pairs,sb_top_count:sbTop.length,betano_top_count:bet.length,compare_state:!active?"BETANO_OFFLINE":bet.length===0?"NO_BETANO_ROWS":pairs.length===0?"NO_COMMON_TOP3":"MATCHED",comparison:"TOP3_CURRENT_SUPERBET_AND_BETANO_THRESHOLD",betano_archive:!productionActive});
  }
  if(u.pathname.endsWith("/ranking")){
  const mode=["current","extreme","inversion"].includes(u.searchParams.get("mode"))?u.searchParams.get("mode"):"current";
  const hours=[1,3,6,12,24,48].includes(Number(u.searchParams.get("hours")))?Number(u.searchParams.get("hours")):6;
  const now=new Date().toISOString().slice(0,19).replace("T"," ");
- const fixtures=(await db.prepare("SELECT event_id,home,away,league,kickoff_raw,last_poll_utc FROM tc_betano_fixtures WHERE kickoff_raw>? ORDER BY kickoff_raw LIMIT 300").bind(now).all()).results;
- const quotes=(await db.prepare("SELECT q.event_id,q.source_time_raw,q.closed,q.o1,q.ox,q.o2 FROM tc_betano_quotes q JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE f.kickoff_raw>? AND q.source_time_raw<f.kickoff_raw AND q.source_time_raw<=? ORDER BY q.event_id,q.source_time_raw LIMIT 30000").bind(now,now).all()).results;
- const archive=ranks(fixtures,quotes,mode,hours,now);
- const rows=active?archive.filter(x=>{const pollAge=Date.now()-Date.parse(x.last_received);return pollAge>=0&&pollAge<(trialActive?15*60000:180000)}).map(x=>({...x,observed_utc:!trialActive||Date.now()-Date.parse(x.current_utc)<180000?x.last_received:null,trial_sample:trialActive})):[];
+ const fixtures=(await db.prepare("SELECT event_id,home,away,league,kickoff_raw,last_poll_utc FROM tc_betano_fixtures WHERE last_poll_utc IS NOT NULL AND kickoff_raw>=? ORDER BY kickoff_raw DESC LIMIT 300").bind(new Date(Date.now()-7*86400000).toISOString().slice(0,19).replace("T"," ")).all()).results;
+ const quotes=(await db.prepare("SELECT q.event_id,q.source_time_raw,q.closed,q.o1,q.ox,q.o2 FROM tc_betano_quotes q JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE f.kickoff_raw>=? AND q.source_time_raw<f.kickoff_raw AND q.source_time_raw<=? ORDER BY q.event_id,q.source_time_raw LIMIT 30000").bind(new Date(Date.now()-7*86400000).toISOString().slice(0,19).replace("T"," "),now).all()).results;
+ const archive=ranks(fixtures,quotes,mode,hours,now,true).map(x=>({...x,archive_only:true}));
+ const rows=active?ranks(fixtures,quotes,mode,hours,now).filter(x=>{const pollAge=Date.now()-Date.parse(x.last_received);return pollAge>=0&&pollAge<(trialActive?15*60000:180000)}).map(x=>({...x,observed_utc:!trialActive||Date.now()-Date.parse(x.current_utc)<180000?x.last_received:null,trial_sample:trialActive})):[];
  console.log(JSON.stringify({kind:"BETANO_MOBILE_RANK",trial:trialActive,production:productionActive,rows:rows.length,archive:archive.length,captures:meta.captures}));
- return reply({...meta,mode,hours,rows,archive_rows:archive,coverage:{eligible:rows.length,reversed:rows.filter(x=>x.reversed).length,ranked:rows.length}});
+ return reply({...meta,mode,hours,rows,archive_rows:archive,coverage:{eligible:rows.length,reversed:rows.filter(x=>x.reversed).length,ranked:rows.length,archive_ranked:archive.length,archive_reversed:archive.filter(x=>x.reversed).length}});
  }
  if(u.pathname.endsWith("/history")){
  const id=u.searchParams.get("event_id")||"";if(!/^\d{1,15}$/.test(id))return reply({error:"INVALID_EVENT"},400);
