@@ -369,7 +369,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         val initials=name.trim().split(Regex("\\s+")).take(2).map{it.take(1)}.joinToString("").uppercase(Locale.ROOT)
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Color(0xFF35566C),Color(0xFF263448)))),contentAlignment=Alignment.Center){Text(initials.ifBlank{"—"},fontSize=11.sp,fontWeight=FontWeight.Bold,color=Color(0xFFDCEEFF))}
-        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=if(compact)14.sp else 16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
         AnimatedContent(targetState=score,label="score"){v->Text(v,fontSize=25.sp,fontWeight=FontWeight.Bold,color=tint)}
     }
 }
@@ -868,10 +868,10 @@ private fun pct(v:Double?)=if(v==null)"—" else signed(v,2)+"%"
 private fun pctColor(v:Double?)=when{v==null||kotlin.math.abs(v)<.00001->Soft;v<0->Green;else->Red}
 private fun matchCount(n:Int)=if(n==1)"1 meci" else "$n meciuri"
 private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean("external_radar"))r.txt("event_id") else r.txt("sb_event_id").ifBlank{r.txt("event_id")})+":"+view
-@Composable private fun MiniTeam(name:String,side:String,tint:Color=Soft){
+@Composable private fun MiniTeam(name:String,side:String,tint:Color=Soft,compact:Boolean=false){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         val ini=name.split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(ini.ifBlank{"—"},fontSize=10.sp,color=tint,fontWeight=FontWeight.Bold)}
+        Box(Modifier.size(if(compact)23.dp else 28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(ini.ifBlank{"—"},fontSize=10.sp,color=tint,fontWeight=FontWeight.Bold)}
         Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
         Text(side,fontSize=10.sp,color=Soft)
     }
@@ -879,13 +879,13 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
 @Composable private fun SmallAction(label:String,modifier:Modifier=Modifier,action:()->Unit){
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF26394A)).sportsTap(onClick=action).heightIn(min=37.dp).padding(horizontal=5.dp,vertical=9.dp),contentAlignment=Alignment.Center){Text(label,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=DnaBlue,maxLines=1)}
 }
-@Composable private fun OddsStrip(origin:List<Double?>,current:List<Double?>){
+@Composable private fun OddsStrip(origin:List<Double?>,current:List<Double?>,compact:Boolean=false){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
         listOf("A","X","B").forEachIndexed{j,n->
             val d=priceDelta(origin.getOrNull(j),current.getOrNull(j))
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0F1B28)).padding(8.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF0F1B28)).padding(if(compact)6.dp else 8.dp),verticalArrangement=Arrangement.spacedBy(if(compact)2.dp else 3.dp)){
                 Text(n,fontSize=10.sp,color=ClubColors[j],fontWeight=FontWeight.Bold)
-                Text(number(current.getOrNull(j),2),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                Text(number(current.getOrNull(j),2),fontSize=if(compact)18.sp else 20.sp,fontWeight=FontWeight.Bold)
                 Text("Inițial "+number(origin.getOrNull(j),2),fontSize=9.sp,color=Soft,maxLines=1)
                 Text(pct(d),fontSize=12.sp,color=pctColor(d),fontWeight=FontWeight.SemiBold)
             }
@@ -893,12 +893,22 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
     }
 }
 
-@Composable private fun ExtremeThresholdStrip(origin:List<Double?>,current:List<Double?>,confirmed:Boolean,kickoff:String){
+@Composable private fun ThresholdLine(label:String,value:String,fraction:Double,tint:Color){
+    val animated by animateFloatAsState(fraction.coerceIn(0.0,1.0).toFloat(),label=label)
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+        Text(label,modifier=Modifier.weight(1f),fontSize=11.sp,color=Soft)
+        Text(value,fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=White)
+    }
+    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF344859))){
+        Box(Modifier.fillMaxWidth(animated.coerceIn(0f,1f)).fillMaxHeight().background(tint))
+    }
+}
+@Composable private fun ExtremeThresholdStrip(origin:List<Double?>,current:List<Double?>,confirmed:Boolean,kickoff:String,accent:Color=Gold){
     val a=origin.getOrNull(0);val b=origin.getOrNull(2);val ca=current.getOrNull(0);val cb=current.getOrNull(2)
     val valid=origin.size==3&&current.size==3&&(origin+current).all{it!=null&&it.isFinite()&&it>1.0}&&a!=b
     val isPrematch=millis(kickoff)>System.currentTimeMillis()
     if(!valid||!confirmed||!isPrematch){
-        Text("Progres către Extrem · indisponibil / neconfirmat",fontSize=11.sp,color=Soft)
+        Text("Praguri · date neconfirmate",fontSize=11.sp,color=Soft)
         return
     }
     val awayWasUnderdog=b!!>a!!
@@ -909,25 +919,17 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
     val drop=100.0*(1.0-under/under0)
     val rise=100.0*(other/other0-1.0)
     val reversed=under<other
-    val raw=kotlin.math.min(drop/50.0,rise/100.0)*100.0
-    val progress=raw.coerceIn(0.0,100.0)
+    val progress=(kotlin.math.min(drop/50.0,rise/100.0)*100.0).coerceIn(0.0,100.0)
     val complete=drop>=50.0&&rise>=100.0&&reversed
-    val tint=if(complete)Green else Gold
-    val bar by animateFloatAsState((progress/100).toFloat(),label="extreme threshold progress")
-    Column(Modifier.fillMaxWidth().clip(R).background(tint.copy(alpha=.065f)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+    Column(Modifier.fillMaxWidth().clip(R).background(Color.White.copy(alpha=.045f)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("Praguri detector",fontWeight=FontWeight.SemiBold,fontSize=13.sp,modifier=Modifier.weight(1f))
-            Text(if(complete)"PRAGURI ATINSE" else if(reversed)"INVERSARE" else "NEATINS",fontWeight=FontWeight.Bold,fontSize=12.sp,color=tint)
+            Text("Praguri detector",fontWeight=FontWeight.SemiBold,fontSize=12.sp,modifier=Modifier.weight(1f))
+            Text(if(complete)"ATINSE" else if(reversed)"INVERSARE" else "NEATINS",fontWeight=FontWeight.Bold,fontSize=10.sp,color=if(complete)Green else Gold)
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF344859))){
-            Box(Modifier.fillMaxWidth(bar.coerceIn(0f,1f)).fillMaxHeight().background(tint))
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            Column(Modifier.weight(1f)){Text((if(awayWasUnderdog)"B" else "A")+" · scădere",color=Soft,fontSize=10.sp);Text(pct(-drop)+" / −50%",fontSize=12.sp,color=if(drop>=50)Green else Soft)}
-            Column(Modifier.weight(1f)){Text((if(awayWasUnderdog)"A" else "B")+" · creștere",color=Soft,fontSize=10.sp);Text(pct(rise)+" / +100%",fontSize=12.sp,color=if(rise>=100)Green else Soft)}
-        }
-        Text(if(complete)"Inversare · validare server" else if(reversed)"Inversare · praguri incomplete" else "Favorit neschimbat",fontSize=11.sp,color=if(reversed)Green else Soft)
-        Text("Progres prag: "+number(progress,1)+"% · nu probabilitate de câștig.",fontSize=10.sp,color=Soft)
+        ThresholdLine((if(awayWasUnderdog)"B" else "A")+" · scădere",pct(-drop)+" / −50%",drop/50.0,if(drop>=50)Green else accent)
+        ThresholdLine((if(awayWasUnderdog)"A" else "B")+" · creștere",pct(rise)+" / +100%",rise/100.0,if(rise>=100)Green else accent)
+        Text((if(complete)"Inversare · validare server" else if(reversed)"Inversare · praguri incomplete" else "Favorit neschimbat")+" · prag "+number(progress,1)+"%",fontSize=10.sp,color=if(reversed)Green else Soft)
+        Text("Progresul nu reprezintă probabilitate de câștig.",fontSize=9.sp,color=Soft)
     }
 }
 
@@ -959,11 +961,18 @@ private val providerIcons=mapOf<String,String>(
 }
 @Composable private fun ProviderPeek(data:JSONObject?,onSb:(String)->Unit,onBetano:(String)->Unit){
     val pairs=data?.optJSONArray("pairs")?.objs().orEmpty()
+    var sectionOpen by remember { mutableStateOf(false) }
     PanelCard(Modifier.border(1.dp,Color(0xFFFF6B00).copy(alpha=.35f),CardShape)){
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(Modifier.fillMaxWidth().sportsTap{sectionOpen=!sectionOpen}.heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
             ProviderIcon("Superbet");ProviderIcon("Betano")
-            Text("SNEAK PEEK · COMPARAȚII",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                Text("SNEAK PEEK",fontSize=13.sp,fontWeight=FontWeight.Bold,color=White)
+                Text(if(data==null)"Sincronizare" else pairs.size.toString()+" asocieri · "+pairs.count{it.optBoolean("common_top3")||(it.optInt("sb_rank")>0&&it.optInt("betano_rank")>0)}+" comune Top 3",fontSize=10.sp,color=Soft)
+            }
+            Text(if(sectionOpen)"⌃" else "⌄",color=Soft,fontSize=20.sp)
         }
+        AnimatedVisibility(visible=sectionOpen){
+          Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
         if(pairs.isEmpty()){
             val state=data?.txt("compare_state").orEmpty()
             Text(when(state){
@@ -977,7 +986,7 @@ private val providerIcons=mapOf<String,String>(
             if(data?.txt("source")=="TIPBOT")Text("Betano CZ · feed observațional",fontSize=10.sp,color=Soft)
         }
         if(pairs.isNotEmpty()){Text("Asocieri: "+pairs.size+" · Ambele Top 3: "+pairs.count{it.optBoolean("common_top3")||(it.optInt("sb_rank")>0&&it.optInt("betano_rank")>0)},fontSize=11.sp,color=Soft);Text("Valori observate · disponibilitatea nu este garantată",fontSize=10.sp,color=Soft)}
-        pairs.forEach{r->
+        pairs.forEach{r-> key(r.txt("sb_event_id"),r.txt("betano_event_id")){
             var peekExpanded by remember(identity(r),r.txt("sb_event_id"),r.txt("betano_event_id")){mutableStateOf(false)}
             Row(Modifier.fillMaxWidth().sportsTap{peekExpanded=!peekExpanded}.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){Text(r.txt("fixture"),fontSize=15.sp,fontWeight=FontWeight.Bold);Text(when(r.txt("match_scope")){"BOTH_TOP3"->"AMBELE TOP 3";"BETANO_TOP3"->"TOP "+r.optInt("betano_rank")+" Betano · catalog Superbet";"SUPERBET_TOP3"->"TOP "+r.optInt("sb_rank")+" Superbet · catalog Betano";else->"Asociere confirmată"},fontSize=10.sp,color=if(r.optBoolean("common_top3"))Green else Soft);Text(dateTime(r.txt("kickoff_utc"))+" · "+if(data?.txt("source")=="TIPBOT")"Betano CZ · valori observate" else if(r.optBoolean("both_fresh"))"Ambele surse recente" else "Capturi cu prospețime diferită",fontSize=10.sp,color=Soft)}
@@ -1001,6 +1010,8 @@ private val providerIcons=mapOf<String,String>(
                     }
                 }
             }
+        }}
+          }
         }
     }
 }
@@ -1013,22 +1024,24 @@ private val providerIcons=mapOf<String,String>(
     val names=teams(r.txt("fixture"))
     val objectives=r.optJSONObject("objectives")?.optJSONArray("sides")?.objs().orEmpty()
     val tint=providerColor(operator)
-    PanelCard(Modifier.border(1.dp,tint.copy(alpha=.45f),CardShape).sportsTap{navigate(eventLink(r))}){
+    Column(Modifier.fillMaxWidth().clip(CardShape).background(SportsVisual.card()).border(1.dp,tint.copy(alpha=.45f),CardShape).sportsTap{navigate(eventLink(r))}.padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){ProviderIcon(operator);Spacer(Modifier.width(6.dp));Chip("#"+(index+1)+" · "+operator,tint);Spacer(Modifier.weight(1f));Text("Start "+dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)}
-        MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
+        MiniTeam(names[0],"A",ClubColors[0],compact=true);MiniTeam(names[1],"B",ClubColors[2],compact=true)
         val metric=r.txt("ranking_metric")
-        if(metric=="INVERSION_AMPLITUDE"||metric=="PEAK_EXTREME_PROGRESS"||metric=="CURRENT_EXTREME_PROGRESS"){val inv=metric=="INVERSION_AMPLITUDE";val threshold=metric=="CURRENT_EXTREME_PROGRESS";val title=if(inv)"Amplitudine la vârf" else if(threshold&&r.optBoolean("archive_only"))"Progres la ultima captură" else if(threshold)"Progres către Cutremur" else "Progres maxim în interval";val value=if(threshold)r.number("threshold_progress")?:r.number("progress") else r.number(if(inv)"inversion_amplitude_pp" else "progress");Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=13.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(value,2)+(if(inv)" pp" else "%"),fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint)};if(threshold)Text(if(r.optBoolean("reversed")||r.optInt("reversed")==1)"Inversare confirmată matematic" else "Inversare neconfirmată",fontSize=10.sp,color=Soft)}
+        if(metric=="INVERSION_AMPLITUDE"||metric=="PEAK_EXTREME_PROGRESS"||metric=="CURRENT_EXTREME_PROGRESS"){val inv=metric=="INVERSION_AMPLITUDE";val threshold=metric=="CURRENT_EXTREME_PROGRESS";val title=if(inv)"Amplitudine la vârf" else if(threshold&&r.optBoolean("archive_only"))"Progres la ultima captură" else if(threshold)"Progres către Cutremur" else "Progres maxim în interval";val value=if(threshold)r.number("threshold_progress")?:r.number("progress") else r.number(if(inv)"inversion_amplitude_pp" else "progress");Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=12.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(value,2)+(if(inv)" pp" else "%"),fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint)};if(threshold)Text(if(r.optBoolean("reversed")||r.optInt("reversed")==1)"Inversare confirmată matematic" else "Inversare neconfirmată",fontSize=10.sp,color=Soft)}
         if(operator=="Betano"){
             val snapshot=r.txt("current_utc")
-            Text((if(r.txt("source")=="TIPBOT")"Betano CZ · observație TipBot · " else "Praguri calculate din ultima captură · ")+dateTime(snapshot),fontSize=11.sp,color=Soft)
-            ExtremeThresholdStrip(origin,current,snapshot.isNotBlank(),r.txt("kickoff_utc"))
-        }else ExtremeThresholdStrip(origin,current,millis(r.txt("observed_utc"))>0&&System.currentTimeMillis()-millis(r.txt("observed_utc")) in -10000L..180000L,r.txt("kickoff_utc"))
-        SectionTitle(if(r.optBoolean("archive_only"))"Ultimele cote pre-meci" else "Cote actuale",hourStamp(r.txt("current_utc")))
-        OddsStrip(origin,current)
-        Text(if(operator=="Betano")"Recepționat "+dateTime(r.txt("last_received"))+" · captură "+dateTime(r.txt("current_utc")) else if(r.txt("observed_utc").isNotBlank())"Ofertă verificată "+hourStamp(r.txt("observed_utc")) else "Ofertă neconfirmată",fontSize=11.sp,color=Soft)
+            if(r.txt("source")=="TIPBOT")Text("Betano CZ · TipBot · observațional",fontSize=10.sp,color=Soft)
+            ExtremeThresholdStrip(origin,current,snapshot.isNotBlank(),r.txt("kickoff_utc"),tint)
+        }else ExtremeThresholdStrip(origin,current,millis(r.txt("observed_utc"))>0&&System.currentTimeMillis()-millis(r.txt("observed_utc")) in -10000L..180000L,r.txt("kickoff_utc"),tint)
+        SectionTitle("Cote observate")
+        OddsStrip(origin,current,compact=true)
+        val seen=if(operator=="Betano")r.txt("last_received").ifBlank{r.txt("observed_utc")} else r.txt("observed_utc")
+        Text("Recepție / verificare: "+dateTime(seen),fontSize=10.sp,color=Soft)
+        Text("Timestamp cote: "+dateTime(r.txt("current_utc")),fontSize=10.sp,color=Soft)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){SmallAction("Fișa meciului",Modifier.weight(1.4f)){navigate(eventLink(r))};SmallAction("Grafic",Modifier.weight(1f)){navigate(eventLink(r,"chart"))};if(operator=="Superbet")SmallAction("Știri",Modifier.weight(1f)){navigate(eventLink(r,"news"))}}
         HorizontalDivider(color=Color.White.copy(alpha=.08f))
-        Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){Text("Detalii mișcare · "+number(r.number("inversion_amplitude_pp"),2)+" pp",modifier=Modifier.weight(1f),fontSize=12.sp,color=Soft);Text(if(expanded)"⌃" else "⌄",color=DnaBlue)}
+        Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.heightIn(min=36.dp),verticalAlignment=Alignment.CenterVertically){Text("Detalii mișcare",modifier=Modifier.weight(1f),fontSize=12.sp,color=Soft);Text(if(expanded)"⌃" else "⌄",color=DnaBlue)}
         AnimatedVisibility(visible=expanded){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
             Text("Amploare = schimbarea diferenței dintre probabilitățile implicite ale echipelor. Nu este pragul Extrem.",fontSize=11.sp,color=Soft)
             Text("Vârf "+hourStamp(r.txt("ts"))+" · cote "+peak.joinToString(" / "){number(it,2)},fontSize=12.sp,color=Soft)
