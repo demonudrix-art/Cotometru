@@ -1982,6 +1982,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     var allRanks by remember{mutableStateOf(false)}
     var selected by remember{mutableStateOf(activity.intent.getStringExtra("event_id").orEmpty())}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
+    var showHistory by remember(selected){mutableStateOf(false)}
     val modeKey=when(mode){"Vârf Extrem"->"extreme";"Inversări"->"inversion";else->"current"}
     fun back(){if(selected.isNotBlank()){selected="";detail=null}else activity.finish()}
     fun navigate(route:String){if(route.startsWith("event:"))selected=route.split(":").getOrNull(1).orEmpty()}
@@ -2034,7 +2035,6 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 val final=f.txt("score_status")=="FINISHED"&&f.optBoolean("score_verified")
                 val scheduled=millis(kickoff)>System.currentTimeMillis()&&!final&&!live
                 val result=overview?.optJSONArray("paperTickets")?.objs().orEmpty().firstOrNull{it.txt("event_id")==selected&&millis(it.txt("kickoff_utc"))==millis(kickoff)}
-                var showHistory by remember(selected){mutableStateOf(false)}
                 item{PanelCard{
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){ProviderIcon("Betano");Spacer(Modifier.width(6.dp));Chip(if(d.txt("source")=="TIPBOT")"BETANO CZ" else "BETANO",orange);Spacer(Modifier.weight(1f));Chip(if(final)"FINAL" else if(live)"LIVE · "+f.txt("minute")+"′" else if(scheduled)"PROGRAMAT" else "SCOR NECONFIRMAT",if(live||final)Green else Gold)}
                     SectionTitle(f.txt("league"),dateTime(kickoff))

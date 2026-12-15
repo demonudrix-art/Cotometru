@@ -31,7 +31,9 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static int capacity(Context c,AppWidgetManager m,int id){
    int h=height(m,id),style=style(c,m,id),available=h-34-(style==3?94:0);
    if(style==3&&available<88)return 0;
-   return Math.max(1,Math.min(6,available/88));
+   boolean ranksOnly=true;for(SmartRadar.State s:SmartRadar.widgetStates(c)){if(!s.title.startsWith("TOP ")){ranksOnly=false;break;}}
+   int perCard=ranksOnly?88:style==2?156:136;
+   return Math.max(1,Math.min(ranksOnly?6:3,available/perCard));
  }
  private static PendingIntent styleClick(Context c,int id){Intent i=new Intent(c,SportsMatchWidget.class).setAction(STYLE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);return PendingIntent.getBroadcast(c,0x64000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static PendingIntent openExternal(Context c,int id){Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/radar")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);return PendingIntent.getActivity(c,0x65000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
