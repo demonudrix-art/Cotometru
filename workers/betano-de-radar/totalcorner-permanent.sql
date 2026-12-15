@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS tc_betano_fixtures(event_id TEXT PRIMARY KEY,home_id TEXT NOT NULL,away_id TEXT NOT NULL,home TEXT NOT NULL,away TEXT NOT NULL,league TEXT NOT NULL,kickoff_raw TEXT NOT NULL,calendar_utc TEXT NOT NULL,last_poll_utc TEXT);
+CREATE TABLE IF NOT EXISTS tc_betano_quotes(event_id TEXT NOT NULL,kickoff_raw TEXT NOT NULL,source_time_raw TEXT NOT NULL,received_utc TEXT NOT NULL,closed INTEGER NOT NULL CHECK(closed IN(0,1)),o1 REAL,ox REAL,o2 REAL,PRIMARY KEY(event_id,kickoff_raw,source_time_raw),CHECK((closed=1 AND o1 IS NULL AND ox IS NULL AND o2 IS NULL) OR (closed=0 AND o1>1 AND ox>1 AND o2>1)));
+CREATE TABLE IF NOT EXISTS tc_betano_shadow(event_id TEXT NOT NULL,kickoff_raw TEXT NOT NULL,first_raw TEXT NOT NULL,last_raw TEXT NOT NULL,side TEXT,drop_pct REAL,rise_pct REAL,progress REAL NOT NULL,extreme INTEGER NOT NULL,suspended INTEGER NOT NULL,updated_utc TEXT NOT NULL,PRIMARY KEY(event_id,kickoff_raw));
+CREATE TABLE IF NOT EXISTS tc_betano_config(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 0,profile_utc_confirmed INTEGER NOT NULL DEFAULT 0,calendar_page INTEGER NOT NULL DEFAULT 1,calendar_day TEXT,blocked_reason TEXT);
+INSERT OR IGNORE INTO tc_betano_config(id,blocked_reason) VALUES(1,'TRIAL_ONLY_TIMEZONE_UNCONFIRMED');
+CREATE TABLE IF NOT EXISTS tc_betano_ticks(slot TEXT PRIMARY KEY,status TEXT NOT NULL,detail TEXT);
+CREATE INDEX IF NOT EXISTS tc_betano_poll ON tc_betano_fixtures(last_poll_utc,kickoff_raw);
+CREATE VIEW IF NOT EXISTS tc_betano_top3_shadow AS SELECT s.*,f.home,f.away,f.league FROM tc_betano_shadow s JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE s.suspended=0 AND s.side IS NOT NULL AND s.progress>0 ORDER BY s.progress DESC,s.event_id LIMIT 3;
