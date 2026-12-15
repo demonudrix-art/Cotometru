@@ -1,0 +1,114 @@
+
+const SOURCE = "BETANO_RO_DIRECT";
+const HOST = "https://ro.betano.com";
+const MAX_AGE = 120;
+const HORIZON = 48*60*60*1000;
+const validId = x => typeof x === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(x);
+const validOdd = x => typeof x === "number" && Number.isFinite(x) && x>1 && x<=10000;
+function normalize(e, now, day) {
+  if (!e || e.sportId !== "FOOT" || !validId(e.id) || !Number.isSafeInteger(e.startTime)
+      || e.startTime < day || e.startTime >= day+86400000 || e.startTime<=now || e.startTime>now+HORIZON
+      || e.isLive===true || e.live===true) return null;
+  let base={id:e.id,ko:e.startTime};
+  const markets=(e.markets||[]).filter(m=>m.type==="MRES" && m.typeId===1 && Number(m.handicap||0)===0);
+  if (!markets.length) return {...base,state:"NO_1X2",reason:"STANDARD_MRES_MISSING"};
+  if (markets.length!==1) return {...base,state:"IDENTITY_REVIEW",reason:"MULTIPLE_MRES"};
+  const m=markets[0];
+  if (!validId(m.id)) return {...base,state:"IDENTITY_REVIEW",reason:"MARKET_ID"};
+  base.market=m.id;
+  if (m.suspended===true || m.isSuspended===true || m.isActive===false || m.isAvailable===false || m.status==="SUSPENDED")
+    return {...base,state:"SUSPENDED",reason:"SOURCE_EXPLICIT_SUSPENSION"};
+  const participants=e.participants;
+  if (!Array.isArray(participants)||participants.length!==2||!participants.every(p=>validId(p.id)&&typeof p.name==="string"&&p.name.trim())||participants[0].id===participants[1].id||!validId(e.leagueId))
+    return {...base,state:"IDENTITY_REVIEW",reason:"PARTICIPANTS"};
+  const s=m.selections;
+  if (!Array.isArray(s)||s.length!==3) return {...base,state:"NO_1X2",reason:"INCOMPLETE_SELECTIONS"};
+  const vals=["1","X","2"].map(n=>s.filter(x=>x.name===n));
+  if (vals.some(x=>x.length!==1)) return {...base,state:"IDENTITY_REVIEW",reason:"SELECTION_LABELS"};
+  const [h,x,a]=vals.map(v=>v[0]);
+  if (h.teamId!==participants[0].id || a.teamId!==participants[1].id || h.columnIndex!==0 || x.columnIndex!==1 || a.columnIndex!==2 ||
+      ![h,x,a].every(v=>validId(v.id))||new Set([h.id,x.id,a.id]).size!==3)
+    return {...base,state:"IDENTITY_REVIEW",reason:"SELECTION_SIDE_MAPPING"};
+  if ([h,x,a].some(v=>v.suspended===true||v.isSuspended===true||v.isActive===false||v.isAvailable===false))
+    return {...base,state:"SUSPENDED",reason:"SELECTION_SUSPENDED"};
+  if (![h,x,a].every(v=>validOdd(v.price))) return {...base,state:"NO_1X2",reason:"INVALID_PRICE"};
+  return {...base,state:"AVAILABLE",homeId:participants[0].id,awayId:participants[1].id,home:participants[0].name,away:participants[1].name,
+    leagueId:e.leagueId,league:e.leagueName||e.leagueDescription||null,region:e.regionName||null,
+    br:e.betRadarId&&/^[0-9]+$/.test(String(e.betRadarId))?String(e.betRadarId):null,
+    sel1:h.id,selx:x.id,sel2:a.id,p1:h.price,px:x.price,p2:a.price};
+}
+const stmt=(db,sql,...p)=>db.prepare(sql).bind(...p);
+const meta=async(db,key)=>(await stmt(db,"SELECT value FROM betano_meta WHERE key=?",key).first())?.value;
+const set=async(db,key,value)=>stmt(db,"INSERT INTO betano_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",key,String(value)).run();
+function stateStmt(db,e,t){
+ return stmt(db,"INSERT INTO betano_market_state(event_id,kickoff_ms,observed_ms,state,market_id,reason) VALUES(?,?,?,?,?,?) ON CONFLICT(event_id,kickoff_ms) DO UPDATE SET observed_ms=excluded.observed_ms,state=excluded.state,market_id=excluded.market_id,reason=excluded.reason WHERE excluded.observed_ms>=betano_market_state.observed_ms",e.id,e.ko,t,e.state,e.market??null,e.reason??null);
+}
+function ingestStatements(db,e,t,run,date,age){
+ if(e.state!=="AVAILABLE"){
+   let a=[stateStmt(db,e,t)];
+   if(e.state==="IDENTITY_REVIEW")a.push(stmt(db,"UPDATE betano_fixture SET quality='IDENTITY_REVIEW' WHERE event_id=? AND kickoff_ms=? AND last_seen_ms<=?",e.id,e.ko,t));
+   return {a,idx:-1};
+ }
+ const a=[];
+ // Record conflicting identity before the upsert, without replacing identity or opening.
+ a.push(stmt(db,"INSERT INTO betano_identity_rejections(event_id,kickoff_ms,observed_ms,reason,details) SELECT event_id,kickoff_ms,?,'IDENTITY_CHANGED',? FROM betano_fixture WHERE event_id=? AND kickoff_ms=? AND quality='FIRST_OBSERVED' AND (home_id<>? OR away_id<>? OR market_id<>? OR sel_home<>? OR sel_draw<>? OR sel_away<>? OR league_id<>? OR (br_id IS NOT NULL AND ? IS NOT NULL AND br_id<>?))",t,JSON.stringify({homeId:e.homeId,awayId:e.awayId,marketId:e.market,br:e.br}),e.id,e.ko,e.homeId,e.awayId,e.market,e.sel1,e.selx,e.sel2,e.leagueId,e.br,e.br));
+ a.push(stmt(db,"INSERT INTO betano_fixture(event_id,kickoff_ms,home_id,away_id,home,away,league_id,league,region,br_id,market_id,sel_home,sel_draw,sel_away,first_seen_ms,last_seen_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id,kickoff_ms) DO UPDATE SET last_seen_ms=MAX(betano_fixture.last_seen_ms,excluded.last_seen_ms),quality=CASE WHEN betano_fixture.home_id<>excluded.home_id OR betano_fixture.away_id<>excluded.away_id OR betano_fixture.market_id<>excluded.market_id OR betano_fixture.sel_home<>excluded.sel_home OR betano_fixture.sel_draw<>excluded.sel_draw OR betano_fixture.sel_away<>excluded.sel_away OR betano_fixture.league_id<>excluded.league_id OR (betano_fixture.br_id IS NOT NULL AND excluded.br_id IS NOT NULL AND betano_fixture.br_id<>excluded.br_id) THEN 'IDENTITY_REVIEW' ELSE betano_fixture.quality END",e.id,e.ko,e.homeId,e.awayId,e.home,e.away,e.leagueId,e.league,e.region,e.br,e.market,e.sel1,e.selx,e.sel2,t,t));
+ // Store only changes; triggers lock baseline, store first detection and held virtual ticket.
+ a.push(stmt(db,"INSERT INTO betano_quotes(event_id,kickoff_ms,observed_ms,run_id,market_id,p1,px,p2,source_date_ms,cache_age_sec) SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM betano_fixture WHERE event_id=? AND kickoff_ms=? AND quality='FIRST_OBSERVED' AND market_id=?) AND NOT EXISTS(SELECT 1 FROM betano_current WHERE event_id=? AND kickoff_ms=? AND (observed_ms>=? OR (p1=? AND px=? AND p2=?)))",e.id,e.ko,t,run,e.market,e.p1,e.px,e.p2,date,age,e.id,e.ko,e.market,e.id,e.ko,t,e.p1,e.px,e.p2));
+ a.push(stmt(db,"UPDATE betano_current SET observed_ms=?,source_date_ms=?,cache_age_sec=? WHERE event_id=? AND kickoff_ms=? AND market_id=? AND observed_ms<? AND p1=? AND px=? AND p2=? AND EXISTS(SELECT 1 FROM betano_fixture WHERE event_id=? AND kickoff_ms=? AND quality='FIRST_OBSERVED')",t,date,age,e.id,e.ko,e.market,t,e.p1,e.px,e.p2,e.id,e.ko));
+ a.push(stmt(db,"INSERT INTO betano_market_state(event_id,kickoff_ms,observed_ms,state,market_id,reason) SELECT event_id,kickoff_ms,?,CASE WHEN quality='FIRST_OBSERVED' THEN 'AVAILABLE' ELSE 'IDENTITY_REVIEW' END,market_id,CASE WHEN quality='FIRST_OBSERVED' THEN NULL ELSE 'IDENTITY_CHANGED' END FROM betano_fixture WHERE event_id=? AND kickoff_ms=? ON CONFLICT(event_id,kickoff_ms) DO UPDATE SET observed_ms=excluded.observed_ms,state=excluded.state,market_id=excluded.market_id,reason=excluded.reason WHERE excluded.observed_ms>=betano_market_state.observed_ms",t,e.id,e.ko));
+ return {a,idx:2};
+}
+async function collect(env){
+ const db=env.BETANO_DB, now=Date.now();
+ if(await meta(db,"collection_enabled")!=="1")return;
+ if(Number(await meta(db,"cooldown_until")||0)>now)return;
+ const expiry=now+120000,run=crypto.randomUUID();
+ let lock=await stmt(db,"UPDATE betano_meta SET value=? WHERE key='lease_until' AND CAST(value AS INTEGER)<?",String(expiry),now).run();
+ if(lock.meta?.changes!==1)return;
+ let pages=0,seen=0,valid=0,changed=0,maxAge=null,err=[],blocked=false;
+ try{
+  await stmt(db,"UPDATE betano_runs SET status='ERROR',completed_ms=?,error='LEASE_EXPIRED' WHERE status='RUNNING' AND started_ms<?",now,now-120000).run();
+  await stmt(db,"INSERT INTO betano_runs(run_id,started_ms,status) VALUES(?,?,'RUNNING')",run,now).run();
+  let day0=Math.floor(now/86400000)*86400000;
+  for(let i=0;i<3;i++){
+   let day=day0+i*86400000;
+   try{
+    let url=HOST+"/api/sports/upcoming/calendar/FOOT/?timeZoneId=UTC&day="+day+"&sort=Leagues";
+    let res=await fetch(url,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});
+    if([401,403,429,503].includes(res.status)){
+     let ra=res.headers.get("Retry-After"),sec=ra&&/^\d+$/.test(ra)?Number(ra):Math.ceil((Date.parse(ra||"")-Date.now())/1000);
+     await set(db,"cooldown_until",Date.now()+Math.max([401,403].includes(res.status)?86400:900,Number.isFinite(sec)?sec:0)*1000);
+     if([401,403].includes(res.status))await set(db,"collection_enabled","0");
+     blocked=true;err.push("HTTP_"+res.status);break;
+    }
+    if(!res.ok)throw Error("HTTP_"+res.status);
+    if(!(res.headers.get("content-type")||"").toLowerCase().includes("json"))throw Error("NOT_JSON");
+    let payload=await res.json(),t=Date.now(),ageRaw=res.headers.get("Age"),age=ageRaw!==null&&/^\d+$/.test(ageRaw)?Number(ageRaw):null;
+    let date=Date.parse(res.headers.get("Date")||"");if(!Number.isFinite(date))date=null;
+    if(age!==null){maxAge=maxAge===null?age:Math.max(maxAge,age);if(age>MAX_AGE)throw Error("CACHE_TOO_OLD");}
+    if(!Array.isArray(payload?.data?.blocks))throw Error("SCHEMA_BLOCKS");
+    let entries=payload.data.blocks.flatMap(b=>Array.isArray(b.events)?b.events:[]);
+    let uniq=new Map(), conflicts=new Set();
+    for(let raw of entries){let e=normalize(raw,t,day);if(!e)continue;let key=e.id+":"+e.ko;let prev=uniq.get(key);if(prev&&JSON.stringify(prev)!==JSON.stringify(e))conflicts.add(key);else uniq.set(key,e);}
+    for(let k of conflicts){let e=uniq.get(k);uniq.set(k,{id:e.id,ko:e.ko,market:e.market,state:"IDENTITY_REVIEW",reason:"CONFLICTING_DUPLICATE"});}
+    let rows=[...uniq.values()];
+    seen+=rows.length;valid+=rows.filter(e=>e.state==="AVAILABLE").length;
+    for(let j=0;j<rows.length;j+=15){let batch=[],quoteIdx=[];for(let e of rows.slice(j,j+15)){let a=ingestStatements(db,e,t,run,date,age);if(a.idx>=0)quoteIdx.push(batch.length+a.idx);batch.push(...a.a);}
+     if(batch.length){let results=await db.batch(batch);changed+=quoteIdx.reduce((n,k)=>n+Number(results[k]?.meta?.changes||0),0);}
+    }
+    pages++;
+   }catch(e){err.push(String(e?.message||e).slice(0,100));}
+  }
+ }catch(e){err.push(String(e?.message||e).slice(0,100));}
+ finally{
+  let status=blocked?(pages?"PARTIAL":"BLOCKED"):err.length?(pages?"PARTIAL":"ERROR"):pages===3&&valid>0?"OK":"PARTIAL";
+  await stmt(db,"UPDATE betano_runs SET completed_ms=?,status=?,pages_ok=?,events_seen=?,quotes_valid=?,quotes_changed=?,cache_age_sec=?,error=? WHERE run_id=?",Date.now(),status,pages,seen,valid,changed,maxAge,err.join("|")||null,run).run();
+  await stmt(db,"UPDATE betano_meta SET value='0' WHERE key='lease_until' AND value=?",String(expiry)).run();
+ }
+}
+export {normalize};
+export default {
+ async scheduled(controller,env,ctx){ctx.waitUntil(collect(env));},
+ async fetch(req,env){return new Response("Not found",{status:404});}
+};
