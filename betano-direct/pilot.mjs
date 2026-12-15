@@ -193,7 +193,7 @@ async function readOnly(req,env){
  return Response.json(data,{headers:{"Cache-Control":"no-store"}});
 }
 
-export {normalize,licensedRestConfig,calendarUrl};
+export {normalize,licensedRestConfig,calendarUrl,ingestStatements};
 export default {
  async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{try{await collect(env);}finally{await monitor(env,controller.scheduledTime);}})());},
  async fetch(req,env){return readOnly(req,env);}
