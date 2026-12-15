@@ -962,32 +962,32 @@ private val providerIcons=mapOf<String,String>(
     PanelCard(Modifier.border(1.dp,Color(0xFFFF6B00).copy(alpha=.35f),CardShape)){
         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
             ProviderIcon("Superbet");ProviderIcon("Betano")
-            Text("SNEAK PEEK · TOP 3 COMUN",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
+            Text("SNEAK PEEK · COMPARAȚII",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
         }
         if(pairs.isEmpty()){
             val state=data?.txt("compare_state").orEmpty()
             Text(when(state){
                 "BETANO_OFFLINE"->"Betano · colectare oprită"
                 "NO_BETANO_ROWS"->"Nicio ofertă Betano recent verificată"
-                "NO_COMMON_TOP3"->"Niciun meci comun în cele două Top 3"
+                "NO_COMMON_TOP3"->"Nicio asociere eligibilă momentan"
                 else->"Comparație încă neconfirmată"
             },fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=Soft)
-            if(data!=null)Text("Superbet: "+data.optInt("sb_top_count")+" · Betano: "+data.optInt("betano_top_count")+" · Comune: 0",fontSize=11.sp,color=Soft)
+            if(data!=null)Text("Superbet: "+data.optInt("sb_top_count")+" · Betano: "+data.optInt("betano_top_count")+" · Asocieri: 0",fontSize=11.sp,color=Soft)
             Text("Ultima colectare Betano: "+dateTime(data?.txt("last_received").orEmpty()),fontSize=10.sp,color=Soft)
             if(data?.txt("source")=="TIPBOT")Text("Betano CZ · feed observațional",fontSize=10.sp,color=Soft)
         }
-        if(pairs.isNotEmpty())Text("Verde = cota observată mai mare · nu garantează disponibilitatea",fontSize=10.sp,color=Soft)
+        if(pairs.isNotEmpty()){Text("Asocieri: "+pairs.size+" · Ambele Top 3: "+pairs.count{it.optBoolean("common_top3")||(it.optInt("sb_rank")>0&&it.optInt("betano_rank")>0)},fontSize=11.sp,color=Soft);Text("Valori observate · disponibilitatea nu este garantată",fontSize=10.sp,color=Soft)}
         pairs.forEach{r->
             var peekExpanded by remember(identity(r),r.txt("sb_event_id"),r.txt("betano_event_id")){mutableStateOf(false)}
             Row(Modifier.fillMaxWidth().sportsTap{peekExpanded=!peekExpanded}.padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
-                Column(Modifier.weight(1f)){Text(r.txt("fixture"),fontSize=15.sp,fontWeight=FontWeight.Bold);Text(dateTime(r.txt("kickoff_utc"))+" · "+if(data?.txt("source")=="TIPBOT")"Betano CZ · valori observate" else if(r.optBoolean("both_fresh"))"Ambele surse recente" else "Capturi cu prospețime diferită",fontSize=10.sp,color=Soft)}
+                Column(Modifier.weight(1f)){Text(r.txt("fixture"),fontSize=15.sp,fontWeight=FontWeight.Bold);Text(when(r.txt("match_scope")){"BOTH_TOP3"->"AMBELE TOP 3";"BETANO_TOP3"->"TOP "+r.optInt("betano_rank")+" Betano · catalog Superbet";"SUPERBET_TOP3"->"TOP "+r.optInt("sb_rank")+" Superbet · catalog Betano";else->"Asociere confirmată"},fontSize=10.sp,color=if(r.optBoolean("common_top3"))Green else Soft);Text(dateTime(r.txt("kickoff_utc"))+" · "+if(data?.txt("source")=="TIPBOT")"Betano CZ · valori observate" else if(r.optBoolean("both_fresh"))"Ambele surse recente" else "Capturi cu prospețime diferită",fontSize=10.sp,color=Soft)}
                 Text(if(peekExpanded)"▲" else "▼",color=Soft,fontSize=13.sp)
             }
             if(peekExpanded)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
                 listOf("Superbet" to "sb","Betano" to "betano").forEach{(label,key)->
                     val q=r.optJSONObject(key)
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(providerBackground(label).copy(alpha=.65f)).sportsTap{if(key=="sb")onSb(r.txt("sb_event_id"))else onBetano(r.txt("betano_event_id"))}.padding(9.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ProviderIcon(label);Text(label+" #"+r.optInt(if(key=="sb")"sb_rank" else "betano_rank"),color=providerColor(label),fontSize=12.sp,fontWeight=FontWeight.Bold)}
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){ProviderIcon(label);Text(label+ r.optInt(if(key=="sb")"sb_rank" else "betano_rank").let{if(it>0)" #"+it else " · Catalog"},color=providerColor(label),fontSize=12.sp,fontWeight=FontWeight.Bold)}
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                             listOf("1" to "o1","X" to "ox","2" to "o2").forEach{(side,k)->
                                 val value=q.number(k)
