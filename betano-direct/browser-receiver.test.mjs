@@ -1,0 +1,25 @@
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import assert from "node:assert/strict";
+import receiver,{validateCapture} from "./browser-receiver.mjs";
+const db=new DatabaseSync(":memory:");db.exec(readFileSync(new URL("./browser-receiver.sql",import.meta.url),"utf8"));
+const adapter={prepare(sql){const q=db.prepare(sql);return {bind(...args){return {run(){return q.run(...args)},first(){return q.get(...args)}}}}},async batch(statements){db.exec("BEGIN");try{for(const q of statements)q.run();db.exec("COMMIT")}catch(e){db.exec("ROLLBACK");throw e}}};
+const env={BETANO_DB:adapter,BETANO_BROWSER_TOKEN:"qa-token-only-0123456789-abcdefghijk"};
+const now=Date.now(),day=Math.floor(now/86400000)*86400000;
+const nextDay=day+86400000,ko=nextDay+3600000;
+const e={id:"qa-1",sportId:"FOOT",startTime:ko,leagueId:"L",participants:[{id:"H",name:"QA Home"},{id:"A",name:"QA Away"}],markets:[{id:"M",type:"MRES",typeId:1,handicap:0,selections:[{name:"1",id:"h",teamId:"H",columnIndex:0,price:4},{name:"X",id:"x",columnIndex:1,price:3.5},{name:"2",id:"a",teamId:"A",columnIndex:2,price:2}]}]};
+const p={schema:"BETANO_BROWSER_CALENDAR_V1",collectorId:"betano-playwright-v1",captureId:crypto.randomUUID(),dayMs:nextDay,receivedMs:now,httpStatus:200,headers:{"content-type":"application/json","date":new Date(now-14000).toUTCString(),"age":"14"},payload:{data:{blocks:[{events:[e]}]}}};
+function request(body,token=env.BETANO_BROWSER_TOKEN){return new Request("https://example.invalid/v1/browser-ingest",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify(body)})}
+assert.equal((await receiver.fetch(request(p,"wrong"),env)).status,401);
+assert.equal((await receiver.fetch(request({...p,receivedMs:now-121000}),env)).status,422);
+assert.equal((await receiver.fetch(request({...p,httpStatus:403}),env)).status,422);
+assert.equal((await receiver.fetch(request({...p,headers:{"content-type":"application/json"}}),env)).status,422);
+const accepted=await receiver.fetch(request(p),env);assert.equal(accepted.status,201);assert.equal((await accepted.json()).validCount,1);
+assert.equal((await receiver.fetch(request(p),env)).status,200);
+assert.equal((await receiver.fetch(request({...p,payload:{data:{blocks:[]}}}),env)).status,409);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM betano_browser_receipts_v1").get().n,1);
+assert.equal(db.prepare("SELECT staged_count FROM betano_browser_audit_v1").get().staged_count,1);
+const dup=structuredClone(p);dup.payload.data.blocks[0].events.push({...e,markets:[]});
+assert.equal(validateCapture(dup,now).rows[0].state,"IDENTITY_REVIEW");
+console.log(JSON.stringify({status:"PASS",checks:10,networkRequests:0,productionWrites:0}));
+db.close();
