@@ -175,6 +175,14 @@ async function monitor(env,scheduledMs){
   await db.batch([archive,marker]);
  }
 }
+// The direct REST collector and the browser receiver are independent transports.
+// A historical REST error is not evidence of a current browser/source rejection.
+function browserTransportHealth(last,recent,now=Date.now()){
+ const collectorStatus=!last?"NO_RECEIPTS":now-last.accepted_ms>120000?"STALE_RECEIPT":now-last.source_date_ms>120000?"STALE_SOURCE":"SHADOW_RECEIVING";
+ return {mode:"SHADOW_BROWSER_CAPTURE",transport:"PLAYWRIGHT",requestedCadenceMs:1000,verifiedCadence:false,collectorStatus,
+  upstreamAccess:last?"LAST_RECEIPT_ACCEPTED":"UNVERIFIED",lastReceipt:last??null,recentReceipts:recent?.receipts??0,recentDays:recent?.days??0,
+  detectorEnabled:false,alertsEnabled:false};
+}
 async function readOnly(req,env){
  if(req.method!=="GET")return new Response("Method not allowed",{status:405});
  const db=env.BETANO_DB,u=new URL(req.url),p=u.pathname;
@@ -187,8 +195,10 @@ async function readOnly(req,env){
   const captureAudit=await db.prepare("SELECT COUNT(*) complete_captures,COALESCE(SUM(staged_events),0) staged_events,COALESCE(SUM(staged_valid),0) staged_valid,MAX(imported_ms) latest_import_ms FROM betano_capture_audit_v1 WHERE status='COMPLETE_OFFLINE_CAPTURE'").first();
   const lastBrowser=await db.prepare("SELECT received_ms,accepted_ms,source_date_ms,cache_age_sec,event_count,valid_count FROM betano_browser_receipts_v1 ORDER BY accepted_ms DESC LIMIT 1").first();
   const recentBrowser=await stmt(db,"SELECT COUNT(*) receipts,COUNT(DISTINCT day_ms) days FROM betano_browser_receipts_v1 WHERE accepted_ms>=?",Date.now()-60000).first();
-  const browserTransport={mode:"SHADOW_BROWSER_CAPTURE",requestedCadenceMs:1000,verifiedCadence:false,collectorStatus:!lastBrowser?"NO_RECEIPTS":Date.now()-lastBrowser.accepted_ms>120000?"STALE_RECEIPT":Date.now()-lastBrowser.source_date_ms>120000?"STALE_SOURCE":"SHADOW_RECEIVING",lastReceipt:lastBrowser??null,recentReceipts:recentBrowser?.receipts??0,recentDays:recentBrowser?.days??0,detectorEnabled:false,alertsEnabled:false};
-  data={...base,readiness:await db.prepare("SELECT * FROM betano_release_readiness_v1").first(),summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n,transport:{configStatus,collectionEnabled:(await meta(db,"collection_enabled"))==="1",cadenceSeconds:60,maxResponseAgeSeconds:MAX_AGE,alertsEnabled:false},captureAudit,browserTransport};
+  const browserTransport=browserTransportHealth(lastBrowser,recentBrowser);
+  const directReadiness=await db.prepare("SELECT * FROM betano_release_readiness_v1").first();
+  const directEnabled=(await meta(db,"collection_enabled"))==="1";
+  data={...base,readiness:directReadiness,readinessScope:"LEGACY_DIRECT_REST",preferredTransport:"PLAYWRIGHT",collectorStatus:browserTransport.collectorStatus,summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n,transport:{transport:"DIRECT_REST",configStatus,collectionEnabled:directEnabled,collectorStatus:directEnabled?(directReadiness?.collector_gate??"UNVERIFIED"):"DISABLED",lastHistoricalError:directReadiness?.last_run_error??null,lastHistoricalErrorAt:directReadiness?.last_run_ms??null,cadenceSeconds:60,maxResponseAgeSeconds:MAX_AGE,alertsEnabled:false},captureAudit,browserTransport};
  }
  else if(p==="/v1/top3")data={...base,items:await result(db.prepare("SELECT * FROM betano_rank_live_v1"))};
  else if(p==="/v1/radar")data={...base,items:await result(db.prepare("SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) ORDER BY d.detected_ms DESC LIMIT 100"))};
@@ -214,7 +224,7 @@ async function readOnly(req,env){
  return Response.json(data,{headers:{"Cache-Control":"no-store"}});
 }
 
-export {normalize,licensedRestConfig,calendarUrl,ingestStatements,responseFreshness};
+export {normalize,licensedRestConfig,calendarUrl,ingestStatements,responseFreshness,browserTransportHealth};
 export default {
  async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{try{await collect(env);}finally{await monitor(env,controller.scheduledTime);}})());},
  async fetch(req,env){return readOnly(req,env);}
