@@ -65,6 +65,8 @@ export default {async fetch(req,env){
  const rows=(await db.prepare("SELECT f.event_id,f.home,f.away,f.league,f.kickoff_raw,f.last_poll_utc,s.first_raw,s.last_raw,s.side,s.drop_pct,s.rise_pct,s.progress,s.extreme,s.suspended,s.updated_utc FROM tc_betano_fixtures f LEFT JOIN tc_betano_shadow s USING(event_id,kickoff_raw) ORDER BY f.kickoff_raw DESC LIMIT 200").all()).results;
  const now=new Date().toISOString().slice(0,19).replace("T"," ");
  const candidates=active?rows.filter(x=>x.kickoff_raw>now&&x.progress>0&&!x.suspended&&Date.now()-Date.parse(x.updated_utc)<600000).sort((a,b)=>b.progress-a.progress).slice(0,3):[];
- return reply({...meta,rows,top3:candidates});
+ const observations=(await db.prepare("SELECT h.*,f.home,f.away,f.league FROM tc_betano_first_hit_v1 h JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) ORDER BY h.hit_raw DESC LIMIT 200").all()).results;
+ const points=observations.map(h=>({event_id:h.event_id,fixture:h.home+" · "+h.away,league:h.league,kickoff_utc:iso(h.kickoff_raw),detected_utc:iso(h.hit_raw),drop:h.drop_pct,rise:h.rise_pct,opening_1:h.o1,opening_x:h.ox,opening_2:h.o2,p1:h.p1,px:h.px,p2:h.p2,selection:h.selection,status:"OBSERVAT",archive_only:true}));
+ return reply({...meta,rows,top3:candidates,points,paperTickets:[],performance:null,pending:null,total:points.length});
  }catch{return reply({error:"BACKEND_UNAVAILABLE"},503);}
 }};
