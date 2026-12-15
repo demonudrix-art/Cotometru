@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import assert from "node:assert/strict";
-import {normalize,ingestStatements} from "./pilot.mjs";
+import {normalize,ingestStatements,responseFreshness} from "./pilot.mjs";
 const db=new DatabaseSync(":memory:");
 db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
 const adapter={prepare(sql){const q=db.prepare(sql);return {bind(...args){return {run(){return q.run(...args)},first(){return q.get(...args)}}}}}};
@@ -52,6 +52,17 @@ test("No post kickoff ingestion",()=>{assert.equal(normalize(raw("late",4,3.5,2)
 test("No delivery or settlement enabled",()=>{
  for(const key of ["alerts_enabled","settlement_enabled","collection_enabled"])assert.equal(db.prepare("SELECT value FROM betano_meta WHERE key=?").get(key).value,"0");
  assert.equal(db.prepare("SELECT COUNT(*) n FROM betano_outbox WHERE state<>'HELD_SHADOW'").get().n,0);
+});
+test("HTTP response freshness and unknown-age protection",()=>{
+ const now=Date.UTC(2030,0,1,0,2,0);
+ const h=(obj)=>new Headers(obj);
+ assert.equal(responseFreshness(h({"Date":new Date(now-56000).toUTCString(),"Age":"56"}),now).age,56);
+ assert.equal(responseFreshness(h({"Date":new Date(now-30000).toUTCString(),"Age":"14"}),now).age,30);
+ assert.equal(responseFreshness(h({"Age":"14"}),now).date,now-14000);
+ assert.throws(()=>responseFreshness(h({}),now),/SOURCE_FRESHNESS_UNVERIFIED/);
+ assert.throws(()=>responseFreshness(h({"Age":"121"}),now),/CACHE_TOO_OLD/);
+ assert.throws(()=>responseFreshness(h({"Age":"invalid"}),now),/CACHE_AGE_INVALID/);
+ assert.throws(()=>responseFreshness(h({"Date":new Date(now+10000).toUTCString()}),now),/SOURCE_CLOCK_SKEW/);
 });
 console.log(JSON.stringify({status:"PASS",testCount:tests.length,tests,db:":memory:",networkRequests:0},null,2));
 db.close();
