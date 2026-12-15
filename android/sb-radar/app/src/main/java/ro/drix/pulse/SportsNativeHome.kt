@@ -369,7 +369,7 @@ private fun matrixLabel(s:String)=when(s){"INSUFFICIENT_CAPTURES"->"Capturi insu
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         val initials=name.trim().split(Regex("\\s+")).take(2).map{it.take(1)}.joinToString("").uppercase(Locale.ROOT)
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(Color(0xFF35566C),Color(0xFF263448)))),contentAlignment=Alignment.Center){Text(initials.ifBlank{"—"},fontSize=11.sp,fontWeight=FontWeight.Bold,color=Color(0xFFDCEEFF))}
-        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=if(compact)14.sp else 16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
         AnimatedContent(targetState=score,label="score"){v->Text(v,fontSize=25.sp,fontWeight=FontWeight.Bold,color=tint)}
     }
 }
@@ -872,7 +872,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         val ini=name.split(Regex("\\s+")).take(2).joinToString(""){it.take(1)}.uppercase(Locale.ROOT)
         Box(Modifier.size(if(compact)23.dp else 28.dp).clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha=.14f)),contentAlignment=Alignment.Center){Text(ini.ifBlank{"—"},fontSize=10.sp,color=tint,fontWeight=FontWeight.Bold)}
-        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+        Text(name.ifBlank{"—"},modifier=Modifier.weight(1f),fontSize=if(compact)14.sp else 16.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
         Text(side,fontSize=10.sp,color=Soft)
     }
 }
