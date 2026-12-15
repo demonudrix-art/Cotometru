@@ -109,8 +109,46 @@ async function collect(env){
   await stmt(db,"UPDATE betano_meta SET value='0' WHERE key='lease_until' AND value=?",String(expiry)).run();
  }
 }
+
+async function monitor(env,scheduledMs){
+ const db=env.BETANO_DB,now=Date.now(),slot=Math.floor(scheduledMs/60000)*60000;
+ const h=await db.prepare("SELECT * FROM betano_feed_health_v1").first();
+ const status=h?.status||"MISSING";
+ if(Math.floor(slot/60000)%2===0){
+  await stmt(db,"INSERT OR IGNORE INTO betano_guardian_v1(slot_ms,checked_ms,status,details) VALUES(?,?,?,?)",slot,now,status,JSON.stringify(h||{})).run();
+ }
+ if(Math.floor(slot/60000)%5===0){
+  const archive=stmt(db,"INSERT OR IGNORE INTO betano_top3_archive_v1(slot_ms,rank,event_id,kickoff_ms,source,payload) SELECT ?,rank,event_id,kickoff_ms,source,json_object('source',source,'rank',rank,'eventId',event_id,'kickoffMs',kickoff_ms,'home',home,'away',away,'side',side,'baselineMs',baseline,'capturedMs',captured_ms,'confirmedMs',confirmed_ms,'o1',o1,'ox',ox,'o2',o2,'p1',p1,'px',px,'p2',p2,'progress',progress,'inversionAmplitudePp',inversion_amplitude_pp) FROM betano_rank_live_v1 WHERE NOT EXISTS(SELECT 1 FROM betano_top3_archive_runs_v1 WHERE slot_ms=?)",slot,slot);
+  const marker=stmt(db,"INSERT OR IGNORE INTO betano_top3_archive_runs_v1(slot_ms,checked_ms,status,archived_count) SELECT ?,?,?,COUNT(*) FROM betano_top3_archive_v1 WHERE slot_ms=?",slot,now,status,slot);
+  await db.batch([archive,marker]);
+ }
+}
+async function readOnly(req,env){
+ if(req.method!=="GET")return new Response("Method not allowed",{status:405});
+ const db=env.BETANO_DB,u=new URL(req.url),p=u.pathname;
+ const result=async(q)=> (await q.all()).results||[];
+ let h=await db.prepare("SELECT * FROM betano_feed_health_v1").first();
+ let base={source:SOURCE,mode:"SHADOW",health:h||{status:"MISSING"},alertsEnabled:false};
+ let data;
+ if(p==="/v1/status")data={...base,summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n};
+ else if(p==="/v1/top3")data={...base,items:await result(db.prepare("SELECT * FROM betano_rank_live_v1"))};
+ else if(p==="/v1/radar")data={...base,items:await result(db.prepare("SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) ORDER BY d.detected_ms DESC LIMIT 100"))};
+ else if(p==="/v1/match"){
+  let id=u.searchParams.get("id"),ko=Number(u.searchParams.get("kickoffMs"));
+  if(!validId(id)||!Number.isSafeInteger(ko)||ko<=0)return new Response("Invalid identity",{status:400});
+  let f=await stmt(db,"SELECT * FROM betano_fixture WHERE event_id=? AND kickoff_ms=?",id,ko).first();
+  if(!f)return new Response("Not found",{status:404});
+  let before=Number(u.searchParams.get("beforeMs")||ko);
+  if(!Number.isSafeInteger(before)||before<=0)return new Response("Invalid cursor",{status:400});
+  let quotes=await result(stmt(db,"SELECT observed_ms,p1,px,p2,source_date_ms,cache_age_sec FROM betano_quotes WHERE event_id=? AND kickoff_ms=? AND observed_ms<? ORDER BY observed_ms DESC LIMIT 1001",id,ko,before));
+  const more=quotes.length>1000;quotes=quotes.slice(0,1000);let cursor=more?quotes.at(-1)?.observed_ms:null;quotes.reverse();
+  data={...base,fixture:f,opening:await stmt(db,"SELECT * FROM betano_openings WHERE event_id=? AND kickoff_ms=?",id,ko).first(),current:await stmt(db,"SELECT * FROM betano_current WHERE event_id=? AND kickoff_ms=?",id,ko).first(),marketState:await stmt(db,"SELECT * FROM betano_market_state WHERE event_id=? AND kickoff_ms=?",id,ko).first(),detection:await stmt(db,"SELECT * FROM betano_detections WHERE event_id=? AND kickoff_ms=?",id,ko).first(),ticket:await stmt(db,"SELECT * FROM betano_virtual_tickets WHERE event_id=? AND kickoff_ms=?",id,ko).first(),quotes,nextBeforeMs:cursor};
+ }else return new Response("Not found",{status:404});
+ return Response.json(data,{headers:{"Cache-Control":"no-store"}});
+}
+
 export {normalize};
 export default {
- async scheduled(controller,env,ctx){ctx.waitUntil(collect(env));},
- async fetch(req,env){return new Response("Not found",{status:404});}
+ async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{try{await collect(env);}finally{await monitor(env,controller.scheduledTime);}})());},
+ async fetch(req,env){return readOnly(req,env);}
 };
