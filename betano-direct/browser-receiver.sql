@@ -17,3 +17,21 @@ SELECT r.capture_id,r.collector_id,r.day_ms,r.received_ms,r.accepted_ms,r.source
  (SELECT COUNT(*) FROM betano_browser_rows_v1 e WHERE e.capture_id=r.capture_id) staged_count,
  r.mode
 FROM betano_browser_receipts_v1 r;
+
+-- Coalesce identical normalized snapshots, but retain each observed receipt.
+CREATE TABLE IF NOT EXISTS betano_browser_snapshots_v2 (
+ fingerprint TEXT PRIMARY KEY, canonical_capture_id TEXT NOT NULL REFERENCES betano_browser_receipts_v1(capture_id),
+ day_ms INTEGER NOT NULL, created_ms INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS betano_browser_snapshot_links_v2 (
+ capture_id TEXT PRIMARY KEY REFERENCES betano_browser_receipts_v1(capture_id),
+ fingerprint TEXT NOT NULL REFERENCES betano_browser_snapshots_v2(fingerprint)
+);
+CREATE INDEX IF NOT EXISTS betano_browser_receipts_day_time_v2 ON betano_browser_receipts_v1(day_ms,received_ms);
+CREATE VIEW IF NOT EXISTS betano_browser_audit_v2 AS
+SELECT r.*,l.fingerprint,
+ COALESCE(s.canonical_capture_id,r.capture_id) canonical_capture_id,
+ (SELECT COUNT(*) FROM betano_browser_rows_v1 e WHERE e.capture_id=COALESCE(s.canonical_capture_id,r.capture_id)) staged_count
+FROM betano_browser_receipts_v1 r
+LEFT JOIN betano_browser_snapshot_links_v2 l USING(capture_id)
+LEFT JOIN betano_browser_snapshots_v2 s USING(fingerprint);
