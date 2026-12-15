@@ -5,11 +5,14 @@ export async function tipbotPreview(req,env,auth){
  const params=new URL(req.url).searchParams;
  const rawTime=v=>String(v||"").slice(0,19).replace("T"," ");
  const pref=id=>"cz-"+id;
+ const scoreFields=s=>{if(!s)return {score_status:"UNVERIFIED",score_source:null};const now=Date.now();if(s.score_status==="LIVE"&&(!(now-Date.parse(s.score_utc)>=0)||now-Date.parse(s.score_utc)>120000))return {score_status:"UNVERIFIED",score_source:null};return {score_status:s.score_status,score_source:s.result_source,home_score:s.home_score,away_score:s.away_score,minute:s.minute,period:s.period,live_utc:s.score_utc,verified_winner:s.verified_winner,score_verified:s.score_status==="FINISHED"&&["1","X","2"].includes(s.verified_winner)};};
+ const scoreByKey=new Map((await db.prepare("SELECT * FROM betano_tipbot_score_v1").all()).results.map(x=>[x.event_id+"|"+x.kickoff_utc,x]));
+ const getScore=(id,kick)=>scoreFields(scoreByKey.get(String(id)+"|"+kick));
  if(params.get("view")==="history"){
   const id=params.get("event_id")||"";if(!/^cz-[0-9]{1,15}$/.test(id))return reply({error:"INVALID_EVENT"},400);
   const rows=(await db.prepare("SELECT * FROM betano_tipbot_shadow_quotes_v1 WHERE event_id=? ORDER BY received_utc,source_utc LIMIT 2000").bind(id.slice(3)).all()).results;
   if(!rows.length||new Set(rows.map(x=>x.kickoff_utc)).size!==1)return reply({error:"NOT_FOUND_OR_AMBIGUOUS"},404);
-  const f=rows[0];return reply({source:"TIPBOT",operator:"Betano",region:"CZ",fixture:{event_id:id,home:f.home,away:f.away,league:f.league,kickoff_raw:rawTime(f.kickoff_utc)},rows:rows.map(x=>({source_time_raw:rawTime(x.source_utc),received_utc:x.received_utc,closed:0,o1:x.p1,ox:x.px,o2:x.p2})),provider_live_verified:false});
+  const f=rows[0];return reply({source:"TIPBOT",operator:"Betano",region:"CZ",fixture:{event_id:id,home:f.home,away:f.away,league:f.league,kickoff_raw:rawTime(f.kickoff_utc),kickoff_utc:f.kickoff_utc,...getScore(f.event_id,f.kickoff_utc)},rows:rows.map(x=>({source_time_raw:rawTime(x.source_utc),received_utc:x.received_utc,closed:0,o1:x.p1,ox:x.px,o2:x.p2})),provider_live_verified:false});
  }
  const poll=await db.prepare("SELECT * FROM betano_tipbot_shadow_poll_v2 WHERE id=1").first();
  const control=await db.prepare("SELECT enabled,activated_utc FROM betano_tipbot_operational_v1 WHERE id=1").first();
@@ -24,9 +27,10 @@ export async function tipbotPreview(req,env,auth){
   const hits=(await db.prepare("SELECT * FROM betano_tipbot_paper_v1 ORDER BY detected_utc DESC LIMIT 200").all()).results;
   const now=Date.now();
   const points=hits.map(h=>{const hit=Date.parse(h.detected_utc),src=Date.parse(h.source_utc),ko=Date.parse(h.kickoff_utc),upcoming=ko>now;
+   const score=getScore(h.event_id,h.kickoff_utc);const settled=score.score_verified===true;const result=settled?(score.verified_winner===h.selection?"WIN":"LOSS"):upcoming||score.score_status==="LIVE"||now-ko<=4*3600000?"PENDING":"UNVERIFIED";
    const notice=active&&upcoming&&now-hit>=0&&now-hit<=300000&&hit-src>=0&&hit-src<=300000&&(!operational||hit>=Date.parse(control.activated_utc));
-   return {event_id:pref(h.event_id),fixture:h.home+" · "+h.away,kickoff_utc:h.kickoff_utc,detected_utc:h.detected_utc,received_utc:h.detected_utc,source_utc:h.source_utc,drop:h.drop_pct,rise:h.rise_pct,opening_1:h.opening1,opening_x:h.openingx,opening_2:h.opening2,p1:h.p1,px:h.px,p2:h.p2,status:"OBSERVAT",archive_only:!upcoming,alert_eligible:false,operational_notice_eligible:operational&&notice,diagnostic_notice_eligible:notice,source:"TIPBOT",region:"CZ",paper_only:true,selection:h.selection,odds:h.odds,stake_lei:h.stake_lei,result_status:upcoming?"PENDING":"UNVERIFIED"};});
-  return reply({...meta,mode:operational?"OPERATIONAL_CZ":"SHADOW_DIAGNOSTIC",diagnostic_notifications_enabled:true,notification_channel:"BETANO_CZ_DEDICATED",virtual_stake_lei:40,points,paperTickets:points.map(p=>({...p,virtual_return_lei:Math.round(p.stake_lei*p.odds*100)/100,no_auto_bet:true})),performance:null,total:points.length});
+   return {event_id:pref(h.event_id),fixture:h.home+" · "+h.away,kickoff_utc:h.kickoff_utc,detected_utc:h.detected_utc,received_utc:h.detected_utc,source_utc:h.source_utc,drop:h.drop_pct,rise:h.rise_pct,opening_1:h.opening1,opening_x:h.openingx,opening_2:h.opening2,p1:h.p1,px:h.px,p2:h.p2,status:settled?"VERIFICAT":score.score_status==="LIVE"?"ACTIV":"OBSERVAT",archive_only:settled||(!upcoming&&now-ko>4*3600000),alert_eligible:false,operational_notice_eligible:operational&&notice,diagnostic_notice_eligible:notice,source:"TIPBOT",region:"CZ",paper_only:true,selection:h.selection,odds:h.odds,stake_lei:h.stake_lei,...score,result_status:result,settled_virtual_return_lei:settled?(result==="WIN"?Math.round(h.stake_lei*h.odds*100)/100:0):null};});
+  return reply({...meta,mode:operational?"OPERATIONAL_CZ":"SHADOW_DIAGNOSTIC",diagnostic_notifications_enabled:true,notification_channel:"BETANO_CZ_DEDICATED",virtual_stake_lei:40,points,paperTickets:points.map(p=>({...p,virtual_return_lei:Math.round(p.stake_lei*p.odds*100)/100,no_auto_bet:true})),performance:{total:points.length,wins:points.filter(p=>p.result_status==="WIN").length,losses:points.filter(p=>p.result_status==="LOSS").length,pending:points.filter(p=>p.result_status==="PENDING").length,verified:points.filter(p=>["WIN","LOSS"].includes(p.result_status)).length,unverified:points.filter(p=>p.result_status==="UNVERIFIED").length},total:points.length});
  }
  if(new URL(req.url).searchParams.get("compare")!=="1")return reply(meta);
  const s=await env.AUTH.fetch("https://ghost-equal-alert-v1.drix-beast-xray.workers.dev/api/mobile/cutremur-ranking?hours=6&mode=current",{headers:{Authorization:auth,Accept:"application/json"},redirect:"manual"});
