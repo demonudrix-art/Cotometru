@@ -6,7 +6,7 @@ export async function tipbotPreview(req,env,auth){
  const rawTime=v=>String(v||"").slice(0,19).replace("T"," ");
  const pref=id=>"cz-"+id;
  if(params.get("view")==="history"){
-  const id=params.get("event_id")||"";if(!/^cz-\\d{1,15}$/.test(id))return reply({error:"INVALID_EVENT"},400);
+  const id=params.get("event_id")||"";if(!/^cz-[0-9]{1,15}$/.test(id))return reply({error:"INVALID_EVENT"},400);
   const rows=(await db.prepare("SELECT * FROM betano_tipbot_shadow_quotes_v1 WHERE event_id=? ORDER BY received_utc,source_utc LIMIT 2000").bind(id.slice(3)).all()).results;
   if(!rows.length||new Set(rows.map(x=>x.kickoff_utc)).size!==1)return reply({error:"NOT_FOUND_OR_AMBIGUOUS"},404);
   const f=rows[0];return reply({source:"TIPBOT",operator:"Betano",region:"CZ",fixture:{event_id:id,home:f.home,away:f.away,league:f.league,kickoff_raw:rawTime(f.kickoff_utc)},rows:rows.map(x=>({source_time_raw:rawTime(x.source_utc),received_utc:x.received_utc,closed:0,o1:x.p1,ox:x.px,o2:x.p2})),provider_live_verified:false});
@@ -33,19 +33,46 @@ export async function tipbotPreview(req,env,auth){
  if(!Array.isArray(sb.rows))return reply({...meta,compare_state:"SUPERBET_UNAVAILABLE",pairs:[]});
  const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
  const split=v=>String(v||"").split(/\s*[·–—]\s*|\s+-\s+/);
- const sbTop=sb.rows.slice(0,3),pairs=[];
- for(const b of top){
-  const matches=sbTop.filter(a=>{const n=split(a.fixture);return Date.parse(a.kickoff_utc)===Date.parse(b.kickoff_utc)&&n.length===2&&norm(n[0])===norm(b.home)&&norm(n[1])===norm(b.away);});
-  if(matches.length!==1)continue;
-  const a=matches[0];
-  const sbTime=a.observed_utc||a.confirmed_utc;
-  const age=Date.now()-Date.parse(sbTime);
-  const aOdds=[a.current1,a.currentx,a.current2],bOdds=[b.current1,b.currentx,b.current2];
-  if(![...aOdds,...bOdds].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>1))continue;
-  const sbFresh=age>=0&&age<=180000;
-  // Comparison reflects last observed values, not verified live prices on Betano.
-  const comparisons=["1","X","2"].map((selection,i)=>({selection,superbet:aOdds[i],betano:bOdds[i],higher_observed:aOdds[i]===bOdds[i]?"EQUAL":aOdds[i]>bOdds[i]?"SUPERBET":"BETANO_CZ"}));
-  pairs.push({fixture:b.fixture,kickoff_utc:b.kickoff_utc,sb_event_id:String(a.sb_event_id??a.event_id),betano_event_id:b.event_id,sb_rank:sbTop.indexOf(a)+1,betano_rank:b.rank,sb:{o1:aOdds[0],ox:aOdds[1],o2:aOdds[2],confirmed_utc:sbTime,captured_utc:a.current_utc,fresh:sbFresh},betano:{o1:bOdds[0],ox:bOdds[1],o2:bOdds[2],source_utc:b.current_utc,captured_utc:b.current_utc,confirmed_utc:b.observed_utc,region:"CZ",provider_live_verified:false},comparisons,comparison_state:"OBSERVED_VALUES_ONLY",both_fresh:false});
+ const sbTop=sb.rows.slice(0,3);
+ const now=Date.now();
+ const times=[...new Set([...top,...sbTop].map(r=>Date.parse(r.kickoff_utc)).filter(t=>Number.isFinite(t)&&t>now&&t<=now+172800000))];
+ if(!active||!times.length)return reply({...meta,compare_state:active?"NO_COMMON_TOP3":"BETANO_OFFLINE",pairs:[],sb_top_count:sbTop.length,betano_top_count:top.length,common_top_count:0,comparison_count:0});
+ // Exact normalized teams in the original order; verified fixture-specific alias only.
+ const verifiedAliases={"93361:16263537":{home:"zaragoza",away:"fc barcelona",sbHome:"zaragoza",sbAway:"barcelona",homeId:"2105",awayId:"744",kickoff:"2026-12-15T20:00:00.000Z"}};
+ const inTimes=times.map(()=>"?").join(",");
+ const seconds=times.map(t=>new Date(t).toISOString().replace(".000Z","Z"));
+ const iso=times.map(t=>new Date(t).toISOString());
+ const marks=[...seconds,...iso].map(()=>"?").join(",");
+ const catalog=(await env.SB_READ.prepare("SELECT event_id,fixture,kickoff_utc,home_team_id,away_team_id FROM event_catalog WHERE sport_id=5 AND kickoff_utc IN ("+marks+")").bind(...seconds,...iso).all()).results;
+ const allSb=(await env.SB_READ.prepare("SELECT event_id,fixture,kickoff_utc,current1,currentx,current2,current_utc,confirmed_utc FROM sb_cutremur_rank_base_v3 WHERE kickoff_utc IN ("+marks+") AND julianday(kickoff_utc)>julianday('now')").bind(...seconds,...iso).all()).results;
+ const allBt=(await db.prepare("SELECT * FROM betano_tipbot_detector_v1 WHERE observation_status='SEEN_RECENTLY' AND kickoff_utc IN ("+marks+")").bind(...seconds,...iso).all()).results;
+ const allBtIdentity=(await db.prepare("SELECT event_id,home,away,kickoff_utc FROM betano_tipbot_shadow_state_v2 WHERE kickoff_utc IN ("+marks+")").bind(...seconds,...iso).all()).results;
+ const sbRanks=new Map(sbTop.map((a,i)=>[String(a.sb_event_id??a.event_id),i+1]));
+ const btRanks=new Map(top.map((b,i)=>[String(b.event_id).replace(/^cz-/,""),i+1]));
+ const match=(b,a)=>{
+  if(Date.parse(a.kickoff_utc)!==Date.parse(b.kickoff_utc))return false;
+  const n=split(a.fixture);if(n.length!==2)return false;
+  if(norm(n[0])===norm(b.home)&&norm(n[1])===norm(b.away))return true;
+  const alias=verifiedAliases[String(b.event_id).replace(/^cz-/,"")+":"+String(a.event_id)];
+  return !!alias&&Date.parse(alias.kickoff)===Date.parse(b.kickoff_utc)&&norm(b.home)===alias.home&&norm(b.away)===alias.away&&norm(n[0])===alias.sbHome&&norm(n[1])===alias.sbAway&&String(a.home_team_id)===alias.homeId&&String(a.away_team_id)===alias.awayId;
+ };
+ const pairs=[],seen=new Set();let ambiguous=0;
+ for(const b of allBt){
+  const bid=String(b.event_id),candidates=catalog.filter(a=>match(b,a));
+  if(candidates.length!==1){if(candidates.length>1)ambiguous++;continue;}
+  const identity=candidates[0],sid=String(identity.event_id),sr=sbRanks.get(sid)||0,br=btRanks.get(bid)||0;
+  if(!sr&&!br)continue;
+  const reverse=allBtIdentity.filter(x=>match(x,identity));
+  if(reverse.length!==1){ambiguous++;continue;}
+  const offers=allSb.filter(a=>String(a.event_id)===sid&&Date.parse(a.kickoff_utc)===Date.parse(b.kickoff_utc));
+  if(offers.length!==1){if(offers.length>1)ambiguous++;continue;}
+  const a=offers[0],sbTime=a.confirmed_utc,sbAge=now-Date.parse(sbTime),btAge=now-Date.parse(b.last_seen_utc);
+  const aOdds=[a.current1,a.currentx,a.current2],bOdds=[b.p1,b.px,b.p2];
+  if(![...aOdds,...bOdds].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>1)||!(sbAge>=0&&sbAge<=180000&&btAge>=0&&btAge<=180000))continue;
+  const key=sid+"|"+bid+"|"+Date.parse(b.kickoff_utc);if(seen.has(key))continue;seen.add(key);
+  const both=!!sr&&!!br;
+  pairs.push({fixture:b.home+" · "+b.away,kickoff_utc:b.kickoff_utc,sb_event_id:sid,betano_event_id:pref(bid),sb_rank:sr,betano_rank:br,common_top3:both,association_method:verifiedAliases[bid+":"+sid]?"VERIFIED_FIXTURE_ALIAS":"EXACT_ORDERED_TEAMS_AND_KICKOFF",match_scope:both?"BOTH_TOP3":sr?"SUPERBET_TOP3":"BETANO_TOP3",sb:{o1:aOdds[0],ox:aOdds[1],o2:aOdds[2],confirmed_utc:sbTime,captured_utc:a.current_utc,fresh:true},betano:{o1:bOdds[0],ox:bOdds[1],o2:bOdds[2],source_utc:b.source_utc,captured_utc:b.source_utc,confirmed_utc:b.last_seen_utc,region:"CZ",provider_live_verified:false},comparisons:["1","X","2"].map((selection,i)=>({selection,superbet:aOdds[i],betano:bOdds[i],higher_observed:aOdds[i]===bOdds[i]?"EQUAL":aOdds[i]>bOdds[i]?"SUPERBET":"BETANO_CZ"})),comparison_state:"OBSERVED_VALUES_ONLY",both_fresh:false});
  }
- return reply({...meta,pairs,compare_state:pairs.length?"MATCHED_OBSERVED_VALUES":"NO_COMMON_TOP3",sb_top_count:sbTop.length,betano_top_count:top.length});
+ pairs.sort((a,b)=>Number(b.common_top3)-Number(a.common_top3)||(a.betano_rank||99)-(b.betano_rank||99)||(a.sb_rank||99)-(b.sb_rank||99));
+ return reply({...meta,pairs,comparison_mode:"BIDIRECTIONAL_TOP3_CATALOG",compare_state:pairs.length?"MATCHED_OBSERVED_VALUES":"NO_COMMON_TOP3",sb_top_count:sbTop.length,betano_top_count:top.length,common_top_count:pairs.filter(x=>x.common_top3).length,comparison_count:pairs.length,ambiguous_rejected:ambiguous});
 }
