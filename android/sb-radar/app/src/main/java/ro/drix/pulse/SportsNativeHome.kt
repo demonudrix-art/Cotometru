@@ -1922,11 +1922,23 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 if(rows.isNotEmpty())item{SmallAction(if(allRanks)"Ascunde lista completă" else "Toate meciurile · "+rows.size,Modifier.fillMaxWidth()){allRanks=!allRanks}}
                 if(allRanks)itemsIndexed(rows){i,r->RankCard(r,i,{navigate(it)},"Betano")}
             }else{
-                item{Performance(null)}
-                item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active","—",Modifier.weight(1f),Green);DnaStat("Detecții","—",Modifier.weight(1f),Soft)}}
+                val allPoints=overview?.optJSONArray("points")?.objs().orEmpty()
+                val activePoints=if(active)allPoints.filter{!it.optBoolean("archive_only",true)}else emptyList()
+                val archivePoints=allPoints.filter{it.optBoolean("archive_only",true)||it.txt("status")=="VERIFICAT"}
+                val points=when(tab){"Active"->activePoints;"Arhivă"->archivePoints;else->(activePoints+archivePoints).distinctBy{identity(it)}}
+                val tickets=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
+                item{Performance(overview?.optJSONObject("performance"))}
+                item{Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){DnaStat("Active",activePoints.size.toString(),Modifier.weight(1f),Green);DnaStat("Detecții",allPoints.size.toString(),Modifier.weight(1f),Soft)}}
                 item{Segments(listOf("Toate","Active","Arhivă"),tab){tab=it}}
-                if(tab!="Arhivă")item{ExtremeRadarPlot(emptyList(),emptyList(),{navigate(it)})}
-                item{PanelCard{Text("Nicio detecție Betano autorizată pentru alerte. Registrul de simulări nu este activ.",color=Soft,fontSize=12.sp)}}
+                if(tab!="Arhivă")item{ExtremeRadarPlot(activePoints,tickets,{navigate(it)})}
+                if(tab!="Arhivă"&&tickets.isNotEmpty()){
+                    item{SectionTitle("Bilete simulate",tickets.size.toString()+" · registru virtual")}
+                    items(tickets,key={"betano-ticket:"+identity(it)}){r->VirtualReceipt(r,null,"CUTREMUR EXTREM · BETANO",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status"),compact=true,allowSuperbet=false){navigate(eventLink(r))}}
+                }
+                if(points.isEmpty())item{PanelCard{Text("Niciun meci în această secțiune",color=Soft,fontSize=13.sp)}}
+                if(points.isNotEmpty())item{CompactMatchPager(points.take(3),"Detecții Betano"){r->OriginalSportCard(r){navigate(it)}}}
+                if(points.size>3)items(points.drop(3),key={identity(it)}){r->OriginalSportCard(r){navigate(it)}}
+                if(overview?.optBoolean("alerts_enabled")!=true)item{Text("Alerte și simulări neactivate · feed de producție neconfirmat",fontSize=11.sp,color=Soft)}
             }
         }
     }
