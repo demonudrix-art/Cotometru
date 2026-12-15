@@ -89,13 +89,24 @@ async function trialCoverage(env){
  if(!env.TOTALCORNER_TOKEN?.startsWith("tr_")||Date.now()>=Date.parse("2026-12-16T15:29:00Z"))return;
  const db=env.DB;
  const prev=await db.prepare("SELECT seq,status,report_json FROM tc_betano_trial_coverage ORDER BY seq DESC LIMIT 1").first();
- if(prev&&(prev.seq>=12||["RUNNING","STOP"].includes(prev.status)))return;
- const seq=(prev?.seq||0)+1,now=new Date(),stamp=now.toISOString(),slot=stamp.slice(0,16);
+ if(prev&&(prev.seq>=25||["RUNNING","STOP"].includes(prev.status)))return;
+ const seq=(prev?.seq||0)+1,now=new Date(),stamp=now.toISOString(),slot=seq<=12?stamp.slice(0,16):stamp.slice(0,16)+":"+seq;
  const claim=await db.prepare("INSERT OR IGNORE INTO tc_betano_trial_coverage(seq,slot,started_utc,status) VALUES(?,?,?,'RUNNING')").bind(seq,slot,stamp).run();if(claim.meta.changes!==1)return;
  let report={},status="ERROR";
  try{
  let endpoint,params,event=null;
- if(seq===1||seq===2||seq===3){
+ if(seq===13){endpoint="match/today";params={type:"upcoming",columns:"odds",page:4};}
+ else if(seq===14){endpoint="match/schedule";params={date:new Date(+now+86400000).toISOString().slice(0,10).replaceAll("-",""),include_esoccer:0,page:1};}
+ else if(seq===15||seq===16||seq===25){
+ const known=(await db.prepare("SELECT event_id FROM tc_betano_fixtures WHERE event_id IN ('206098047','204333974') AND kickoff_raw>? ORDER BY CASE WHEN event_id=? THEN 0 ELSE 1 END LIMIT 1").bind(stamp.slice(0,19).replace("T"," "),seq===16?"204333974":"206098047").first());
+ if(known)event=known.event_id;
+ else {const fallback=await db.prepare("SELECT event_id FROM tc_betano_fixtures WHERE kickoff_raw>? ORDER BY COALESCE(last_poll_utc,''),kickoff_raw LIMIT 1").bind(stamp.slice(0,19).replace("T"," ")).first();if(!fallback)throw Error("NO_FUTURE_FIXTURE");event=fallback.event_id;}
+ }
+ else if(seq>=17){
+ const row=await db.prepare("SELECT f.event_id FROM tc_betano_fixtures f WHERE f.kickoff_raw>? AND f.kickoff_raw<=? AND NOT EXISTS(SELECT 1 FROM tc_betano_trial_coverage c WHERE json_extract(c.report_json,'$.event_id')=f.event_id) ORDER BY CASE WHEN lower(f.home) LIKE '%chichester%' OR lower(f.home) LIKE '%welwalo%' OR lower(f.home) LIKE '%koge%' OR lower(f.home) LIKE '%køge%' THEN 0 ELSE 1 END,f.kickoff_raw,f.event_id LIMIT 1").bind(stamp.slice(0,19).replace("T"," "),new Date(+now+172800000).toISOString().slice(0,19).replace("T"," ")).first();
+ if(row)event=row.event_id;else {const fallback=await db.prepare("SELECT event_id FROM tc_betano_fixtures WHERE kickoff_raw>? ORDER BY COALESCE(last_poll_utc,''),kickoff_raw LIMIT 1").bind(stamp.slice(0,19).replace("T"," ")).first();if(!fallback)throw Error("NO_FUTURE_FIXTURE");event=fallback.event_id;}
+ }
+ else if(seq===1||seq===2||seq===3){
  endpoint="match/today";params={type:"upcoming",columns:"odds",page:seq};
  }else if(seq===4||seq===12){event="206098047"}
  else if(seq===5||seq===11){event="204333974"}
@@ -130,4 +141,4 @@ async function trialCoverage(env){
  }catch(e){const code=/^[A-Z_0-9]{1,60}$/.test(e?.message||"")?e.message:"FETCH_OR_STORAGE_ERROR";report.error=code;if(["TOKEN_ERROR","NO_PERMISSION","HTTP_401","HTTP_403","HTTP_429","TOO_MANY_REQUEST","TRIAL_EXPIRED","TRIAL_LIMIT_REACHED","TRIAL_QUOTA_EXCEEDED"].includes(code)||/QUOTA|TRIAL|LIMIT/.test(code))status="STOP";}
  await db.prepare("UPDATE tc_betano_trial_coverage SET status=?,finished_utc=?,report_json=? WHERE seq=?").bind(status,new Date().toISOString(),JSON.stringify(report),seq).run();
 }
-export default {async fetch(){return new Response("Not found",{status:404})},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!(await env.DB.prepare("SELECT 1 FROM tc_betano_quotes LIMIT 1").first()))await backfill(env);await trialCoverage(env);await tick(env)})())}};
+export default {async fetch(){return new Response("Not found",{status:404})},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!(await env.DB.prepare("SELECT 1 FROM tc_betano_quotes LIMIT 1").first()))await backfill(env);for(let i=0;i<13;i++){const before=await env.DB.prepare("SELECT seq,status FROM tc_betano_trial_coverage ORDER BY seq DESC LIMIT 1").first();if(before?.seq>=25||["RUNNING","STOP"].includes(before?.status))break;await trialCoverage(env);const after=await env.DB.prepare("SELECT seq,status FROM tc_betano_trial_coverage ORDER BY seq DESC LIMIT 1").first();if(!after||after.seq===(before?.seq||0)||after.seq>=25||["STOP","RUNNING"].includes(after.status))break;await new Promise(r=>setTimeout(r,2600));}await tick(env)})())}};
