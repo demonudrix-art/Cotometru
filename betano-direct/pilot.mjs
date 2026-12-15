@@ -59,6 +59,42 @@ function ingestStatements(db,e,t,run,date,age){
  a.push(stmt(db,"INSERT INTO betano_market_state(event_id,kickoff_ms,observed_ms,state,market_id,reason) SELECT event_id,kickoff_ms,?,CASE WHEN quality='FIRST_OBSERVED' THEN 'AVAILABLE' ELSE 'IDENTITY_REVIEW' END,market_id,CASE WHEN quality='FIRST_OBSERVED' THEN NULL ELSE 'IDENTITY_CHANGED' END FROM betano_fixture WHERE event_id=? AND kickoff_ms=? ON CONFLICT(event_id,kickoff_ms) DO UPDATE SET observed_ms=excluded.observed_ms,state=excluded.state,market_id=excluded.market_id,reason=excluded.reason WHERE excluded.observed_ms>=betano_market_state.observed_ms",t,e.id,e.ko));
  return {a,idx:2};
 }
+
+/** Only provider-approved server-to-server configuration, never browser session cookies. */
+function licensedRestConfig(env){
+ const raw=String(env.BETANO_REST_URL||"");
+ if(!raw)throw Error("LICENSED_REST_URL_MISSING");
+ let u;try{u=new URL(raw)}catch{throw Error("LICENSED_REST_URL_INVALID")}
+ if(u.protocol!=="https:"||u.username||u.password||u.hash||u.search)throw Error("LICENSED_REST_URL_INVALID");
+ if(env.BETANO_REST_SCHEMA!=="CALENDAR_V1")throw Error("LICENSED_REST_SCHEMA_UNVERIFIED");
+ const mode=String(env.BETANO_REST_AUTH_MODE||"");
+ if(!["none","authorization","api-key"].includes(mode))throw Error("LICENSED_REST_AUTH_MODE_MISSING");
+ const headers={Accept:"application/json"};
+ if(mode!=="none"){
+  const credential=String(env.BETANO_REST_CREDENTIAL||"");
+  if(!credential||/[\r\n]/.test(credential))throw Error("LICENSED_REST_CREDENTIAL_MISSING_OR_INVALID");
+  if(mode==="authorization")headers.Authorization=credential;
+  else {
+   const name=String(env.BETANO_REST_API_KEY_HEADER||"");
+   if(!/^[A-Za-z0-9-]{1,60}$/.test(name)||/^(cookie|set-cookie|host|origin|referer|user-agent|authorization|sec-.*|cf-.*)$/i.test(name))throw Error("LICENSED_API_KEY_HEADER_INVALID");
+   headers[name]=credential;
+  }
+ }
+ return {url:u.href,headers};
+}
+function calendarUrl(config,day){
+ const u=new URL(config.url);
+ u.searchParams.set("timeZoneId","UTC");u.searchParams.set("day",String(day));u.searchParams.set("sort","Leagues");
+ return u.href;
+}
+async function recordHttpDiagnostic(db,run,day,res){
+ const safe={};
+ for(const k of ["cf-ray","cf-mitigated","content-type","retry-after","age","date","cf-cache-status"]){
+  const v=res.headers.get(k);if(v)safe[k]=v.slice(0,200);
+ }
+ await stmt(db,"INSERT OR REPLACE INTO betano_http_diagnostics_v1(run_id,day_ms,checked_ms,http_status,headers_json) VALUES(?,?,?,?,?)",run,day,Date.now(),res.status,JSON.stringify(safe)).run();
+}
+
 async function collect(env){
  const db=env.BETANO_DB, now=Date.now();
  if(await meta(db,"collection_enabled")!=="1")return;
@@ -70,12 +106,14 @@ async function collect(env){
  try{
   await stmt(db,"UPDATE betano_runs SET status='ERROR',completed_ms=?,error='LEASE_EXPIRED' WHERE status='RUNNING' AND started_ms<?",now,now-120000).run();
   await stmt(db,"INSERT INTO betano_runs(run_id,started_ms,status) VALUES(?,?,'RUNNING')",run,now).run();
+  let config;try{config=licensedRestConfig(env)}catch(e){blocked=true;err.push(e.message);await set(db,"collection_enabled","0");return;}
   let day0=Math.floor(now/86400000)*86400000;
   for(let i=0;i<3;i++){
    let day=day0+i*86400000;
    try{
-    let url=HOST+"/api/sports/upcoming/calendar/FOOT/?timeZoneId=UTC&day="+day+"&sort=Leagues";
-    let res=await fetch(url,{headers:{Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(12000)});
+    let url=calendarUrl(config,day);
+    let res=await fetch(url,{headers:config.headers,redirect:"manual",signal:AbortSignal.timeout(12000)});
+    await recordHttpDiagnostic(db,run,day,res);
     if([401,403,429,503].includes(res.status)){
      let ra=res.headers.get("Retry-After"),sec=ra&&/^\d+$/.test(ra)?Number(ra):Math.ceil((Date.parse(ra||"")-Date.now())/1000);
      await set(db,"cooldown_until",Date.now()+Math.max([401,403].includes(res.status)?86400:900,Number.isFinite(sec)?sec:0)*1000);
@@ -99,7 +137,7 @@ async function collect(env){
     }
     await stmt(db,"UPDATE betano_market_state SET observed_ms=?,state='NOT_OBSERVED',reason='ABSENT_FROM_SUCCESSFUL_CALENDAR' WHERE kickoff_ms>=? AND kickoff_ms<? AND kickoff_ms>? AND kickoff_ms<=? AND observed_ms<?",t,day,day+86400000,t,t+HORIZON,t).run();
     pages++;
-   }catch(e){err.push(String(e?.message||e).slice(0,100));}
+   }catch(e){let m=String(e?.message||"");err.push(/^(HTTP_\d+|NOT_JSON|SCHEMA_BLOCKS|CACHE_TOO_OLD)$/.test(m)?m:"COLLECT_PAGE_ERROR");}
   }
  }catch(e){err.push(String(e?.message||e).slice(0,100));}
  finally{
@@ -155,7 +193,7 @@ async function readOnly(req,env){
  return Response.json(data,{headers:{"Cache-Control":"no-store"}});
 }
 
-export {normalize};
+export {normalize,licensedRestConfig,calendarUrl};
 export default {
  async scheduled(controller,env,ctx){ctx.waitUntil((async()=>{try{await collect(env);}finally{await monitor(env,controller.scheduledTime);}})());},
  async fetch(req,env){return readOnly(req,env);}
