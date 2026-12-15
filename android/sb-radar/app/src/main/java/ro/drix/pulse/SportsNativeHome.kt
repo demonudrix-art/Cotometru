@@ -959,9 +959,22 @@ private val providerIcons=mapOf<String,String>(
 }
 @Composable private fun ProviderPeek(data:JSONObject?,onSb:(String)->Unit,onBetano:(String)->Unit){
     val pairs=data?.optJSONArray("pairs")?.objs().orEmpty()
-    if(pairs.isEmpty())return
     PanelCard(Modifier.border(1.dp,Color(0xFFFF6B00).copy(alpha=.35f),CardShape)){
-        Text("SNEAK PEEK · TOP 3 COMUN",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            ProviderIcon("Superbet");ProviderIcon("Betano")
+            Text("SNEAK PEEK · TOP 3 COMUN",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
+        }
+        if(pairs.isEmpty()){
+            val state=data?.txt("compare_state").orEmpty()
+            Text(when(state){
+                "BETANO_OFFLINE"->"Betano · colectare oprită"
+                "NO_BETANO_ROWS"->"Nicio ofertă Betano recent verificată"
+                "NO_COMMON_TOP3"->"Niciun meci comun în cele două Top 3"
+                else->"Comparație încă neconfirmată"
+            },fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=Soft)
+            if(data!=null)Text("Superbet: "+data.optInt("sb_top_count")+" · Betano: "+data.optInt("betano_top_count")+" · Comune: 0",fontSize=11.sp,color=Soft)
+            Text("Ultima colectare Betano: "+dateTime(data?.txt("last_received").orEmpty()),fontSize=10.sp,color=Soft)
+        }
         pairs.forEach{r->
             Text(r.txt("fixture"),fontSize=15.sp,fontWeight=FontWeight.Bold)
             Text(dateTime(r.txt("kickoff_utc"))+" · "+if(r.optBoolean("both_fresh"))"Ambele surse recente" else "Capturi cu prospețime diferită",fontSize=10.sp,color=Soft)
@@ -994,13 +1007,13 @@ private val providerIcons=mapOf<String,String>(
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){ProviderIcon(operator);Spacer(Modifier.width(6.dp));Chip("#"+(index+1)+" · "+operator,tint);Spacer(Modifier.weight(1f));Text("Start "+dateTime(r.txt("kickoff_utc")),fontSize=11.sp,color=Soft)}
         MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
         val metric=r.txt("ranking_metric")
-        if(metric=="INVERSION_AMPLITUDE"||metric=="PEAK_EXTREME_PROGRESS"||metric=="CURRENT_EXTREME_PROGRESS"){val inv=metric=="INVERSION_AMPLITUDE";val threshold=metric=="CURRENT_EXTREME_PROGRESS";val title=if(inv)"Amplitudine la vârf" else if(threshold)"Progres către Cutremur" else "Progres maxim în interval";val value=if(threshold)r.number("threshold_progress")?:r.number("progress") else r.number(if(inv)"inversion_amplitude_pp" else "progress");Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=13.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(value,2)+(if(inv)" pp" else "%"),fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint)};if(threshold)Text(if(r.optBoolean("reversed")||r.optInt("reversed")==1)"Inversare confirmată matematic" else "Inversare neconfirmată",fontSize=10.sp,color=Soft)}
+        if(metric=="INVERSION_AMPLITUDE"||metric=="PEAK_EXTREME_PROGRESS"||metric=="CURRENT_EXTREME_PROGRESS"){val inv=metric=="INVERSION_AMPLITUDE";val threshold=metric=="CURRENT_EXTREME_PROGRESS";val title=if(inv)"Amplitudine la vârf" else if(threshold&&r.optBoolean("archive_only"))"Progres la ultima captură" else if(threshold)"Progres către Cutremur" else "Progres maxim în interval";val value=if(threshold)r.number("threshold_progress")?:r.number("progress") else r.number(if(inv)"inversion_amplitude_pp" else "progress");Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=13.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(value,2)+(if(inv)" pp" else "%"),fontSize=24.sp,fontWeight=FontWeight.Bold,color=tint)};if(threshold)Text(if(r.optBoolean("reversed")||r.optInt("reversed")==1)"Inversare confirmată matematic" else "Inversare neconfirmată",fontSize=10.sp,color=Soft)}
         if(operator=="Betano"){
             val snapshot=r.txt("current_utc")
             Text("Praguri calculate din ultima captură · "+dateTime(snapshot),fontSize=11.sp,color=Soft)
             ExtremeThresholdStrip(origin,current,snapshot.isNotBlank(),r.txt("kickoff_utc"))
         }else ExtremeThresholdStrip(origin,current,millis(r.txt("observed_utc"))>0&&System.currentTimeMillis()-millis(r.txt("observed_utc")) in -10000L..180000L,r.txt("kickoff_utc"))
-        SectionTitle("Cote actuale",hourStamp(r.txt("current_utc")))
+        SectionTitle(if(r.optBoolean("archive_only"))"Ultimele cote pre-meci" else "Cote actuale",hourStamp(r.txt("current_utc")))
         OddsStrip(origin,current)
         Text(if(operator=="Betano")"Recepționat "+dateTime(r.txt("last_received"))+" · captură "+dateTime(r.txt("current_utc")) else if(r.txt("observed_utc").isNotBlank())"Ofertă verificată "+hourStamp(r.txt("observed_utc")) else "Ofertă neconfirmată",fontSize=11.sp,color=Soft)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){SmallAction("Fișa meciului",Modifier.weight(1.4f)){navigate(eventLink(r))};SmallAction("Grafic",Modifier.weight(1f)){navigate(eventLink(r,"chart"))};if(operator=="Superbet")SmallAction("Știri",Modifier.weight(1f)){navigate(eventLink(r,"news"))}}
@@ -1533,8 +1546,8 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
                 if(rankModeKey!="current")Segments(listOf("1h","3h","6h","12h","24h","48h"),hours+"h"){hours=it.removeSuffix("h")}
                 Segments(listOf("Active","Arhivă"),betanoFilter){betanoFilter=it;showAllRanks=false}
                 val cov=data?.optJSONObject("coverage")
-                Text("Betano · "+(cov?.optInt("eligible")?:0)+" evaluate · "+(cov?.optInt("reversed")?:0)+" inversări",fontSize=12.sp,color=White)
-                Text(if(data?.optBoolean("trial_active")==true)"TRIAL · cote salvate, nu feed live garantat" else if(data?.optBoolean("production_active")==true)"Colectare activă" else "Feed neconfirmat",fontSize=11.sp,color=Soft)
+                Text("Betano · "+(cov?.optInt(if(betanoFilter=="Arhivă")"archive_ranked" else "eligible")?:0)+" evaluate · "+(cov?.optInt(if(betanoFilter=="Arhivă")"archive_reversed" else "reversed")?:0)+" inversări",fontSize=12.sp,color=White)
+                Text(if(betanoFilter=="Arhivă")"Arhivă · ultimele cote pre-meci, inclusiv meciuri începute" else if(data?.optBoolean("trial_active")==true)"TRIAL · cote salvate, nu feed live garantat" else if(data?.optBoolean("production_active")==true)"Colectare activă" else "Colectare oprită · consultă arhiva",fontSize=11.sp,color=Soft)
                 Text("Clasament după apropierea de praguri · inversarea rămâne obligatorie pentru detecție",fontSize=10.sp,color=Soft)
                 if(betanoError.isNotBlank())Text(betanoError,fontSize=11.sp,color=Gold)
             }
