@@ -35,7 +35,7 @@ export function validateCapture(p,now){
   if(old&&JSON.stringify(old)!==JSON.stringify(n))conflicts.add(k);else rows.set(k,n);
  }
  for(const k of conflicts){const n=rows.get(k);rows.set(k,{id:n.id,ko:n.ko,state:"IDENTITY_REVIEW",reason:"CONFLICTING_DUPLICATE"});}
- const list=[...rows.values()];
+ const list=[...rows.values()].sort((a,b)=>a.ko-b.ko||(a.id<b.id?-1:a.id>b.id?1:0));
  return {date,age,rows:list,valid:list.filter(r=>r.state==="AVAILABLE").length};
 }
 export default {async fetch(req,env){
@@ -55,14 +55,18 @@ export default {async fetch(req,env){
  const prior=await db.prepare("SELECT sha256,event_count,valid_count FROM betano_browser_receipts_v1 WHERE capture_id=?").bind(p.captureId).first();
  if(prior)return prior.sha256===sha?json({status:"DUPLICATE",eventCount:prior.event_count,validCount:prior.valid_count}):json({error:"CAPTURE_ID_CONFLICT"},409);
  const statements=[db.prepare("INSERT INTO betano_browser_receipts_v1 VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(p.captureId,sha,p.collectorId,p.dayMs,p.receivedMs,now,v.date,v.age,v.rows.length,v.valid,"SHADOW_BROWSER_CAPTURE")];
+ const fingerprint=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([p.dayMs,v.rows]))));
+ statements.push(db.prepare("INSERT OR IGNORE INTO betano_browser_snapshots_v2(fingerprint,canonical_capture_id,day_ms,created_ms) VALUES(?,?,?,?)").bind(fingerprint,p.captureId,p.dayMs,now));
+ statements.push(db.prepare("INSERT INTO betano_browser_snapshot_links_v2(capture_id,fingerprint) VALUES(?,?)").bind(p.captureId,fingerprint));
  for(let i=0;i<v.rows.length;i+=100){
   const rows=v.rows.slice(i,i+100);
-  statements.push(db.prepare("INSERT INTO betano_browser_rows_v1(capture_id,event_id,kickoff_ms,state,normalized_json) SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.ko'),json_extract(value,'$.state'),json(value) FROM json_each(?)").bind(p.captureId,JSON.stringify(rows)));
+  statements.push(db.prepare("INSERT INTO betano_browser_rows_v1(capture_id,event_id,kickoff_ms,state,normalized_json) SELECT ?,json_extract(value,'$.id'),json_extract(value,'$.ko'),json_extract(value,'$.state'),json(value) FROM json_each(?) WHERE EXISTS(SELECT 1 FROM betano_browser_snapshots_v2 WHERE fingerprint=? AND canonical_capture_id=?)").bind(p.captureId,JSON.stringify(rows),fingerprint,p.captureId));
  }
  try{await db.batch(statements);}catch{
   const x=await db.prepare("SELECT sha256 FROM betano_browser_receipts_v1 WHERE capture_id=?").bind(p.captureId).first();
   if(x)return x.sha256===sha?json({status:"DUPLICATE"}):json({error:"CAPTURE_ID_CONFLICT"},409);
   return json({error:"WRITE_FAILED"},503);
  }
- return json({status:"ACCEPTED_SHADOW",eventCount:v.rows.length,validCount:v.valid,cacheAgeSec:v.age},201);
+ const stored=await db.prepare("SELECT canonical_capture_id FROM betano_browser_snapshots_v2 WHERE fingerprint=?").bind(fingerprint).first();
+ return json({status:"ACCEPTED_SHADOW",eventCount:v.rows.length,validCount:v.valid,cacheAgeSec:v.age,unchangedSnapshot:stored?.canonical_capture_id!==p.captureId},201);
 }};
