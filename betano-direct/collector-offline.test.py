@@ -28,6 +28,7 @@ class CollectorTests(unittest.TestCase):
         }
         self.engine = MagicMock()
         self.browser = self.engine.chromium.launch.return_value
+        self.browser.version = "synthetic-browser-1"
         self.ctx = self.browser.new_context.return_value
         self.page = self.ctx.new_page.return_value
         self.response = self.page.goto.return_value
