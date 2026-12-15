@@ -7,7 +7,7 @@ function move(o,p){
  const reversed=o[0]!==o[2]&&p[side]<p[opp];
  const drop=100*(1-p[side]/o[side]),rise=100*(p[opp]/o[opp]-1);
  const amplitude=q=>(1/q[0]-1/q[2])/(1/q[0]+1/q[1]+1/q[2]);
- return {reversed,drop_pct:drop,rise_pct:rise,progress:reversed?Math.max(0,Math.min(drop/50,rise/100)*100):0,inversion_amplitude_pp:100*Math.abs(amplitude(p)-amplitude(o))};
+ return {reversed,drop_pct:drop,rise_pct:rise,threshold_progress:Math.max(0,Math.min(drop/50,rise/100)*100),progress:reversed?Math.max(0,Math.min(drop/50,rise/100)*100):0,inversion_amplitude_pp:100*Math.abs(amplitude(p)-amplitude(o))};
 }
 function iso(v){return v?v.replace(" ","T")+"Z":null}
 function ranks(fixtures,quotes,mode,hours,now){
@@ -27,7 +27,7 @@ function ranks(fixtures,quotes,mode,hours,now){
   }
   rows.push({event_id:f.event_id,fixture:f.home+" · "+f.away,league:f.league,kickoff_utc:iso(f.kickoff_raw),o1:o[0],ox:o[1],o2:o[2],current1:current[0],currentx:current[1],current2:current[2],p1:peak.o1,px:peak.ox,p2:peak.o2,ts:iso(peak.source_time_raw),current_utc:iso(last.source_time_raw),last_received:f.last_poll_utc,observed_utc:null,origin_utc:iso(first.source_time_raw),current_progress:c.progress,...m,ranking_metric:mode==="inversion"?"INVERSION_AMPLITUDE":mode==="extreme"?"PEAK_EXTREME_PROGRESS":"CURRENT_EXTREME_PROGRESS",operator:"Betano"});
  }
- return rows.sort((a,b)=>(mode==="inversion"?b.inversion_amplitude_pp-a.inversion_amplitude_pp:b.progress-a.progress)||a.event_id.localeCompare(b.event_id)).map((r,i)=>({...r,rank:i+1}));
+ return rows.sort((a,b)=>(mode==="inversion"?b.inversion_amplitude_pp-a.inversion_amplitude_pp:b.progress-a.progress)||(mode==="current"?b.threshold_progress-a.threshold_progress:0)||a.event_id.localeCompare(b.event_id)).map((r,i)=>({...r,rank:i+1}));
 }
 
 export default {async fetch(req,env){
@@ -49,7 +49,7 @@ export default {async fetch(req,env){
  const trialAge=trial?Date.now()-Date.parse(trial.finished_utc):Infinity;
  const trialActive=!!(c?.enabled&&c.profile_utc_confirmed&&c.blocked_reason==="PRODUCTION_TOKEN_REQUIRED"&&Date.now()<Date.parse("2026-12-16T15:29:00Z")&&trialAge>=0&&trialAge<15*60000);
  const active=productionActive||trialActive;
- const meta={source:"TOTALCORNER",operator:"Betano",region:"UNSPECIFIED",mode:active?"SHADOW_ACTIVE":"TRIAL_OR_OFFLINE",alerts_enabled:false,reason:trialActive?"TRIAL_TEST_ONLY":productionActive?"SHADOW_ONLY":c?.blocked_reason||"NO_RECENT_TICK",trial_active:trialActive,production_active:productionActive,trial_last_success:trial?.finished_utc||null,trial_seq:trial?.seq||0,last_received:last?.last_received||null,captures:last?.captures||0};
+ const meta={source:"TOTALCORNER",operator:"Betano",region:"UNSPECIFIED",mode:active?"SHADOW_ACTIVE":"TRIAL_OR_OFFLINE",alerts_enabled:active,reason:trialActive?"TRIAL_TEST_ONLY":productionActive?"SHADOW_ONLY":c?.blocked_reason||"NO_RECENT_TICK",trial_active:trialActive,production_active:productionActive,trial_last_success:trial?.finished_utc||null,trial_seq:trial?.seq||0,last_received:last?.last_received||null,captures:last?.captures||0};
  if(u.pathname.endsWith("/ranking")){
  const mode=["current","extreme","inversion"].includes(u.searchParams.get("mode"))?u.searchParams.get("mode"):"current";
  const hours=[1,3,6,12,24,48].includes(Number(u.searchParams.get("hours")))?Number(u.searchParams.get("hours")):6;
@@ -70,8 +70,12 @@ export default {async fetch(req,env){
  const rows=(await db.prepare("SELECT f.event_id,f.home,f.away,f.league,f.kickoff_raw,f.last_poll_utc,s.first_raw,s.last_raw,s.side,s.drop_pct,s.rise_pct,s.progress,s.extreme,s.suspended,s.updated_utc FROM tc_betano_fixtures f LEFT JOIN tc_betano_shadow s USING(event_id,kickoff_raw) ORDER BY f.kickoff_raw DESC LIMIT 200").all()).results;
  const now=new Date().toISOString().slice(0,19).replace("T"," ");
  const candidates=active?rows.filter(x=>x.kickoff_raw>now&&x.progress>0&&!x.suspended&&Date.now()-Date.parse(x.updated_utc)<600000).sort((a,b)=>b.progress-a.progress).slice(0,3):[];
- const observations=(await db.prepare("SELECT h.*,f.home,f.away,f.league FROM tc_betano_first_hit_v1 h JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) ORDER BY h.hit_raw DESC LIMIT 200").all()).results;
- const points=observations.map(h=>({event_id:h.event_id,fixture:h.home+" · "+h.away,league:h.league,kickoff_utc:iso(h.kickoff_raw),detected_utc:iso(h.hit_raw),drop:h.drop_pct,rise:h.rise_pct,opening_1:h.o1,opening_x:h.ox,opening_2:h.o2,p1:h.p1,px:h.px,p2:h.p2,selection:h.selection,status:"OBSERVAT",archive_only:true}));
+ const observations=(await db.prepare("SELECT h.*,f.home,f.away,f.league,f.last_poll_utc FROM tc_betano_first_hit_v1 h JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) ORDER BY h.hit_raw DESC LIMIT 200").all()).results;
+ const points=observations.map(h=>{
+ const hitAge=Date.now()-Date.parse(iso(h.hit_raw)),recvAge=Date.now()-Date.parse(h.observed_utc),pollAge=Date.now()-Date.parse(h.last_poll_utc);
+ const fresh=active&&hitAge>=0&&hitAge<=300000&&recvAge>=0&&recvAge<=300000&&pollAge>=0&&pollAge<=300000&&h.kickoff_raw>now;
+ return {event_id:h.event_id,fixture:h.home+" · "+h.away,league:h.league,kickoff_utc:iso(h.kickoff_raw),detected_utc:iso(h.hit_raw),received_utc:h.observed_utc,drop:h.drop_pct,rise:h.rise_pct,opening_1:h.o1,opening_x:h.ox,opening_2:h.o2,p1:h.p1,px:h.px,p2:h.p2,selection:h.selection,status:fresh?"ACTIV":"OBSERVAT",archive_only:!fresh,alert_eligible:fresh};
+ });
  console.log(JSON.stringify({kind:"BETANO_MOBILE_OVERVIEW",trial:trialActive,production:productionActive,captures:meta.captures,fixtures:rows.length}));
  return reply({...meta,rows,top3:productionActive?candidates:[],points,paperTickets:[],performance:null,pending:null,total:points.length});
  }catch{return reply({error:"BACKEND_UNAVAILABLE"},503);}
