@@ -25,7 +25,7 @@ async function run(env){
   let rows=await res.json();if(!Array.isArray(rows))return health("BAD_SCHEMA",{},now+600000);
   const globalRows=rows.length;
   const catalog=await db.prepare("SELECT * FROM betano_tipbot_catalog_v3 WHERE id=1").first();
-  let scope=null,scopeRows=0,scopeStatus="NOT_RUN",scopeFull=false,scopeBackoff=0;
+  let scope=null,scopeRows=0,scopeStatus="NOT_RUN",scopeFull=false,scopeBackoff=0,schedulerMode="CATALOG_REFRESH",knownScopes=0,priorityScopes=0;
   if(!catalog||now-Date.parse(catalog.last_success_utc)>3600000){
    const c=await fetch("https://tipbot.cz/api/competitions",{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
    if(!c.ok)return health("CATALOG_HTTP_"+c.status,{},now+(c.status===429||c.status===403?3600000:300000));
@@ -38,7 +38,44 @@ async function run(env){
    await db.prepare("INSERT INTO betano_tipbot_catalog_v3 VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET last_success_utc=excluded.last_success_utc,competitions_count=excluded.competitions_count").bind(stamp,seen.size).run();
    scopeStatus="CATALOG_REFRESH";
   }else{
-   const next=await db.prepare("SELECT slug FROM betano_tipbot_scope_v3 WHERE enabled=1 ORDER BY CASE WHEN last_attempt_utc IS NULL THEN 0 ELSE 1 END,last_attempt_utc ASC,CASE WHEN slug IN ('spanelsky-pohar','konferencni-liga','anglicky-ligovy-pohar-fotbal','italsky-pohar-fotbal','nizozemsky-pohar-fotbal') THEN 0 ELSE 1 END,slug LIMIT 1").first();
+   const scopes=(await db.prepare("SELECT slug,last_attempt_utc,last_success_utc,status FROM betano_tipbot_scope_v3 WHERE enabled=1").all()).results;
+   const known=(await db.prepare("SELECT s.event_id,s.kickoff_utc,s.home,s.away,s.league,s.source_utc,s.last_seen_utc,e.slug FROM "+STATE+" s JOIN betano_tipbot_event_scope_v3 e ON e.event_id=s.event_id AND e.kickoff_utc=s.kickoff_utc WHERE s.kickoff_utc>? AND s.kickoff_utc<=?").bind(stamp,new Date(now+172800000).toISOString()).all()).results;
+   // The global response may cover some leagues; never count a stale/regressed or mismatched row as a reconfirmation.
+   const global=new Map(),conflicts=new Set();
+   for(const x of rows){
+    if(x.sport_label!=="Fotbal"||x.bookmaker_slug!=="betano"||x.result!=null||!x.id||!Number.isFinite(Date.parse(x.match_datetime))||!Number.isFinite(Date.parse(x.last_updated))||Date.parse(x.last_updated)>now+5000||Date.parse(x.last_updated)>=Date.parse(x.match_datetime)||![x.k1,x.kx,x.k2].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>1))continue;
+    const k=String(x.id)+"|"+new Date(x.match_datetime).toISOString(),prev=global.get(k);
+    if(prev&&[prev.home,prev.away,prev.competition,prev.last_updated,prev.k1,prev.kx,prev.k2].join("|")!==[x.home,x.away,x.competition,x.last_updated,x.k1,x.kx,x.k2].join("|"))conflicts.add(k);
+    global.set(k,x);
+   }
+   const stats=new Map();
+   for(const x of known){
+    const k=x.event_id+"|"+x.kickoff_utc,g=global.get(k);
+    const covered=g&&!conflicts.has(k)&&g.home===x.home&&g.away===x.away&&String(g.competition||"")===x.league&&Date.parse(g.last_updated)>=Date.parse(x.source_utc);
+    const y=stats.get(x.slug)||{upcoming:0,uncovered:0,due:0,oldest:0,imminent:false};
+    y.upcoming++;
+    if(!covered){
+      const age=Math.max(0,now-Date.parse(x.last_seen_utc));y.uncovered++;y.oldest=Math.max(y.oldest,age);
+      if(age>=60000)y.due++;
+      if(Date.parse(x.kickoff_utc)-now<=7200000)y.imminent=true;
+    }
+    stats.set(x.slug,y);
+   }
+   knownScopes=stats.size;
+   const attempted=x=>Date.parse(x.last_attempt_utc)||0;
+   const priority=scopes.filter(x=>(stats.get(x.slug)?.uncovered||0)>0).sort((a,b)=>{
+     // Rotate by last actual attempt to prevent a permanently missing event from monopolizing collection.
+     const score=x=>Math.max(0,now-attempted(x))+(stats.get(x.slug)?.imminent?45000:0);
+     return score(b)-score(a)||a.slug.localeCompare(b.slug);
+   });
+   priorityScopes=priority.length;
+   const discovery=scopes.slice().sort((a,b)=>attempted(a)-attempted(b)||a.slug.localeCompare(b.slug));
+   const phase=Math.floor(now/60000)%4;
+   // One of four scope slots is reserved for catalog discovery, with no increase in upstream request rate.
+   const reserveDiscovery=phase===0;
+   const activeCandidate=priority.find(x=>now-attempted(x)>=60000);
+   const next=reserveDiscovery?discovery[0]:(activeCandidate||discovery[0]);
+   schedulerMode=reserveDiscovery?"DISCOVERY_RESERVED":activeCandidate?"ACTIVE_FIXTURE_PRIORITY":"DISCOVERY_FALLBACK";
    if(next){
     scope=next.slug;
     await db.prepare("UPDATE betano_tipbot_scope_v3 SET last_attempt_utc=?,status='RUNNING' WHERE slug=?").bind(stamp,scope).run();
@@ -72,8 +109,10 @@ async function run(env){
   for(let i=0;i<scopeWrites.length;i+=40)await db.batch(scopeWrites.slice(i,i+40));
   if(scope&&(scopeStatus==="OK"||scopeStatus==="TRUNCATED"))await db.prepare("UPDATE betano_tipbot_scope_v3 SET last_success_utc=?,status=?,events_count=?,rows_count=? WHERE slug=?").bind(receipt,scopeStatus,new Set(items.filter(x=>x.competition_slug===scope).map(x=>x.id)).size,scopeRows,scope).run();
   const coverage=await db.prepare("SELECT count(*) total,sum(CASE WHEN last_success_utc IS NOT NULL THEN 1 ELSE 0 END) scanned,sum(events_count) scoped_events FROM betano_tipbot_scope_v3 WHERE enabled=1").first();
-  const detail={region:"CZ",globalRows,scope,scopeRows,scopeStatus,coverage,rows:rows.length,matches:baseline+changed+unchanged,saved,baseline,changed,unchanged,identityRejected,regressed,fresh5:fresh,minAgeSec:ages.length?Math.min(...ages):null,maxAgeSec:ages.length?Math.max(...ages):null,sourceTime:"provider_reported_not_verified_poll_time",truncatedPossible:globalRows>=1000||scopeStatus==="TRUNCATED"};
+  const detail={region:"CZ",globalRows,scope,scopeRows,scopeStatus,schedulerMode,knownScopes,priorityScopes,coverage,rows:rows.length,matches:baseline+changed+unchanged,saved,baseline,changed,unchanged,identityRejected,regressed,fresh5:fresh,minAgeSec:ages.length?Math.min(...ages):null,maxAgeSec:ages.length?Math.max(...ages):null,sourceTime:"provider_reported_not_verified_poll_time",truncatedPossible:globalRows>=1000||scopeStatus==="TRUNCATED"};
   await db.prepare("INSERT INTO "+POLL+" (id,last_attempt_utc,last_success_utc,status,rows_count,events_count,changed_count,unchanged_count,detail) VALUES(1,?,?,'OK',?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_attempt_utc=excluded.last_attempt_utc,last_success_utc=excluded.last_success_utc,status='OK',rows_count=excluded.rows_count,events_count=excluded.events_count,changed_count=excluded.changed_count,unchanged_count=excluded.unchanged_count,detail=excluded.detail").bind(stamp,receipt,rows.length,detail.matches,changed,unchanged,JSON.stringify(detail)).run();
+  const detectorCoverage=await db.prepare("SELECT count(*) total,sum(CASE WHEN observation_status=\'SEEN_RECENTLY\' THEN 1 ELSE 0 END) eligible,sum(CASE WHEN observation_status=\'SEEN_RECENTLY\' AND last_change_observed_utc=last_seen_utc THEN 1 ELSE 0 END) changed_eligible FROM betano_tipbot_detector_v1").first();
+  detail.detector_coverage=detectorCoverage;
   const hit=await db.prepare("INSERT OR IGNORE INTO betano_tipbot_detector_hits_v1(event_id,kickoff_utc,home,away,origin_utc,detected_utc,source_utc,opening1,openingx,opening2,p1,px,p2,drop_pct,rise_pct) SELECT event_id,kickoff_utc,home,away,origin_utc,last_seen_utc,source_utc,opening1,openingx,opening2,p1,px,p2,drop_pct,rise_pct FROM betano_tipbot_detector_v1 WHERE extreme_shadow=1 AND last_change_observed_utc=last_seen_utc").run();
   detail.shadow_hits_new=hit.meta?.changes||0;
   detail.alerts_enabled=false;
