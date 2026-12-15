@@ -54,7 +54,7 @@ export default {async fetch(req,env){
  const now=new Date().toISOString().slice(0,19).replace("T"," ");
  const fixtures=(await db.prepare("SELECT event_id,home,away,league,kickoff_raw,last_poll_utc FROM tc_betano_fixtures WHERE kickoff_raw>? AND last_poll_utc IS NOT NULL ORDER BY kickoff_raw LIMIT 300").bind(now).all()).results;
  const quotes=(await db.prepare("SELECT q.event_id,q.source_time_raw,q.closed,q.o1,q.ox,q.o2 FROM tc_betano_quotes q JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE f.kickoff_raw>? AND q.source_time_raw<f.kickoff_raw AND q.source_time_raw<=? ORDER BY q.event_id,q.source_time_raw LIMIT 30000").bind(now,now).all()).results;
- const bet=ranks(fixtures,quotes,"current",6,now).sort((a,b)=>b.threshold_progress-a.threshold_progress||a.event_id.localeCompare(b.event_id)).slice(0,3);
+ const bet=ranks(fixtures,quotes,"current",6,now).filter(x=>{const age=Date.now()-Date.parse(x.last_received);return active&&age>=0&&age<(trialActive?15*60000:180000)}).slice(0,3);
  const response=await env.AUTH.fetch("https://ghost-equal-alert-v1.drix-beast-xray.workers.dev/api/mobile/cutremur-ranking?hours=6&mode=current",{headers:{Authorization:auth,Accept:"application/json"},redirect:"manual"});
  if(response.status!==200)return reply({error:"SUPERBET_UNAVAILABLE"},503);
  const sb=await response.json();if(!Array.isArray(sb.rows))return reply({error:"SUPERBET_UNAVAILABLE"},503);
