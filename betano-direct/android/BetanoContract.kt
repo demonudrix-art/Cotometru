@@ -25,7 +25,20 @@ internal data class BetanoReadiness(val state:String,val reason:String?,val fres
     val live:Boolean get()=state=="COLLECTOR_BASIC_CHECKS_PASSED"&&freshFixtures>0&&directRuns>=3
 }
 
+internal data class BetanoCaptureAudit(val completeCaptures:Int,val stagedEvents:Int,val stagedValid:Int,val latestImportMs:Long?)
+internal data class BetanoTransport(val configStatus:String,val collectionEnabled:Boolean,val cadenceSeconds:Int,val maxResponseAgeSeconds:Int)
+internal data class BetanoStatus(val readiness:BetanoReadiness,val transport:BetanoTransport,val capture:BetanoCaptureAudit) {
+    val live:Boolean get()=transport.configStatus=="CONFIGURED"&&transport.collectionEnabled&&readiness.live
+}
 internal object BetanoContract {
+    fun status(raw:JSONObject):BetanoStatus {
+        val body=validate(raw)
+        val t=body.optJSONObject("transport")?:JSONObject()
+        val a=body.optJSONObject("captureAudit")?:JSONObject()
+        return BetanoStatus(readiness(body),
+            BetanoTransport(t.optString("configStatus","MISSING"),t.optBoolean("collectionEnabled",false),t.optInt("cadenceSeconds",60),t.optInt("maxResponseAgeSeconds",120)),
+            BetanoCaptureAudit(a.optInt("complete_captures"),a.optInt("staged_events"),a.optInt("staged_valid"),a.optLong("latest_import_ms").takeIf{it>0}))
+    }
     const val source="BETANO_RO_DIRECT"
     const val gateway="/api/mobile/betano"
     fun validate(body:JSONObject):JSONObject {
