@@ -134,13 +134,11 @@ async function readOnly(req,env){
  else if(p==="/v1/top3")data={...base,items:await result(db.prepare("SELECT * FROM betano_rank_live_v1"))};
  else if(p==="/v1/radar")data={...base,items:await result(db.prepare("SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) ORDER BY d.detected_ms DESC LIMIT 100"))};
  else if(p==="/v1/archive"){
-  const before=Number(u.searchParams.get("beforeMs")||Date.now()+1);
-  if(!Number.isSafeInteger(before)||before<=0)return new Response("Invalid cursor",{status:400});
-  const rows=await result(stmt(db,"SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani,t.settled_ms,t.result_version,r.home90,r.away90 FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) LEFT JOIN betano_results r ON r.event_id=t.event_id AND r.kickoff_ms=t.kickoff_ms AND r.result_version=t.result_version WHERE d.detected_ms<? ORDER BY d.detected_ms DESC,d.event_id,d.kickoff_ms LIMIT 101",before));
-  const more=rows.length>100;
-  let items=rows.slice(0,100);
-  if(more){let boundary=items.at(-1)?.detected_ms;items=items.filter(x=>x.detected_ms!==boundary);if(!items.length)return new Response("Archive cursor collision",{status:409});}
-  data={...base,items,nextBeforeMs:more?items.at(-1)?.detected_ms:null};
+  const before=Number(u.searchParams.get("beforeMs")||Date.now()+1),id=u.searchParams.get("beforeId"),koText=u.searchParams.get("beforeKickoffMs"),ko=Number(koText);
+  if(!Number.isSafeInteger(before)||before<=0||(id!==null&&(!validId(id)||koText===null||!Number.isSafeInteger(ko)||ko<=0))||(id===null&&koText!==null))return new Response("Invalid cursor",{status:400});
+  const rows=await result(stmt(db,"SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani,t.settled_ms,t.result_version,r.home90,r.away90 FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) LEFT JOIN betano_results r ON r.event_id=t.event_id AND r.kickoff_ms=t.kickoff_ms AND r.result_version=t.result_version WHERE d.detected_ms<? OR (d.detected_ms=? AND ? IS NOT NULL AND (d.event_id>? OR (d.event_id=? AND d.kickoff_ms>?))) ORDER BY d.detected_ms DESC,d.event_id,d.kickoff_ms LIMIT 101",before,before,id,id,id,ko));
+  const items=rows.slice(0,100),last=items.at(-1),nextCursor=rows.length>100?{beforeMs:last.detected_ms,beforeId:last.event_id,beforeKickoffMs:last.kickoff_ms}:null;
+  data={...base,items,nextCursor};
  }
  else if(p==="/v1/financial")data={...base,summary:await db.prepare("SELECT * FROM betano_financial_summary").first()};
  else if(p==="/v1/match"){
