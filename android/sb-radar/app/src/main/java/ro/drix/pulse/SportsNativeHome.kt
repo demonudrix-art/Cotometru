@@ -252,10 +252,9 @@ object SportsNativeHome {
                     }
                     AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
                         hItems.chunked(2).forEach{items->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){items.forEach{item->Column(Modifier.weight(1f).clip(R).background(Panel).padding(8.dp)){Text(item.txt("label"),fontSize=11.sp,fontWeight=FontWeight.Bold);Text(stateText(item.txt("status")),color=stateColor(item.txt("status")),fontSize=10.sp);Text(item.txt("detail"),color=Soft,fontSize=10.sp)}};if(items.size==1)Spacer(Modifier.weight(1f))}}}}
-                    NavCard("top3","Top 3 · Mișcări de cote","Superbet · OddsPlot >80%",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
+                    NavCard("top3","Top 3 · Mișcări de cote","Superbet · Betano · OddsPlot >80%",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
                     NavCard("external","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
-                    NavCard("top3","Top 3 · Betano","Mișcări de cote · TotalCorner",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){activity.startActivity(Intent(activity,BetanoRadarActivity::class.java).putExtra("section","top3"))}
                     NavCard("extrem","Cutremur Extrem · Betano","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){activity.startActivity(Intent(activity,BetanoRadarActivity::class.java).putExtra("section","extrem"))}
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -930,7 +929,7 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
 }
 
 @Composable private fun RankCard(r:JSONObject,index:Int,navigate:(String)->Unit,operator:String="Superbet"){
-    var expanded by remember(r.txt("sb_event_id")){mutableStateOf(false)}
+    var expanded by remember(identity(r),operator){mutableStateOf(false)}
     val origin=listOf("o1","ox","o2").map{r.number(it)}
     val current=listOf("current1","currentx","current2").map{r.number(it)}
     val peak=listOf("p1","px","p2").map{r.number(it)}
@@ -942,10 +941,14 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
         MiniTeam(names[0],"A",ClubColors[0]);MiniTeam(names[1],"B",ClubColors[2])
         val metric=r.txt("ranking_metric")
         if(metric=="INVERSION_AMPLITUDE"||metric=="PEAK_EXTREME_PROGRESS"||metric=="CURRENT_EXTREME_PROGRESS"){val inv=metric=="INVERSION_AMPLITUDE";val title=if(inv)"Amplitudine la vârf" else if(metric=="PEAK_EXTREME_PROGRESS")"Progres maxim în interval" else "Progres Extrem actual";Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(title,fontSize=13.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(r.number(if(inv)"inversion_amplitude_pp" else "progress"),2)+(if(inv)" pp" else "%"),fontSize=24.sp,fontWeight=FontWeight.Bold,color=if(inv)DnaBlue else Gold)}}
-        ExtremeThresholdStrip(origin,current,millis(r.txt("observed_utc"))>0&&System.currentTimeMillis()-millis(r.txt("observed_utc")) in -10000L..180000L,r.txt("kickoff_utc"))
+        if(operator=="Betano"){
+            val snapshot=r.txt("current_utc")
+            Text("Praguri calculate din ultima captură · "+dateTime(snapshot),fontSize=11.sp,color=Soft)
+            ExtremeThresholdStrip(origin,current,snapshot.isNotBlank(),r.txt("kickoff_utc"))
+        }else ExtremeThresholdStrip(origin,current,millis(r.txt("observed_utc"))>0&&System.currentTimeMillis()-millis(r.txt("observed_utc")) in -10000L..180000L,r.txt("kickoff_utc"))
         SectionTitle("Cote actuale",hourStamp(r.txt("current_utc")))
         OddsStrip(origin,current)
-        Text(if(r.txt("observed_utc").isNotBlank())"Ofertă verificată "+hourStamp(r.txt("observed_utc")) else "Ofertă neconfirmată",fontSize=11.sp,color=Soft)
+        Text(if(operator=="Betano")"Recepționat "+dateTime(r.txt("last_received"))+" · captură "+dateTime(r.txt("current_utc")) else if(r.txt("observed_utc").isNotBlank())"Ofertă verificată "+hourStamp(r.txt("observed_utc")) else "Ofertă neconfirmată",fontSize=11.sp,color=Soft)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){SmallAction("Fișa meciului",Modifier.weight(1.4f)){navigate(eventLink(r))};SmallAction("Grafic",Modifier.weight(1f)){navigate(eventLink(r,"chart"))};if(operator=="Superbet")SmallAction("Știri",Modifier.weight(1f)){navigate(eventLink(r,"news"))}}
         HorizontalDivider(color=Color.White.copy(alpha=.08f))
         Row(Modifier.fillMaxWidth().sportsTap{expanded=!expanded}.heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){Text("Detalii mișcare · "+number(r.number("inversion_amplitude_pp"),2)+" pp",modifier=Modifier.weight(1f),fontSize=12.sp,color=Soft);Text(if(expanded)"⌃" else "⌄",color=DnaBlue)}
@@ -1341,6 +1344,9 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
     var hours by remember{mutableStateOf("6")}
     var rankMode by remember(page){mutableStateOf("Extrem actual")}
     var topSource by remember(page){mutableStateOf("Superbet")}
+    var betanoPayload by remember(page){mutableStateOf<JSONObject?>(null)}
+    var betanoFilter by remember(page){mutableStateOf("Active")}
+    var betanoError by remember(page){mutableStateOf("")}
     var movers by remember(page){mutableStateOf<JSONObject?>(null)}
     var moversError by remember(page){mutableStateOf("")}
     var moverBook by remember(page){mutableStateOf("Toți")}
@@ -1367,12 +1373,28 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
             }
         }
     }
+    LaunchedEffect(page,topSource,revision,rankModeKey,hours,token){
+        if(page=="top3"&&topSource=="Betano"){
+            betanoPayload=null
+            activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+                while(true){
+                    try{betanoPayload=betanoRead("/mobile/v1/ranking?mode="+rankModeKey+"&hours="+hours,token);betanoError=""}
+                    catch(e:CancellationException){throw e}catch(e:Exception){betanoError="Date Betano indisponibile"}
+                    kotlinx.coroutines.delay(30000)
+                }
+            }
+        }
+    }
+    fun betanoNavigate(route:String){
+        val id=route.split(":").getOrNull(1).orEmpty()
+        if(id.isNotBlank())activity.startActivity(Intent(activity,BetanoRadarActivity::class.java).putExtra("section","top3").putExtra("event_id",id))
+    }
     LazyColumn(Modifier.fillMaxSize().background(SportsVisual.backdrop(if(page=="extrem")Color(0xFF432635) else Color(0xFF253E60))),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         item{SectionBar(if(page=="top3")"TOP 3" else "EXTREM",back,{revision++},tint)}
-        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){if(topSource=="Superbet")"Superbet · toate ofertele eligibile" else "OddsPlot · liste originale, fără alerte Extrem"} else "Detectorul original · −50% / +100%",fontSize=11.sp,color=Soft)}}
+        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){when(topSource){"Superbet"->"Superbet · toate ofertele eligibile";"Betano"->"Betano · TotalCorner · 1X2";else->"OddsPlot · liste originale, fără alerte Extrem"}} else "Detectorul original · −50% / +100%",fontSize=11.sp,color=Soft)}}
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
         if(error.isNotBlank())item{Text(error,fontSize=12.sp,color=Gold)}
-        if(page=="top3")item{Segments(listOf("Superbet","OddsPlot >80%"),topSource){topSource=it}}
+        if(page=="top3")item{Segments(listOf("Superbet","Betano","OddsPlot >80%"),topSource){topSource=it;showAllRanks=false}}
         if(page=="top3"&&topSource=="OddsPlot >80%"){
             val lists=movers?.optJSONArray("lists")?.objs().orEmpty()
             val archiveLists=movers?.optJSONArray("archive_lists")?.objs().orEmpty()
@@ -1449,6 +1471,24 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
             }
             if(shown.isEmpty())item{PanelCard{Text(when{movers==null->"Se încarcă listele externe…";moverBook!="Toți"&&selectedLists.isEmpty()->"Nicio listă validă Top Movers pentru acest operator. Cotele din catalog sunt verificate separat.";else->"Niciun meci în acest filtru"},fontSize=13.sp,color=Soft)}}
             items(shown,key={group->"oddsplot-movers:"+group.first().txt("match_id")}){group->ExternalMoverCard(group)}
+        }else if(page=="top3"&&topSource=="Betano"){
+            val data=betanoPayload?.takeIf{it.txt("mode")==rankModeKey}
+            val rows=if(betanoFilter=="Arhivă")data?.optJSONArray("archive_rows")?.objs().orEmpty() else data?.optJSONArray("rows")?.objs().orEmpty()
+            item{
+                Segments(listOf("Extrem actual","Vârf Extrem","Inversări"),rankMode){rankMode=it;showAllRanks=false}
+                if(rankModeKey!="current")Segments(listOf("1h","3h","6h","12h","24h","48h"),hours+"h"){hours=it.removeSuffix("h")}
+                Segments(listOf("Active","Arhivă"),betanoFilter){betanoFilter=it;showAllRanks=false}
+                val cov=data?.optJSONObject("coverage")
+                Text("Betano · "+(cov?.optInt("eligible")?:0)+" evaluate · "+(cov?.optInt("reversed")?:0)+" inversări",fontSize=12.sp,color=White)
+                Text(if(data?.optBoolean("trial_active")==true)"TRIAL · cote salvate, nu feed live garantat" else if(data?.optBoolean("production_active")==true)"Colectare activă" else "Feed neconfirmat",fontSize=11.sp,color=Soft)
+                Text("Progres praguri separat de inversare · fără inversare, scorul Extrem este 0%",fontSize=10.sp,color=Soft)
+                if(betanoError.isNotBlank())Text(betanoError,fontSize=11.sp,color=Gold)
+            }
+            if(data==null&&betanoError.isBlank())item{LinearProgressIndicator(Modifier.fillMaxWidth())}
+            if(data!=null&&rows.isEmpty())item{PanelCard{Text("Nicio observație eligibilă în acest filtru",color=Soft,fontSize=12.sp)}}
+            if(rows.isNotEmpty())item(key="betano-rank:"+rankModeKey+":"+betanoFilter){RankPager(rows.take(3),{betanoNavigate(it)},"Betano")}
+            if(rows.isNotEmpty())item{SmallAction(if(showAllRanks)"Ascunde lista completă" else "Toate meciurile · "+rows.size,Modifier.fillMaxWidth()){showAllRanks=!showAllRanks}}
+            if(showAllRanks)itemsIndexed(rows){i,r->RankCard(r,i,{betanoNavigate(it)},"Betano")}
         }else if(page=="top3"){
             item{Segments(listOf("Extrem actual","Vârf Extrem","Inversări"),rankMode){rankMode=it;payload=null;showAllRanks=false}
                 if(rankModeKey!="current")Segments(listOf("1h","3h","6h","12h","24h","48h"),hours+"h"){hours=it.removeSuffix("h");payload=null}
@@ -1850,7 +1890,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     var detailError by remember{mutableStateOf("")}
     var loading by remember{mutableStateOf(false)}
     var allRanks by remember{mutableStateOf(false)}
-    var selected by remember{mutableStateOf("")}
+    var selected by remember{mutableStateOf(activity.intent.getStringExtra("event_id").orEmpty())}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
     val modeKey=when(mode){"Vârf Extrem"->"extreme";"Inversări"->"inversion";else->"current"}
     fun back(){if(selected.isNotBlank()){selected="";detail=null}else activity.finish()}
