@@ -32,7 +32,7 @@ function ranks(fixtures,quotes,mode,hours,now){
 
 export default {async fetch(req,env){
  const u=new URL(req.url);
- if(req.method!=="GET"||!["/mobile/v1/overview","/mobile/v1/history","/mobile/v1/ranking"].includes(u.pathname))return reply({error:"NOT_FOUND"},404);
+ if(req.method!=="GET"||!["/mobile/v1/overview","/mobile/v1/history","/mobile/v1/ranking","/mobile/v1/compare"].includes(u.pathname))return reply({error:"NOT_FOUND"},404);
  const auth=req.headers.get("Authorization");
  if(!auth||!/^Bearer [A-Za-z0-9_-]{20,200}$/.test(auth))return reply({error:"UNAUTHORIZED"},401);
  try{
@@ -50,6 +50,38 @@ export default {async fetch(req,env){
  const trialActive=!!(c?.enabled&&c.profile_utc_confirmed&&c.blocked_reason==="PRODUCTION_TOKEN_REQUIRED"&&Date.now()<Date.parse("2026-12-16T15:29:00Z")&&trialAge>=0&&trialAge<15*60000);
  const active=productionActive||trialActive;
  const meta={source:"TOTALCORNER",operator:"Betano",region:"UNSPECIFIED",mode:active?"SHADOW_ACTIVE":"TRIAL_OR_OFFLINE",alerts_enabled:active,reason:trialActive?"TRIAL_TEST_ONLY":productionActive?"SHADOW_ONLY":c?.blocked_reason||"NO_RECENT_TICK",trial_active:trialActive,production_active:productionActive,trial_last_success:trial?.finished_utc||null,trial_seq:trial?.seq||0,last_received:last?.last_received||null,captures:last?.captures||0};
+ if(u.pathname.endsWith("/compare")){
+ const now=new Date().toISOString().slice(0,19).replace("T"," ");
+ const fixtures=(await db.prepare("SELECT event_id,home,away,league,kickoff_raw,last_poll_utc FROM tc_betano_fixtures WHERE kickoff_raw>? AND last_poll_utc IS NOT NULL ORDER BY kickoff_raw LIMIT 300").bind(now).all()).results;
+ const quotes=(await db.prepare("SELECT q.event_id,q.source_time_raw,q.closed,q.o1,q.ox,q.o2 FROM tc_betano_quotes q JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE f.kickoff_raw>? AND q.source_time_raw<f.kickoff_raw AND q.source_time_raw<=? ORDER BY q.event_id,q.source_time_raw LIMIT 30000").bind(now,now).all()).results;
+ const bet=ranks(fixtures,quotes,"current",6,now).sort((a,b)=>b.threshold_progress-a.threshold_progress||a.event_id.localeCompare(b.event_id)).slice(0,3);
+ const response=await env.AUTH.fetch("https://ghost-equal-alert-v1.drix-beast-xray.workers.dev/api/mobile/cutremur-ranking?hours=6&mode=current",{headers:{Authorization:auth,Accept:"application/json"},redirect:"manual"});
+ if(response.status!==200)return reply({error:"SUPERBET_UNAVAILABLE"},503);
+ const sb=await response.json();if(!Array.isArray(sb.rows))return reply({error:"SUPERBET_UNAVAILABLE"},503);
+ const links=(await db.prepare("SELECT * FROM tc_betano_sb_links WHERE kickoff_raw>?").bind(now).all()).results;
+ const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\(f\)|\(w\)/g," women ").replace(/[^a-z0-9]+/g," ").trim();
+ const split=v=>String(v||"").split(/\s*[·–—]\s*|\s+-\s+/);
+ const sbTop=sb.rows.slice(0,3);
+ const pairs=[];
+ for(let bi=0;bi<bet.length;bi++){
+  const b=bet[bi],f=fixtures.find(x=>x.event_id===b.event_id);if(!f)continue;
+  const matches=sb.rows.filter(x=>{
+   if(Date.parse(x.kickoff_utc)!==Date.parse(b.kickoff_utc))return false;
+   const names=split(x.fixture);
+   const id=String(x.sb_event_id??x.event_id);
+   const verified=links.some(l=>l.event_id===b.event_id&&l.sb_event_id===id&&l.kickoff_raw===f.kickoff_raw&&l.sb_fixture===x.fixture&&l.betano_home===f.home&&l.betano_away===f.away);
+   return verified||(names.length===2&&norm(names[0])===norm(f.home)&&norm(names[1])===norm(f.away));
+  });
+  if(matches.length!==1)continue;
+  const a=matches[0],sid=String(a.sb_event_id??a.event_id),ai=sbTop.findIndex(x=>String(x.sb_event_id??x.event_id)===sid);
+  if(ai<0)continue;
+  const fresh=(t,limit)=>{const age=Date.now()-Date.parse(t);return age>=0&&age<=limit};
+  const sbFresh=fresh(a.observed_utc||a.confirmed_utc,180000);
+  const betFresh=fresh(b.current_utc,180000)&&fresh(b.last_received,180000)&&productionActive;
+  pairs.push({fixture:b.fixture,kickoff_utc:b.kickoff_utc,sb_event_id:sid,betano_event_id:b.event_id,sb_rank:ai+1,betano_rank:bi+1,sb:{o1:a.current1,ox:a.currentx,o2:a.current2,captured_utc:a.current_utc,confirmed_utc:a.observed_utc||a.confirmed_utc,fresh:sbFresh},betano:{o1:b.current1,ox:b.currentx,o2:b.current2,captured_utc:b.current_utc,confirmed_utc:b.last_received,fresh:betFresh},both_fresh:sbFresh&&betFresh,trial_sample:!productionActive});
+ }
+ return reply({...meta,pairs,comparison:"TOP3_CURRENT_SUPERBET_AND_BETANO_THRESHOLD",betano_archive:!productionActive});
+ }
  if(u.pathname.endsWith("/ranking")){
  const mode=["current","extreme","inversion"].includes(u.searchParams.get("mode"))?u.searchParams.get("mode"):"current";
  const hours=[1,3,6,12,24,48].includes(Number(u.searchParams.get("hours")))?Number(u.searchParams.get("hours")):6;
