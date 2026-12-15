@@ -137,3 +137,5 @@ CASE WHEN (SELECT value FROM betano_meta WHERE key='collection_enabled')<>'1' TH
 'NOT_RELEASED' apk_gate;
 
 INSERT OR IGNORE INTO betano_meta(key,value) VALUES ('source','BETANO_RO_DIRECT'),('mode','SHADOW'),('alerts_enabled','0'),('settlement_enabled','0'),('collection_enabled','0'),('schema_version','1'),('lease_until','0'),('lease_owner',''),('cooldown_until','0');
+
+CREATE TABLE IF NOT EXISTS betano_http_diagnostics_v1(run_id TEXT NOT NULL,day_ms INTEGER NOT NULL,checked_ms INTEGER NOT NULL,http_status INTEGER NOT NULL,headers_json TEXT NOT NULL,PRIMARY KEY(run_id,day_ms));
