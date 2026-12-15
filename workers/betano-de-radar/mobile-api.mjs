@@ -27,7 +27,7 @@ function ranks(fixtures,quotes,mode,hours,now){
   }
   rows.push({event_id:f.event_id,fixture:f.home+" · "+f.away,league:f.league,kickoff_utc:iso(f.kickoff_raw),o1:o[0],ox:o[1],o2:o[2],current1:current[0],currentx:current[1],current2:current[2],p1:peak.o1,px:peak.ox,p2:peak.o2,ts:iso(peak.source_time_raw),current_utc:iso(last.source_time_raw),last_received:f.last_poll_utc,observed_utc:null,origin_utc:iso(first.source_time_raw),current_progress:c.progress,...m,ranking_metric:mode==="inversion"?"INVERSION_AMPLITUDE":mode==="extreme"?"PEAK_EXTREME_PROGRESS":"CURRENT_EXTREME_PROGRESS",operator:"Betano"});
  }
- return rows.sort((a,b)=>(mode==="inversion"?b.inversion_amplitude_pp-a.inversion_amplitude_pp:b.progress-a.progress)||(mode==="current"?b.threshold_progress-a.threshold_progress:0)||a.event_id.localeCompare(b.event_id)).map((r,i)=>({...r,rank:i+1}));
+ return rows.sort((a,b)=>(mode==="inversion"?b.inversion_amplitude_pp-a.inversion_amplitude_pp:mode==="current"?b.threshold_progress-a.threshold_progress:b.progress-a.progress)||b.progress-a.progress||a.event_id.localeCompare(b.event_id)).map((r,i)=>({...r,rank:i+1}));
 }
 
 export default {async fetch(req,env){
