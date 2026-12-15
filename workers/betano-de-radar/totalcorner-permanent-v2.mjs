@@ -85,4 +85,49 @@ async function trialRefresh(env){
  }catch(e){report.error=/^[A-Z_0-9]{1,60}$/.test(e?.message||"")?e.message:"FETCH_OR_STORAGE_ERROR";}
  await db.prepare("UPDATE tc_betano_trial_refresh SET status=?,finished_utc=?,report_json=? WHERE id=1").bind(status,new Date().toISOString(),JSON.stringify(report)).run();
 }
-export default {async fetch(){return new Response("Not found",{status:404})},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!(await env.DB.prepare("SELECT 1 FROM tc_betano_quotes LIMIT 1").first()))await backfill(env);await trialRefresh(env);await tick(env)})())}};
+async function trialCoverage(env){
+ if(!env.TOTALCORNER_TOKEN?.startsWith("tr_")||Date.now()>=Date.parse("2026-12-16T15:29:00Z"))return;
+ const db=env.DB;
+ const prev=await db.prepare("SELECT seq,status,report_json FROM tc_betano_trial_coverage ORDER BY seq DESC LIMIT 1").first();
+ if(prev&&(prev.seq>=12||["RUNNING","STOP"].includes(prev.status)))return;
+ const seq=(prev?.seq||0)+1,now=new Date(),stamp=now.toISOString(),slot=stamp.slice(0,16);
+ const claim=await db.prepare("INSERT OR IGNORE INTO tc_betano_trial_coverage(seq,slot,started_utc,status) VALUES(?,?,?,'RUNNING')").bind(seq,slot,stamp).run();if(claim.meta.changes!==1)return;
+ let report={},status="ERROR";
+ try{
+ let endpoint,params,event=null;
+ if(seq===1||seq===2||seq===3){
+ endpoint="match/today";params={type:"upcoming",columns:"odds",page:seq};
+ }else if(seq===4||seq===12){event="206098047"}
+ else if(seq===5||seq===11){event="204333974"}
+ else{
+ const row=await db.prepare("SELECT f.event_id FROM tc_betano_fixtures f WHERE f.kickoff_raw>? AND f.kickoff_raw<=? AND f.event_id NOT IN ('206098047','204333974') AND NOT EXISTS(SELECT 1 FROM tc_betano_trial_coverage c WHERE json_extract(c.report_json,'$.event_id')=f.event_id) ORDER BY f.kickoff_raw,f.event_id LIMIT 1").bind(stamp.slice(0,19).replace("T"," "),new Date(+now+172800000).toISOString().slice(0,19).replace("T"," ")).first();
+ if(!row){event="206098047"}else event=row.event_id;
+ }
+ if(event){endpoint="match/bookmaker_odds/"+event;params={bookmaker:"betano",columns:"oddsList"};}
+ report={endpoint,event_id:event,params};
+ const u=new URL(endpoint,BASE);u.searchParams.set("token",env.TOTALCORNER_TOKEN);for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
+ const t=Date.now();const r=await fetch(u,{headers:{Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(12000)});
+ Object.assign(report,{http:r.status,duration_ms:Date.now()-t,rate_window_remaining:r.headers.get("X-Rate-Limit-Remaining")});
+ if(!r.ok)throw Error("HTTP_"+r.status);
+ let j;try{j=await r.json()}catch{throw Error("NON_JSON_RESPONSE")}
+ if(Number(j.success)!==1){const code=j.error?.code;throw Error(/^[A-Z_0-9]{1,60}$/.test(code||"")?code:"API_FAILURE")}
+ if(!Array.isArray(j.data))throw Error("INVALID_DATA");
+ if(!event){
+ const future=j.data.filter(m=>identity(m)&&Date.parse(m.start.replace(" ","T")+"Z")>+now);
+ for(const m of future)await db.prepare("INSERT OR IGNORE INTO tc_betano_fixtures(event_id,home_id,away_id,home,away,league,kickoff_raw,calendar_utc) VALUES(?,?,?,?,?,?,?,?)").bind(m.id,m.h_id,m.a_id,m.h,m.a,m.l,m.start,stamp).run();
+ Object.assign(report,{calendar_rows:j.data.length,future_football:future.length,pagination:j.pagination,leagues:[...new Set(future.map(x=>x.l))]});status="OK";
+ }else{
+ const m=j.data.find(x=>String(x.id)===event);if(!m){status="NO_MATCH"}else{
+ const before=await db.prepare("SELECT count(*) n,max(source_time_raw) latest FROM tc_betano_quotes WHERE event_id=?").bind(event).first();
+ const b=m.bookmakers?.find(x=>x.slug==="betano");
+ if(!b){status="NO_BETANO"}else{
+ const p=parse(m);const received=new Date().toISOString();await save(db,m,received);
+ const after=await db.prepare("SELECT count(*) n,max(source_time_raw) latest FROM tc_betano_quotes WHERE event_id=?").bind(event).first();
+ Object.assign(report,{fixture:m.h+" - "+m.a,league:m.l,before,after,new_captures:after.n-before.n,first:p.first,last:p.last,received_utc:received,source_age_s:Math.round((Date.parse(received)-Date.parse(p.last.time.replace(" ","T")+"Z"))/1000)});status="OK";
+ }
+ }
+ }
+ }catch(e){const code=/^[A-Z_0-9]{1,60}$/.test(e?.message||"")?e.message:"FETCH_OR_STORAGE_ERROR";report.error=code;if(["TOKEN_ERROR","NO_PERMISSION","HTTP_401","HTTP_403","HTTP_429","TOO_MANY_REQUEST","TRIAL_EXPIRED","TRIAL_LIMIT_REACHED","TRIAL_QUOTA_EXCEEDED"].includes(code)||/QUOTA|TRIAL|LIMIT/.test(code))status="STOP";}
+ await db.prepare("UPDATE tc_betano_trial_coverage SET status=?,finished_utc=?,report_json=? WHERE seq=?").bind(status,new Date().toISOString(),JSON.stringify(report),seq).run();
+}
+export default {async fetch(){return new Response("Not found",{status:404})},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!(await env.DB.prepare("SELECT 1 FROM tc_betano_quotes LIMIT 1").first()))await backfill(env);await trialCoverage(env);await tick(env)})())}};
