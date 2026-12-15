@@ -1607,7 +1607,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
             val tickets=payload?.optJSONArray("paperTickets")?.objs().orEmpty().sortedBy{millis(it.txt("kickoff_utc")).takeIf{v->v>0}?:Long.MAX_VALUE}
             val allPoints=payload?.optJSONArray("points")?.objs().orEmpty()
             if(tab!="Arhivă")item{ExtremeRadarPlot(allPoints,tickets,navigate)}
-            if(tab!="Arhivă"&&tickets.isNotEmpty()){
+            if(tickets.isNotEmpty()){
                 item{SectionTitle("Bilete simulate",tickets.size.toString()+" · registru virtual")}
                 items(tickets,key={"ticket:"+identity(it)}){r->
                     val live=(receiptLive.filter{receiptMatch(r,it)&&freshLive(it)}+listOfNotNull(r.takeIf{freshLive(it)})).maxByOrNull{millis(it.txt("live_utc"))}
@@ -2002,7 +2002,14 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     }
     LaunchedEffect(selected,revision){
         detail=null;detailError=""
-        if(selected.isNotBlank())try{detail=betanoRead("/mobile/v1/history?event_id="+Uri.encode(selected),token)}catch(e:CancellationException){throw e}catch(e:Exception){detailError=e.message?:"Istoric indisponibil"}
+        if(selected.isNotBlank())activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            while(true){
+                try{detail=betanoRead("/mobile/v1/history?event_id="+Uri.encode(selected),token);detailError=""}
+                catch(e:CancellationException){throw e}
+                catch(e:Exception){detailError=e.message?:"Istoric indisponibil"}
+                kotlinx.coroutines.delay(20000)
+            }
+        }
     }
     val active=(overview?.txt("mode")=="SHADOW_ACTIVE"||(overview?.txt("source")=="TIPBOT"&&overview?.optBoolean("active")==true))&&error.isBlank()
     val tint=if(page=="extrem")Green else DnaBlue
@@ -2017,17 +2024,39 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
             if(d!=null){
                 val f=d.optJSONObject("fixture")?:JSONObject()
                 val raw=d.optJSONArray("rows")?.objs().orEmpty()
-                val q=raw.filter{it.optInt("closed")==0}.map{r->JSONObject().put("captured_utc",r.txt("source_time_raw").replace(" ","T")+"Z").put("p1",r.opt("o1")).put("px",r.opt("ox")).put("p2",r.opt("o2"))}
+                val q=raw.filter{it.optInt("closed")==0}.map{r->JSONObject().put("captured_utc",r.txt("source_time_raw").replace(" ","T")+"Z").put("received_utc",r.txt("received_utc")).put("p1",r.opt("o1")).put("px",r.opt("ox")).put("p2",r.opt("o2"))}
                 val first=q.firstOrNull();val last=q.lastOrNull()
+                val origin=listOf("p1","px","p2").map{first?.number(it)}
+                val current=listOf("p1","px","p2").map{last?.number(it)}
+                val orange=providerColor("Betano")
+                val kickoff=f.txt("kickoff_utc").ifBlank{f.txt("kickoff_raw").replace(" ","T")+"Z"}
+                val live=f.txt("score_status")=="LIVE"&&freshLive(f)
+                val final=f.txt("score_status")=="FINISHED"&&f.optBoolean("score_verified")
+                val scheduled=millis(kickoff)>System.currentTimeMillis()&&!final&&!live
+                val result=overview?.optJSONArray("paperTickets")?.objs().orEmpty().firstOrNull{it.txt("event_id")==selected&&millis(it.txt("kickoff_utc"))==millis(kickoff)}
+                var showHistory by remember(selected){mutableStateOf(false)}
                 item{PanelCard{
-                    SectionTitle(f.txt("league"),"BETANO")
-                    MiniTeam(f.txt("home"),"A",ClubColors[0]);MiniTeam(f.txt("away"),"B",ClubColors[2])
-                    Text("Start "+dateTime(f.txt("kickoff_raw").replace(" ","T")+"Z"),fontSize=11.sp,color=Soft)
-                    if(first!=null&&last!=null){SectionTitle("Ultimele cote disponibile",hourStamp(last.txt("captured_utc")));OddsStrip(listOf("p1","px","p2").map{first.number(it)},listOf("p1","px","p2").map{last.number(it)})}
-                    Text(if(d.txt("source")=="TIPBOT")"Istoric observat · Betano CZ · TipBot" else "Istoric verificat · TotalCorner",fontSize=11.sp,color=Soft)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){ProviderIcon("Betano");Spacer(Modifier.width(6.dp));Chip(if(d.txt("source")=="TIPBOT")"BETANO CZ" else "BETANO",orange);Spacer(Modifier.weight(1f));Chip(if(final)"FINAL" else if(live)"LIVE · "+f.txt("minute")+"′" else if(scheduled)"PROGRAMAT" else "SCOR NECONFIRMAT",if(live||final)Green else Gold)}
+                    SectionTitle(f.txt("league"),dateTime(kickoff))
+                    TeamLine(f.txt("home"),if(live||final)f.txt("home_score").ifBlank{"—"} else "—",if(live)Green else White)
+                    TeamLine(f.txt("away"),if(live||final)f.txt("away_score").ifBlank{"—"} else "—",if(live)Green else White)
+                    if(live){LinearProgressIndicator(progress={(f.optInt("minute",0)/90f).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(4.dp),color=Green);Text("Actualizat "+dateTime(f.txt("live_utc"))+" · scor Superbet asociat",fontSize=10.sp,color=Soft)}
+                    else if(final)Text("Rezultat confirmat · "+f.txt("score_source"),fontSize=10.sp,color=Soft)
+                    else if(scheduled)Text("Start "+dateTime(kickoff),fontSize=11.sp,color=Soft)
+                    else Text("Scor indisponibil sau neconfirmat",fontSize=11.sp,color=Soft)
+                }}
+                if(result!=null)item{VirtualReceipt(result,if(result.txt("score_status")=="LIVE")result else null,"CUTREMUR EXTREM · BETANO CZ",orange,result.txt("selection"),result.number("odds"),result.txt("result_status"),compact=true,allowSuperbet=false)}
+                if(first!=null&&last!=null)item{PanelCard{
+                    SectionTitle("Mișcarea cotelor 1X2",q.size.toString()+" capturi")
+                    ExtremeThresholdStrip(origin,current,millis(kickoff)>System.currentTimeMillis()&&millis(last.txt("received_utc"))>0&&System.currentTimeMillis()-millis(last.txt("received_utc")) in 0L..180000L,kickoff,orange)
+                    OddsStrip(origin,current)
+                    Text("Prima observație: "+dateTime(first.txt("captured_utc"))+" · ultima: "+dateTime(last.txt("captured_utc")),fontSize=10.sp,color=Soft)
+                    Text(if(d.txt("source")=="TIPBOT")"TipBot · cote Betano CZ observate, nu feed direct România" else "TotalCorner · cote istorice",fontSize=10.sp,color=Soft)
                 }}
                 item{PanelCard{SectionTitle("Grafic cote 1X2",q.size.toString()+" capturi");QuoteSpark(q)}}
-                items(raw.asReversed()){r->PanelCard{Text(dateTime(r.txt("source_time_raw").replace(" ","T")+"Z"),fontSize=11.sp,color=Soft);if(r.optInt("closed")==1)Chip("SUSPENDAT",Gold)else OddsStrip(listOf("p1","px","p2").map{first?.number(it)},listOf("o1","ox","o2").map{r.number(it)})}}
+                item{PanelCard(Modifier.sportsTap{showHistory=!showHistory}){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Istoric complet · "+raw.size+" capturi",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(if(showHistory)"⌃" else "⌄",color=orange)}}}
+                if(showHistory)items(raw.asReversed()){r->PanelCard{Text(dateTime(r.txt("source_time_raw").replace(" ","T")+"Z"),fontSize=11.sp,color=Soft);if(r.optInt("closed")==1)Chip("SUSPENDAT",Gold)else OddsStrip(origin,listOf("o1","ox","o2").map{r.number(it)},compact=true)}}
+
             }
         }else{
             item{Column(Modifier.padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -2063,12 +2092,12 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 if(tab!="Arhivă")item{ExtremeRadarPlot(activePoints,tickets,{navigate(it)})}
                 if(tab!="Arhivă"&&tickets.isNotEmpty()){
                     item{SectionTitle("Bilete simulate",tickets.size.toString()+" · registru virtual")}
-                    items(tickets,key={"betano-ticket:"+identity(it)}){r->VirtualReceipt(r,null,if(r.txt("source")=="TIPBOT")"OBSERVAȚIE EXTREM · BETANO CZ" else "CUTREMUR EXTREM · BETANO",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status"),compact=true,allowSuperbet=false){navigate(eventLink(r))}}
+                    items(tickets.filter{r->when(tab){"Active"->r.txt("result_status")=="PENDING";"Arhivă"->r.txt("result_status")!="PENDING";else->true}},key={"betano-ticket:"+identity(it)}){r->VirtualReceipt(r,if(r.txt("score_status")=="LIVE")r else null,if(r.txt("source")=="TIPBOT")"CUTREMUR EXTREM · BETANO CZ" else "CUTREMUR EXTREM · BETANO",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status"),compact=true,allowSuperbet=false){navigate(eventLink(r))}}
                 }
                 if(points.isEmpty())item{PanelCard{Text("Niciun meci în această secțiune",color=Soft,fontSize=13.sp)}}
                 if(points.isNotEmpty())item{CompactMatchPager(points.take(3),"Detecții Betano"){r->OriginalSportCard(r){navigate(it)}}}
                 if(points.size>3)items(points.drop(3),key={identity(it)}){r->OriginalSportCard(r){navigate(it)}}
-                if(overview?.txt("source")=="TIPBOT")item{Text("Notificări observaționale · 40 lei virtuali · fără miză reală sau cote live garantate",fontSize=11.sp,color=Soft)}else if(overview?.optBoolean("alerts_enabled")!=true)item{Text("Alerte și simulări neactivate · feed de producție neconfirmat",fontSize=11.sp,color=Soft)}
+                if(overview?.txt("source")=="TIPBOT")item{Text("Betano CZ · rezultate numai după confirmare · 40 lei virtuali · fără miză reală",fontSize=11.sp,color=Soft)}else if(overview?.optBoolean("alerts_enabled")!=true)item{Text("Alerte și simulări neactivate · feed de producție neconfirmat",fontSize=11.sp,color=Soft)}
             }
         }
     }

@@ -30,8 +30,8 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static int style(Context c,AppWidgetManager m,int id){int v=prefs(c).getInt("style"+id,0);if(v!=0)return v;int h=height(m,id);return h>=390?3:h>=200?2:1;}
  private static int capacity(Context c,AppWidgetManager m,int id){
    int h=height(m,id),style=style(c,m,id),available=h-34-(style==3?94:0);
-   if(style==3&&available<105)return 0;
-   return Math.max(1,Math.min(3,available/(style==2?156:112)));
+   if(style==3&&available<88)return 0;
+   return Math.max(1,Math.min(6,available/88));
  }
  private static PendingIntent styleClick(Context c,int id){Intent i=new Intent(c,SportsMatchWidget.class).setAction(STYLE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);return PendingIntent.getBroadcast(c,0x64000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static PendingIntent openExternal(Context c,int id){Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/radar")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);return PendingIntent.getActivity(c,0x65000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
@@ -74,7 +74,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setTextViewText(R.id.score_value_label,s.valueLabel);v.setTextViewText(R.id.score_home_odds,s.homeOdds);v.setTextViewText(R.id.score_away_odds,s.awayOdds);v.setViewVisibility(R.id.score_home_odds,s.homeOdds.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_odds,s.awayOdds.isEmpty()?View.GONE:View.VISIBLE);v.setTextViewText(R.id.score_home_metric,s.homeMetric);v.setTextViewText(R.id.score_away_metric,s.awayMetric);
    v.setTextColor(R.id.score_home_metric,s.homeMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);v.setTextColor(R.id.score_away_metric,s.awayMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
    v.setViewVisibility(R.id.score_home_metric,s.homeMetric.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_metric,s.awayMetric.isEmpty()?View.GONE:View.VISIBLE);
-   v.setTextViewText(R.id.score_context,s.contextLine);v.setViewVisibility(R.id.score_context,s.contextLine.isEmpty()?View.GONE:View.VISIBLE);
+   v.setTextViewText(R.id.score_context,s.contextLine);v.setViewVisibility(R.id.score_context,s.contextLine.isEmpty()||(compact&&s.title.startsWith("TOP "))?View.GONE:View.VISIBLE);
    v.setProgressBar(R.id.score_progress,100,s.progress,false);v.setViewVisibility(R.id.score_progress_row,idle||(compact&&!live&&!hasTicket&&s.title.startsWith("TOP "))?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_progress,s.bar?View.VISIBLE:View.GONE);
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
@@ -101,7 +101,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
      v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"ODDSPLOT "+SmartRadar.clock(SmartRadar.p(c).getLong("externalAtV2",0)):"Sincronizare"));
      v.setOnClickPendingIntent(R.id.widget_radar_header,openExternal(c,id));
    }
-   for(int i=start;i<end;i++){SmartRadar.State s=states.get(i);if(radar&&"IDLE".equals(s.mode))continue;v.addView(R.id.widget_cards,card(c,s,style==1||radar));}
+   for(int i=start;i<end;i++){SmartRadar.State s=states.get(i);if(radar&&"IDLE".equals(s.mode))continue;v.addView(R.id.widget_cards,card(c,s,style==1||radar||s.title.startsWith("TOP ")));}
    String[] names={"Auto","Compact","Scor","Radar"};int selected=prefs(c).getInt("style"+id,0);
    v.setTextViewText(R.id.widget_style,(selected==0?"Auto · "+names[style]:names[Math.max(0,Math.min(3,selected))])+" ▾");v.setOnClickPendingIntent(R.id.widget_style,styleClick(c,id));
    int shown=0;for(int i=start;i<end;i++)if(!(radar&&"IDLE".equals(states.get(i).mode)))shown++;
