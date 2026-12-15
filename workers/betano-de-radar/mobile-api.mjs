@@ -44,8 +44,12 @@ export default {async fetch(req,env){
  const tick=await db.prepare("SELECT slot,status FROM tc_betano_ticks ORDER BY slot DESC LIMIT 1").first();
  const last=await db.prepare("SELECT max(received_utc) AS last_received,count(*) AS captures FROM tc_betano_quotes").first();
  const age=tick?Date.now()-Date.parse(tick.slot+":00Z"):Infinity;
- const active=!!(c?.enabled&&c.profile_utc_confirmed&&tick?.status==="OK"&&age>=0&&age<600000);
- const meta={source:"TOTALCORNER",operator:"Betano",region:"UNSPECIFIED",mode:active?"SHADOW_ACTIVE":"TRIAL_OR_OFFLINE",alerts_enabled:false,reason:active?"SHADOW_ONLY":c?.blocked_reason||"NO_RECENT_TICK",last_received:last?.last_received||null,captures:last?.captures||0};
+ const productionActive=!!(c?.enabled&&c.profile_utc_confirmed&&tick?.status==="OK"&&age>=0&&age<600000);
+ const trial=await db.prepare("SELECT seq,status,finished_utc FROM tc_betano_trial_coverage WHERE status='OK' ORDER BY seq DESC LIMIT 1").first();
+ const trialAge=trial?Date.now()-Date.parse(trial.finished_utc):Infinity;
+ const trialActive=!!(c?.enabled&&c.profile_utc_confirmed&&c.blocked_reason==="PRODUCTION_TOKEN_REQUIRED"&&Date.now()<Date.parse("2026-12-16T15:29:00Z")&&trialAge>=0&&trialAge<15*60000);
+ const active=productionActive||trialActive;
+ const meta={source:"TOTALCORNER",operator:"Betano",region:"UNSPECIFIED",mode:active?"SHADOW_ACTIVE":"TRIAL_OR_OFFLINE",alerts_enabled:false,reason:trialActive?"TRIAL_TEST_ONLY":productionActive?"SHADOW_ONLY":c?.blocked_reason||"NO_RECENT_TICK",trial_active:trialActive,production_active:productionActive,trial_last_success:trial?.finished_utc||null,trial_seq:trial?.seq||0,last_received:last?.last_received||null,captures:last?.captures||0};
  if(u.pathname.endsWith("/ranking")){
  const mode=["current","extreme","inversion"].includes(u.searchParams.get("mode"))?u.searchParams.get("mode"):"current";
  const hours=[1,3,6,12,24,48].includes(Number(u.searchParams.get("hours")))?Number(u.searchParams.get("hours")):6;
@@ -53,7 +57,8 @@ export default {async fetch(req,env){
  const fixtures=(await db.prepare("SELECT event_id,home,away,league,kickoff_raw,last_poll_utc FROM tc_betano_fixtures WHERE kickoff_raw>? ORDER BY kickoff_raw LIMIT 300").bind(now).all()).results;
  const quotes=(await db.prepare("SELECT q.event_id,q.source_time_raw,q.closed,q.o1,q.ox,q.o2 FROM tc_betano_quotes q JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) WHERE f.kickoff_raw>? AND q.source_time_raw<f.kickoff_raw AND q.source_time_raw<=? ORDER BY q.event_id,q.source_time_raw LIMIT 30000").bind(now,now).all()).results;
  const archive=ranks(fixtures,quotes,mode,hours,now);
- const rows=active?archive.filter(x=>Date.now()-Date.parse(x.last_received)<180000).map(x=>({...x,observed_utc:x.last_received})):[];
+ const rows=active?archive.filter(x=>{const pollAge=Date.now()-Date.parse(x.last_received);return pollAge>=0&&pollAge<(trialActive?15*60000:180000)}).map(x=>({...x,observed_utc:!trialActive||Date.now()-Date.parse(x.current_utc)<180000?x.last_received:null,trial_sample:trialActive})):[];
+ console.log(JSON.stringify({kind:"BETANO_MOBILE_RANK",trial:trialActive,production:productionActive,rows:rows.length,archive:archive.length,captures:meta.captures}));
  return reply({...meta,mode,hours,rows,archive_rows:archive,coverage:{eligible:rows.length,reversed:rows.filter(x=>x.reversed).length,ranked:rows.length}});
  }
  if(u.pathname.endsWith("/history")){
@@ -67,6 +72,7 @@ export default {async fetch(req,env){
  const candidates=active?rows.filter(x=>x.kickoff_raw>now&&x.progress>0&&!x.suspended&&Date.now()-Date.parse(x.updated_utc)<600000).sort((a,b)=>b.progress-a.progress).slice(0,3):[];
  const observations=(await db.prepare("SELECT h.*,f.home,f.away,f.league FROM tc_betano_first_hit_v1 h JOIN tc_betano_fixtures f USING(event_id,kickoff_raw) ORDER BY h.hit_raw DESC LIMIT 200").all()).results;
  const points=observations.map(h=>({event_id:h.event_id,fixture:h.home+" · "+h.away,league:h.league,kickoff_utc:iso(h.kickoff_raw),detected_utc:iso(h.hit_raw),drop:h.drop_pct,rise:h.rise_pct,opening_1:h.o1,opening_x:h.ox,opening_2:h.o2,p1:h.p1,px:h.px,p2:h.p2,selection:h.selection,status:"OBSERVAT",archive_only:true}));
- return reply({...meta,rows,top3:candidates,points,paperTickets:[],performance:null,pending:null,total:points.length});
+ console.log(JSON.stringify({kind:"BETANO_MOBILE_OVERVIEW",trial:trialActive,production:productionActive,captures:meta.captures,fixtures:rows.length}));
+ return reply({...meta,rows,top3:productionActive?candidates:[],points,paperTickets:[],performance:null,pending:null,total:points.length});
  }catch{return reply({error:"BACKEND_UNAVAILABLE"},503);}
 }};
