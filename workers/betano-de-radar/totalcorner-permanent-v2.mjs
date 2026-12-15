@@ -20,7 +20,7 @@ export function parse(m){
  const first=history.find(x=>!x.closed),last=history.at(-1),open=b.odds?.open;
  if(!first||!last||!open||open.time!==first.time||JSON.stringify(first.odds)!==JSON.stringify([open.home,open.draw,open.away]))throw Error("ORIGIN_MISMATCH");
  let side=null,drop=0,rise=0,progress=0,extreme=false;
- if(!last.closed){for(const i of [0,2]){const j=2-i;if(first.odds[i]<=first.odds[j]||first.odds[i]<=first.odds[1])continue;const d=1-last.odds[i]/first.odds[i],r=last.odds[j]/first.odds[j]-1;side=i===0?"home":"away";drop=d;rise=r;progress=Math.max(0,Math.min(d/0.5,r));extreme=d>=0.5&&r>=1&&last.odds[i]<last.odds[j]&&last.odds[i]<last.odds[1];}}
+ if(!last.closed){for(const i of [0,2]){const j=2-i;if(first.odds[i]<=first.odds[j])continue;const d=1-last.odds[i]/first.odds[i],r=last.odds[j]/first.odds[j]-1;side=i===0?"home":"away";drop=d;rise=r;progress=last.odds[i]<last.odds[j]?Math.max(0,Math.min(d/0.5,r)):0;extreme=last.odds[i]<last.odds[j]&&last.odds[i]<=0.5*first.odds[i]&&last.odds[j]>=2*first.odds[j];}}
  return {m,history,first,last,side,drop,rise,progress,extreme};
 }
 async function save(db,m,received){
@@ -30,9 +30,9 @@ async function save(db,m,received){
  for(const x of p.history)writes.push(db.prepare("INSERT OR IGNORE INTO tc_betano_quotes VALUES(?,?,?,?,?,?,?,?)").bind(m.id,m.start,x.time,received,Number(x.closed),...(x.odds||[null,null,null])));
  writes.push(db.prepare("INSERT INTO tc_betano_shadow VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id,kickoff_raw) DO UPDATE SET first_raw=excluded.first_raw,last_raw=excluded.last_raw,side=excluded.side,drop_pct=excluded.drop_pct,rise_pct=excluded.rise_pct,progress=excluded.progress,extreme=excluded.extreme,suspended=excluded.suspended,updated_utc=excluded.updated_utc WHERE excluded.last_raw>=tc_betano_shadow.last_raw").bind(m.id,m.start,p.first.time,p.last.time,p.side,p.drop*100,p.rise*100,p.progress,Number(p.extreme),Number(p.last.closed),received));
  writes.push(db.prepare("UPDATE tc_betano_fixtures SET last_poll_utc=? WHERE event_id=?").bind(received,m.id));
- await db.batch(writes);return p.history.length;
+ await db.batch(writes);await db.prepare("INSERT OR IGNORE INTO tc_betano_hits SELECT * FROM tc_betano_first_hit_v1 WHERE event_id=? AND kickoff_raw=?").bind(m.id,m.start).run();return p.history.length;
 }
-async function api(env,path,params){const url=new URL(path,BASE);url.searchParams.set("token",env.TOTALCORNER_TOKEN);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));const r=await fetch(url,{headers:{Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP_"+r.status);const j=await r.json();if(j.success!==1){const c=j.error?.code;throw Error(/^[A-Z_]{1,60}$/.test(c||"")?c:"API_FAILURE")}return j;}
+async function api(env,path,params){const url=new URL(path,BASE);url.searchParams.set("token",env.TOTALCORNER_TOKEN);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));const r=await fetch(url,{headers:{Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP_"+r.status);let j;try{j=await r.json()}catch{throw Error("NON_JSON_RESPONSE")}if(j.success!==1){const c=j.error?.code;throw Error(/^[A-Z_]{1,60}$/.test(c||"")?c:"API_FAILURE")}return j;}
 async function tick(env){
  const c=await env.DB.prepare("SELECT * FROM tc_betano_config WHERE id=1").first();
  if(!c?.enabled||!c.profile_utc_confirmed||!env.TOTALCORNER_TOKEN||env.TOTALCORNER_TOKEN.startsWith("tr_"))return;
@@ -40,7 +40,7 @@ async function tick(env){
  let count=0;try{
  const today=iso.slice(0,10),tomorrow=new Date(+now+86400000).toISOString().slice(0,10);
  const day=[today,tomorrow].includes(c.calendar_day)?c.calendar_day:today,page=day===c.calendar_day?c.calendar_page:1;
- const cal=await api(env,"match/schedule",{date:day.replaceAll("-",""),include_esoccer:0,page});
+ const cal=await api(env,"match/schedule",{date:day.replaceAll("-",""),page});
  for(const m of cal.data.filter(identity)){const kt=Date.parse(m.start.replace(" ","T")+"Z");if(kt<=+now||kt>+now+172800000)continue;await env.DB.prepare("INSERT OR IGNORE INTO tc_betano_fixtures(event_id,home_id,away_id,home,away,league,kickoff_raw,calendar_utc) VALUES(?,?,?,?,?,?,?,?)").bind(m.id,m.h_id,m.a_id,m.h,m.a,m.l,m.start,iso).run();}
  await env.DB.prepare("UPDATE tc_betano_config SET calendar_day=?,calendar_page=? WHERE id=1").bind(cal.pagination?.next?day:day===today?tomorrow:today,cal.pagination?.next?page+1:1).run();
  const pending=(await env.DB.prepare("SELECT event_id FROM tc_betano_fixtures WHERE kickoff_raw>? AND kickoff_raw<=? ORDER BY COALESCE(last_poll_utc,''),kickoff_raw LIMIT 12").bind(iso.slice(0,19).replace("T"," "),new Date(+now+172800000).toISOString().slice(0,19).replace("T"," ")).all()).results;
@@ -56,7 +56,7 @@ async function boundedTrial(env){
  if(!env.TOTALCORNER_TOKEN?.startsWith("tr_")||Date.now()>=Date.parse("2026-12-16T15:29:00Z"))return;
  const claim=await env.DB.prepare("INSERT OR IGNORE INTO tc_betano_trial_final(id,started_utc,status) VALUES(1,?,'RUNNING')").bind(new Date().toISOString()).run();if(claim.meta.changes!==1)return;
  let report=[];
- try{const now=new Date(),date=now.toISOString().slice(0,10).replaceAll("-","");const cal=await api(env,"match/schedule",{date,include_esoccer:0,page:1});const real=cal.data.filter(identity);for(const m of real){await env.DB.prepare("INSERT OR IGNORE INTO tc_betano_fixtures(event_id,home_id,away_id,home,away,league,kickoff_raw,calendar_utc) VALUES(?,?,?,?,?,?,?,?)").bind(m.id,m.h_id,m.a_id,m.h,m.a,m.l,m.start,now.toISOString()).run();}report.push({calendar:real.length,pagination:cal.pagination});
+ try{const now=new Date(),date=now.toISOString().slice(0,10).replaceAll("-","");const cal=await api(env,"match/schedule",{date,page:1});const real=cal.data.filter(identity);for(const m of real){await env.DB.prepare("INSERT OR IGNORE INTO tc_betano_fixtures(event_id,home_id,away_id,home,away,league,kickoff_raw,calendar_utc) VALUES(?,?,?,?,?,?,?,?)").bind(m.id,m.h_id,m.a_id,m.h,m.a,m.l,m.start,now.toISOString()).run();}report.push({calendar:real.length,pagination:cal.pagination});
  const j=await api(env,"match/bookmaker_odds/206098047",{bookmaker:"betano",columns:"oddsList"});const m=j.data?.find(x=>x.id==="206098047");if(!m)throw Error("NO_MATCH");const n=await save(env.DB,m,new Date().toISOString());report.push({event_id:m.id,captures:n,latest:parse(m).last.time});
  }catch(e){report.push({error:/^[A-Z_0-9]{1,60}$/.test(e.message||"")?e.message:"ERROR"});}
  await env.DB.prepare("UPDATE tc_betano_trial_final SET finished_utc=?,status=?,detail=? WHERE id=1").bind(new Date().toISOString(),report.length===2&&!report.some(x=>x.error)?"OK":"PARTIAL",JSON.stringify(report)).run();
