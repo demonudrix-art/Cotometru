@@ -20,3 +20,4 @@ jobs:
           node --experimental-sqlite betano-direct/shadow-integration.test.mjs
           node --experimental-sqlite betano-direct/browser-receiver.test.mjs
           python -m py_compile betano-direct/collect-authorized-browser.py
+          python betano-direct/collector-offline.test.py
