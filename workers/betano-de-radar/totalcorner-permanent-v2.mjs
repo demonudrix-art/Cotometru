@@ -61,4 +61,28 @@ async function boundedTrial(env){
  }catch(e){report.push({error:/^[A-Z_0-9]{1,60}$/.test(e.message||"")?e.message:"ERROR"});}
  await env.DB.prepare("UPDATE tc_betano_trial_final SET finished_utc=?,status=?,detail=? WHERE id=1").bind(new Date().toISOString(),report.length===2&&!report.some(x=>x.error)?"OK":"PARTIAL",JSON.stringify(report)).run();
 }
-export default {async fetch(){return new Response("Not found",{status:404})},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!(await env.DB.prepare("SELECT 1 FROM tc_betano_quotes LIMIT 1").first()))await backfill(env);await boundedTrial(env);await tick(env)})())}};
+async function trialRefresh(env){
+ if(!env.TOTALCORNER_TOKEN?.startsWith("tr_")||Date.now()>=Date.parse("2026-12-16T15:29:00Z"))return;
+ const db=env.DB;
+ const claim=await db.prepare("INSERT OR IGNORE INTO tc_betano_trial_refresh(id,started_utc,status) VALUES(1,?,'RUNNING')").bind(new Date().toISOString()).run();
+ if(claim.meta.changes!==1)return;
+ let report={},status="ERROR";
+ try{
+  const event="206098047";
+  const before=await db.prepare("SELECT count(*) n,max(source_time_raw) latest FROM tc_betano_quotes WHERE event_id=?").bind(event).first();
+  const url=new URL("match/bookmaker_odds/"+event,BASE);url.searchParams.set("token",env.TOTALCORNER_TOKEN);url.searchParams.set("bookmaker","betano");url.searchParams.set("columns","oddsList");
+  const started=Date.now();
+  const r=await fetch(url,{headers:{Accept:"application/json"},redirect:"manual",signal:AbortSignal.timeout(12000)});
+  report={http:r.status,duration_ms:Date.now()-started,remaining:r.headers.get("X-Rate-Limit-Remaining"),before};
+  if(!r.ok)throw Error("HTTP_"+r.status);
+  let j;try{j=await r.json()}catch{throw Error("NON_JSON_RESPONSE")}
+  if(Number(j.success)!==1){const code=j.error?.code;throw Error(/^[A-Z_0-9]{1,60}$/.test(code||"")?code:"API_FAILURE")}
+  const m=j.data?.find(x=>String(x.id)===event);if(!m)throw Error("NO_MATCH");
+  const p=parse(m);const received=new Date().toISOString();await save(db,m,received);
+  const after=await db.prepare("SELECT count(*) n,max(source_time_raw) latest FROM tc_betano_quotes WHERE event_id=?").bind(event).first();
+  Object.assign(report,{after,new_captures:after.n-before.n,first:p.first,last:p.last,received_utc:received,source_age_s:Math.round((Date.parse(received)-Date.parse(p.last.time.replace(" ","T")+"Z"))/1000)});
+  status="OK";
+ }catch(e){report.error=/^[A-Z_0-9]{1,60}$/.test(e?.message||"")?e.message:"FETCH_OR_STORAGE_ERROR";}
+ await db.prepare("UPDATE tc_betano_trial_refresh SET status=?,finished_utc=?,report_json=? WHERE id=1").bind(status,new Date().toISOString(),JSON.stringify(report)).run();
+}
+export default {async fetch(){return new Response("Not found",{status:404})},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{if(!(await env.DB.prepare("SELECT 1 FROM tc_betano_quotes LIMIT 1").first()))await backfill(env);await trialRefresh(env);await tick(env)})())}};
