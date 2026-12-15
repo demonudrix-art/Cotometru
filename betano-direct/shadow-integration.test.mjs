@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import assert from "node:assert/strict";
-import {normalize,ingestStatements,responseFreshness} from "./pilot.mjs";
+import {normalize,ingestStatements,responseFreshness,browserTransportHealth} from "./pilot.mjs";
 const db=new DatabaseSync(":memory:");
 db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
 const adapter={prepare(sql){const q=db.prepare(sql);return {bind(...args){return {run(){return q.run(...args)},first(){return q.get(...args)}}}}}};
@@ -63,6 +63,17 @@ test("HTTP response freshness and unknown-age protection",()=>{
  assert.throws(()=>responseFreshness(h({"Age":"121"}),now),/CACHE_TOO_OLD/);
  assert.throws(()=>responseFreshness(h({"Age":"invalid"}),now),/CACHE_AGE_INVALID/);
  assert.throws(()=>responseFreshness(h({"Date":new Date(now+10000).toUTCString()}),now),/SOURCE_CLOCK_SKEW/);
+});
+test("Browser transport status is independent of historical REST failure",()=>{
+ const now=Date.UTC(2030,0,1);
+ const absent=browserTransportHealth(null,null,now);
+ assert.equal(absent.collectorStatus,"NO_RECEIPTS");
+ assert.equal(absent.upstreamAccess,"UNVERIFIED");
+ assert.equal(absent.detectorEnabled,false);
+ const last={accepted_ms:now-1000,source_date_ms:now-1000};
+ assert.equal(browserTransportHealth(last,{receipts:1,days:1},now).collectorStatus,"SHADOW_RECEIVING");
+ assert.equal(browserTransportHealth({...last,accepted_ms:now-121000},null,now).collectorStatus,"STALE_RECEIPT");
+ assert.equal(browserTransportHealth({...last,source_date_ms:now-121000},null,now).collectorStatus,"STALE_SOURCE");
 });
 console.log(JSON.stringify({status:"PASS",testCount:tests.length,tests,db:":memory:",networkRequests:0},null,2));
 db.close();
