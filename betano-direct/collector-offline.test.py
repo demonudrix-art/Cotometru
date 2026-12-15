@@ -41,10 +41,26 @@ class CollectorTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.dict(os.environ, self.env, clear=True))
         self.stack.enter_context(patch.object(collector, "scheduled_days", return_value=iter([1797292800000])))
-        self.stack.enter_context(patch.object(collector, "sync_playwright"))
-        collector.sync_playwright.return_value.__enter__.return_value = self.engine
+        self.stack.enter_context(patch.dict(sys.modules, {"playwright": types.ModuleType("playwright"), "playwright.sync_api": fake}))
+        self.stack.enter_context(patch.object(sys, "argv", ["collector"]))
+        self.stack.enter_context(patch.object(fake, "sync_playwright"))
+        fake.sync_playwright.return_value.__enter__.return_value = self.engine
         self.stack.enter_context(patch.object(collector.urllib.request, "build_opener", return_value=self.client))
         self.stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+
+    def test_check_config_no_network(self):
+        with patch.object(sys, "argv", ["collector", "--check-config"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            collector.main()
+        self.assertEqual(json.loads(out.getvalue())["status"], "CONFIG_VALID")
+        self.assertFalse(json.loads(out.getvalue())["networkTested"])
+        fake.sync_playwright.assert_not_called()
+        self.client.open.assert_not_called()
+
+    def test_missing_source(self):
+        os.environ.pop("BETANO_APPROVED_CALENDAR_URL")
+        with self.assertRaisesRegex(ValueError, "CONFIG_MISSING: BETANO_APPROVED_CALENDAR_URL"):
+            collector.main()
+        fake.sync_playwright.assert_not_called()
 
     def test_delivery_envelope(self):
         collector.main()
@@ -75,7 +91,7 @@ class CollectorTests(unittest.TestCase):
         os.environ.pop("BETANO_AUTOMATION_APPROVED")
         with self.assertRaisesRegex(RuntimeError, "AUTOMATION_NOT_CONFIGURED"):
             collector.main()
-        collector.sync_playwright.assert_not_called()
+        fake.sync_playwright.assert_not_called()
 
     def test_non_json_stops(self):
         self.response.headers = {"content-type":"text/html"}
