@@ -97,11 +97,13 @@ async function collect(env){
     for(let j=0;j<rows.length;j+=15){let batch=[],quoteIdx=[];for(let e of rows.slice(j,j+15)){let a=ingestStatements(db,e,t,run,date,age);if(a.idx>=0)quoteIdx.push(batch.length+a.idx);batch.push(...a.a);}
      if(batch.length){let results=await db.batch(batch);changed+=quoteIdx.reduce((n,k)=>n+Number(results[k]?.meta?.changes||0),0);}
     }
+    await stmt(db,"UPDATE betano_market_state SET observed_ms=?,state='NOT_OBSERVED',reason='ABSENT_FROM_SUCCESSFUL_CALENDAR' WHERE kickoff_ms>=? AND kickoff_ms<? AND kickoff_ms>? AND kickoff_ms<=? AND observed_ms<?",t,day,day+86400000,t,t+HORIZON,t).run();
     pages++;
    }catch(e){err.push(String(e?.message||e).slice(0,100));}
   }
  }catch(e){err.push(String(e?.message||e).slice(0,100));}
  finally{
+  changed=Number((await stmt(db,"SELECT COUNT(*) n FROM betano_quotes WHERE run_id=?",run).first())?.n||0);
   let status=blocked?(pages?"PARTIAL":"BLOCKED"):err.length?(pages?"PARTIAL":"ERROR"):pages===3&&valid>0?"OK":"PARTIAL";
   await stmt(db,"UPDATE betano_runs SET completed_ms=?,status=?,pages_ok=?,events_seen=?,quotes_valid=?,quotes_changed=?,cache_age_sec=?,error=? WHERE run_id=?",Date.now(),status,pages,seen,valid,changed,maxAge,err.join("|")||null,run).run();
   await stmt(db,"UPDATE betano_meta SET value='0' WHERE key='lease_until' AND value=?",String(expiry)).run();
