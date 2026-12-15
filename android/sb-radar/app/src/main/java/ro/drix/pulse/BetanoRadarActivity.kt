@@ -54,7 +54,7 @@ internal suspend fun betanoRead(path:String,token:String):JSONObject {
                     // Keep legacy archived observations; the distinct CZ IDs never enter the legacy detector.
                     val all=org.json.JSONArray()
                     for(src in listOf(primary?.optJSONArray("points"),alt.optJSONArray("points"))){
-                        if(src!=null)for(i in 0 until src.length()){val p=src.optJSONObject(i)?:continue;p.put("archive_only",true);p.put("alert_eligible",false);all.put(p)}
+                        if(src!=null)for(i in 0 until src.length()){val p=src.optJSONObject(i)?:continue;if(p.optString("source")!="TIPBOT")p.put("archive_only",true);p.put("alert_eligible",false);all.put(p)}
                     }
                     alt.put("points",all)
                     alt.put("total",all.length())

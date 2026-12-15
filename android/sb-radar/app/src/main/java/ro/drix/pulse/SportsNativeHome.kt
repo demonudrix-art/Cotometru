@@ -2019,7 +2019,7 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
         }else{
             item{Column(Modifier.padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=25.sp,fontWeight=FontWeight.Bold,color=White)
-                Text("Betano · "+if(overview?.txt("source")=="TIPBOT")"CZ · TipBot · observații, fără alerte" else if(page=="top3")"TotalCorner · oferte eligibile" else "Detector −50% / +100% · inversare",fontSize=11.sp,color=Soft)
+                Text("Betano · "+if(overview?.txt("source")=="TIPBOT")"CZ · TipBot · observații și simulări virtuale" else if(page=="top3")"TotalCorner · oferte eligibile" else "Detector −50% / +100% · inversare",fontSize=11.sp,color=Soft)
             }}
             item{Segments(listOf("Top 3","Cutremur Extrem"),if(page=="top3")"Top 3" else "Cutremur Extrem"){page=if(it=="Top 3")"top3" else "extrem"}}
             if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
@@ -2050,12 +2050,12 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 if(tab!="Arhivă")item{ExtremeRadarPlot(activePoints,tickets,{navigate(it)})}
                 if(tab!="Arhivă"&&tickets.isNotEmpty()){
                     item{SectionTitle("Bilete simulate",tickets.size.toString()+" · registru virtual")}
-                    items(tickets,key={"betano-ticket:"+identity(it)}){r->VirtualReceipt(r,null,"CUTREMUR EXTREM · BETANO",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status"),compact=true,allowSuperbet=false){navigate(eventLink(r))}}
+                    items(tickets,key={"betano-ticket:"+identity(it)}){r->VirtualReceipt(r,null,if(r.txt("source")=="TIPBOT")"OBSERVAȚIE EXTREM · BETANO CZ" else "CUTREMUR EXTREM · BETANO",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status"),compact=true,allowSuperbet=false){navigate(eventLink(r))}}
                 }
                 if(points.isEmpty())item{PanelCard{Text("Niciun meci în această secțiune",color=Soft,fontSize=13.sp)}}
                 if(points.isNotEmpty())item{CompactMatchPager(points.take(3),"Detecții Betano"){r->OriginalSportCard(r){navigate(it)}}}
                 if(points.size>3)items(points.drop(3),key={identity(it)}){r->OriginalSportCard(r){navigate(it)}}
-                if(overview?.optBoolean("alerts_enabled")!=true)item{Text("Alerte și simulări neactivate · feed de producție neconfirmat",fontSize=11.sp,color=Soft)}
+                if(overview?.txt("source")=="TIPBOT")item{Text("Notificări observaționale · 40 lei virtuali · fără miză reală sau cote live garantate",fontSize=11.sp,color=Soft)}else if(overview?.optBoolean("alerts_enabled")!=true)item{Text("Alerte și simulări neactivate · feed de producție neconfirmat",fontSize=11.sp,color=Soft)}
             }
         }
     }

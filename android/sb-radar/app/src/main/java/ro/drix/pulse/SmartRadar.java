@@ -240,7 +240,7 @@ final class SmartRadar {
      states.add(s);
    }
    int own=states.size();
-   List<State> external=externalStates(c);states.addAll(external);
+   List<State> external=externalStates(c);states.addAll(external);states.addAll(BetanoDiagnostic.states(c,false));
    // Widget shows live observations first, then scheduled observations and only upcoming ranking entries.
    states.sort(Comparator.comparingInt((State s)->"LIVE".equals(s.mode)?0:"SCHEDULED".equals(s.mode)?1:2));
    Set<String> existing=new HashSet<>();for(State x:states)existing.add(x.id);
@@ -252,10 +252,11 @@ final class SmartRadar {
        State x=topState(c,i);if(!x.id.isEmpty()&&existing.add(x.id)){states.add(x);added++;}
      }
    }
+   for(State x:BetanoDiagnostic.states(c,true))if(existing.add(x.id))states.add(x);
    if(states.isEmpty()){
      State idle=new State();idle.mode="IDLE";idle.title="SB RADAR · MONITORIZARE";idle.fixture="Niciun meci activ";idle.value="—";idle.valueLabel="";idle.stamp="";idle.detail=fresh?"Monitorizare internă activă":"Sincronizare în așteptare";states.add(idle);
    }
-   for(State x:states){if(!"external".equals(x.section))x.contextLine=(fresh&&own>0?"Extrem "+own:"")+(!external.isEmpty()?(fresh&&own>0?" · ":"")+"Extern "+external.size():"");if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":"SCHEDULED".equals(x.mode)?"Start":"Stare";}
+   for(State x:states){if(!"external".equals(x.section)&&!"betano".equals(x.section))x.contextLine=(fresh&&own>0?"Extrem "+own:"")+(!external.isEmpty()?(fresh&&own>0?" · ":"")+"Extern "+external.size():"");if(x.valueLabel.isEmpty())x.valueLabel="LIVE".equals(x.mode)?"Scor":"SCHEDULED".equals(x.mode)?"Start":"Stare";}
    return states;
  }
  static State current(Context c){

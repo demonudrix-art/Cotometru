@@ -17,7 +17,8 @@ final class BetanoNotifier {
   last=now;Context c=ctx.getApplicationContext();
   new Thread(()->{
    try{
-    String token=MainActivity.token(c);if(token==null||token.isEmpty())return;
+    String token=MainActivity.token(c);if(token==null||token.isEmpty()){BetanoDiagnostic.clear(c);return;}
+    BetanoDiagnostic.poll(c,token);
     JSONObject root=new JSONObject(MainActivity.readHttp("https://betano-radar-mobile-v1.drix-beast-xray.workers.dev/mobile/v1/overview",token,null));
     if(!"TOTALCORNER".equals(root.optString("source"))||!"Betano".equals(root.optString("operator"))||!root.optBoolean("alerts_enabled"))return;
     JSONArray points=root.optJSONArray("points");if(points==null)return;

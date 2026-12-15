@@ -61,8 +61,8 @@ public class SportsMatchWidget extends AppWidgetProvider{
    RemoteViews v=new RemoteViews(c.getPackageName(),compact?R.layout.sports_widget_compact_card:R.layout.sports_widget_score_card);
    boolean live="LIVE".equals(s.mode),dna="dna".equals(s.section),scheduled="SCHEDULED".equals(s.mode),hasTicket=!s.ticketLine.isEmpty();
    // The child layout owns the translucent contrast surface.
-   boolean external="external".equals(s.section);
-   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff8df5cb:finalLoss?0xffffa9b4:external?0xff75d4fb:live?0xffa4efcf:scheduled?0xffffdfaa:0xfff0f7ff;
+   boolean external="external".equals(s.section),betano="betano".equals(s.section);
+   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff8df5cb:finalLoss?0xffffa9b4:external?0xff75d4fb:betano?0xffff7900:live?0xffa4efcf:scheduled?0xffffdfaa:0xfff0f7ff;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
    v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
@@ -83,7 +83,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    if(external){
      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
      open=PendingIntent.getActivity(c,0x5E000000|(s.id.hashCode()&0x00ffffff),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-   }else open=RadarSurface.open(c,s.section,s.id);
+   }else if(betano)open=BetanoDiagnostic.open(c,s.id,0x5F000000|(s.id.hashCode()&0xffffff));else open=RadarSurface.open(c,s.section,s.id);
    v.setOnClickPendingIntent(R.id.score_card,open);if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));return v;
  }
  private static void render(Context c,AppWidgetManager m,int id){
