@@ -130,7 +130,7 @@ async function readOnly(req,env){
  let h=await db.prepare("SELECT * FROM betano_feed_health_v1").first();
  let base={source:SOURCE,mode:"SHADOW",health:h||{status:"MISSING"},alertsEnabled:false};
  let data;
- if(p==="/v1/status")data={...base,summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n};
+ if(p==="/v1/status")data={...base,readiness:await db.prepare("SELECT * FROM betano_release_readiness_v1").first(),summary:await db.prepare("SELECT * FROM betano_financial_summary").first(),fixtureCount:(await db.prepare("SELECT COUNT(*) n FROM betano_fixture").first()).n};
  else if(p==="/v1/top3")data={...base,items:await result(db.prepare("SELECT * FROM betano_rank_live_v1"))};
  else if(p==="/v1/radar")data={...base,items:await result(db.prepare("SELECT d.*,f.home,f.away,f.league,t.status ticket_status,t.odds,t.stake_bani,t.payout_bani FROM betano_detections d JOIN betano_fixture f USING(event_id,kickoff_ms) JOIN betano_virtual_tickets t USING(event_id,kickoff_ms) ORDER BY d.detected_ms DESC LIMIT 100"))};
  else if(p==="/v1/match"){
