@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS tc_betano_hits(event_id TEXT NOT NULL,kickoff_raw TEXT NOT NULL,hit_raw TEXT NOT NULL,selection TEXT NOT NULL CHECK(selection IN ('1','2')),drop_pct REAL NOT NULL,rise_pct REAL NOT NULL,o1 REAL NOT NULL,ox REAL NOT NULL,o2 REAL NOT NULL,p1 REAL NOT NULL,px REAL NOT NULL,p2 REAL NOT NULL,observed_utc TEXT NOT NULL,PRIMARY KEY(event_id,kickoff_raw));
+CREATE VIEW IF NOT EXISTS tc_betano_first_hit_v1 AS
+WITH firsts AS (SELECT event_id,kickoff_raw,min(source_time_raw) first_raw FROM tc_betano_quotes WHERE closed=0 GROUP BY event_id,kickoff_raw),
+orig AS (SELECT q.* FROM tc_betano_quotes q JOIN firsts f ON q.event_id=f.event_id AND q.kickoff_raw=f.kickoff_raw AND q.source_time_raw=f.first_raw),
+calc AS (SELECT q.event_id,q.kickoff_raw,q.source_time_raw hit_raw,q.received_utc observed_utc,CASE WHEN o.o1>o.o2 THEN '1' ELSE '2' END selection,CASE WHEN o.o1>o.o2 THEN 100*(1-q.o1/o.o1) ELSE 100*(1-q.o2/o.o2) END drop_pct,CASE WHEN o.o1>o.o2 THEN 100*(q.o2/o.o2-1) ELSE 100*(q.o1/o.o1-1) END rise_pct,o.o1,o.ox,o.o2,q.o1 p1,q.ox px,q.o2 p2
+FROM tc_betano_quotes q JOIN orig o USING(event_id,kickoff_raw) WHERE q.closed=0 AND q.source_time_raw>o.source_time_raw AND q.source_time_raw<q.kickoff_raw AND ((o.o1>o.o2 AND q.o1<q.o2) OR (o.o2>o.o1 AND q.o2<q.o1))),
+hits AS (SELECT *,row_number() OVER(PARTITION BY event_id,kickoff_raw ORDER BY hit_raw) rn FROM calc WHERE drop_pct>=50 AND rise_pct>=100)
+SELECT event_id,kickoff_raw,hit_raw,selection,drop_pct,rise_pct,o1,ox,o2,p1,px,p2,observed_utc FROM hits WHERE rn=1;
+INSERT OR IGNORE INTO tc_betano_hits SELECT * FROM tc_betano_first_hit_v1;
