@@ -1,4 +1,4 @@
-// Isolated Betano CZ feed diagnostic. Never writes to production odds or emits alerts.
+// Independent Betano CZ observational collector. No direct Betano RO verification or real wagers.
 const URL="https://tipbot.cz/api/matches";
 const HEALTH="betano_tipbot_shadow_health_v1";
 const QUOTES="betano_tipbot_shadow_quotes_v1";
@@ -34,8 +34,9 @@ async function run(env,owner){
  const first=previous?.first_utc||stamp;
  const control=await db.prepare("SELECT enabled FROM betano_tipbot_control_v3 WHERE id=1").first();
  if(!control?.enabled)return {status:"DISABLED"};
+ const operational=!!(await db.prepare("SELECT enabled FROM betano_tipbot_operational_v1 WHERE id=1").first())?.enabled;
  if((previous?.backoff_until||0)>now)return {status:"BACKOFF"};
- const health=async(status,detail,backoff=0)=>{if(status!=="SHADOW_ONLY"){await db.prepare("INSERT INTO "+POLL+" (id,last_attempt_utc,status,detail) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET last_attempt_utc=excluded.last_attempt_utc,status=excluded.status,detail=excluded.detail").bind(stamp,status,JSON.stringify(detail)).run();}await db.prepare("INSERT INTO "+HEALTH+" VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,detail=excluded.detail,backoff_until=excluded.backoff_until").bind(stamp,status,JSON.stringify(detail),backoff,first).run();return {status,...detail};};
+ const health=async(status,detail,backoff=0)=>{if(status!=="SHADOW_ONLY"&&status!=="OPERATIONAL_CZ"){await db.prepare("INSERT INTO "+POLL+" (id,last_attempt_utc,status,detail) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET last_attempt_utc=excluded.last_attempt_utc,status=excluded.status,detail=excluded.detail").bind(stamp,status,JSON.stringify(detail)).run();}await db.prepare("INSERT INTO "+HEALTH+" VALUES(1,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,detail=excluded.detail,backoff_until=excluded.backoff_until").bind(stamp,status,JSON.stringify(detail),backoff,first).run();return {status,...detail};};
  let requestStart=0,fetchMs=null,intervalMs=null,endpoint="NONE";
  try{
   const runtime=await db.prepare("SELECT * FROM "+FAST+" WHERE id=1 AND owner=?").bind(owner).first();
@@ -125,9 +126,9 @@ async function run(env,owner){
   detail.detector_coverage=detectorCoverage;
   const hit=await db.prepare("INSERT OR IGNORE INTO betano_tipbot_detector_hits_v1(event_id,kickoff_utc,home,away,origin_utc,detected_utc,source_utc,opening1,openingx,opening2,p1,px,p2,drop_pct,rise_pct) SELECT event_id,kickoff_utc,home,away,origin_utc,last_seen_utc,source_utc,opening1,openingx,opening2,p1,px,p2,drop_pct,rise_pct FROM betano_tipbot_detector_v1 WHERE extreme_shadow=1 AND last_change_observed_utc=last_seen_utc").run();
   detail.shadow_hits_new=hit.meta?.changes||0;
-  detail.alerts_enabled=false;
+  detail.alerts_enabled=operational;detail.operational_mode=operational?"OPERATIONAL_CZ":"SHADOW_ONLY";
   detail.process_ms=Date.now()-processingStart;detail.elapsed_ms=Date.now()-requestStart;
-  return health("SHADOW_ONLY",detail,scopeBackoff);
+  return health(operational?"OPERATIONAL_CZ":"SHADOW_ONLY",detail,scopeBackoff);
  }catch(e){return health("FETCH_OR_PARSE_ERROR",{message:String(e.message||e).slice(0,120),endpoint,request_ms:requestStart,interval_ms:intervalMs,fetch_ms:fetchMs},Date.now()+300000)}
 }
 async function cycle(env){
@@ -142,10 +143,10 @@ async function cycle(env){
     await db.prepare("INSERT OR REPLACE INTO "+SAMPLES+" VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(Math.floor(r.request_ms/INTERVAL)%720,new Date(r.request_ms).toISOString(),r.request_ms,r.interval_ms??null,r.endpoint||"NONE",r.status,r.fetch_ms??null,r.process_ms??null,r.elapsed_ms??null,r.matches??null,r.changed??null,r.detector_coverage?.eligible??null,r.minAgeSec??null,r.maxAgeSec??null).run();
    }
    console.log(JSON.stringify(r));
-   if(r.status!=="SHADOW_ONLY")break;
+   if(r.status!=="SHADOW_ONLY"&&r.status!=="OPERATIONAL_CZ")break;
    if(Date.now()+INTERVAL>=deadline)break;
    await wait((r.request_ms||Date.now())+INTERVAL-Date.now());
   }
  }finally{await db.prepare("UPDATE "+FAST+" SET owner='',lease_until=0 WHERE id=1 AND owner=?").bind(owner).run();}
 }
-export default {async scheduled(event,env,ctx){ctx.waitUntil(cycle(env))},async fetch(){return Response.json({status:"SHADOW_ONLY",note:"No public data or trigger."})}};
+export default {async scheduled(event,env,ctx){ctx.waitUntil(cycle(env))},async fetch(){return Response.json({status:"AUTHENTICATED_MOBILE_ONLY",note:"No public data or trigger."})}};
