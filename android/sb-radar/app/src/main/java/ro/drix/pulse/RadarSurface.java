@@ -16,7 +16,7 @@ final class RadarSurface{
  static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
  static boolean enabled(Context c){
    SharedPreferences p=prefs(c);
-   return p.getBoolean("enabled",false)&&p.getLong("sessionUntil",0)>System.currentTimeMillis();
+   return false;
  }
  static boolean transparent(Context c){return prefs(c).getBoolean("transparent",true);}
  static void setTransparent(Context c,boolean v){prefs(c).edit().putBoolean("transparent",v).apply();SportsMatchWidget.refresh(c);}
@@ -47,6 +47,7 @@ final class RadarSurface{
    }
  }
  static synchronized void setEnabled(Context c,boolean v){
+   v=false;
    prefs(c).edit().putBoolean("enabled",v).putLong("sessionUntil",v?System.currentTimeMillis()+7200000L:0L).apply();
    NotificationManager n=c.getSystemService(NotificationManager.class);
    if(n!=null){n.cancel(SportsLive.ID);if(!v)n.cancel(ID);}

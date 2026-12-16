@@ -47,12 +47,12 @@ public class SportsMatchWidget extends AppWidgetProvider{
    for(int i=0;i<8;i++){double angle=i*Math.PI/4;canvas.drawLine(center,center,center+(float)Math.cos(angle)*outer,center+(float)Math.sin(angle)*outer,paint);}
    paint.setStyle(Paint.Style.FILL);paint.setColor(0xff75d4fb);canvas.drawCircle(center,center,4,paint);
    for(SmartRadar.State s:states){
-     if(!s.section.startsWith("direct-extrem-")||s.radarHit<=0||!Double.isFinite(s.radarDrop)||s.radarDrop<0||!Double.isFinite(s.radarRise)||s.radarRise<0)continue;
+     if(s.title.startsWith("TOP ")||s.radarHit<=0||!Double.isFinite(s.radarDrop)||s.radarDrop<0||!Double.isFinite(s.radarRise)||s.radarRise<0)continue;
      java.time.ZonedDateTime t=java.time.Instant.ofEpochMilli(s.radarHit).atZone(java.time.ZoneId.of("Europe/Bucharest"));
      double angle=(t.getHour()+t.getMinute()/60.0)*Math.PI/12-Math.PI/2;
      float r=(float)Math.min(1,s.radarDrop/100)*outer;
      float px=center+r*(float)Math.cos(angle),py=center+r*(float)Math.sin(angle);
-     paint.setColor(0x4475d4fb);canvas.drawCircle(px,py,12,paint);paint.setColor(0xff75d4fb);canvas.drawCircle(px,py,5,paint);
+     int tint=s.section.endsWith("nesine")?0xffffd000:s.section.endsWith("elitbet")?0xffa0c040:0xffff3449;paint.setColor((tint&0x00ffffff)|0x44000000);canvas.drawCircle(px,py,12,paint);paint.setColor(tint);canvas.drawCircle(px,py,5,paint);
    }
    return bitmap;
  }
@@ -99,7 +99,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    if(radar){
      boolean extFresh=DirectRadarNotifier.fresh(c);
      int live=0,external=0,internal=0,top=0;for(SmartRadar.State s:states){if("LIVE".equals(s.mode))live++;if(s.title.startsWith("TOP "))top++;else if(s.section.startsWith("direct-extrem-"))external++;else if(!"IDLE".equals(s.mode))internal++;}
-     v.setImageViewBitmap(R.id.widget_radar_image,miniRadar(extFresh?states:Collections.emptyList()));
+     v.setImageViewBitmap(R.id.widget_radar_image,miniRadar(states));
      v.setTextViewText(R.id.widget_radar_count,extFresh?external+" directe · "+internal+" intern":"Directe · date neconfirmate");
      v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"REST "+SmartRadar.clock(DirectRadarNotifier.cachedAt(c)):"Sincronizare"));
      v.setOnClickPendingIntent(R.id.widget_radar_header,RadarSurface.open(c,"extrem",""));
