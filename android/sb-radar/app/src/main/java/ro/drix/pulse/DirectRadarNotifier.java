@@ -145,7 +145,7 @@ final class DirectRadarNotifier {
       if(q1>1&&q2>1&&o1>1&&o2>1){x.homeOdds=String.format(Locale.ROOT,"%.2f",q1);x.awayOdds=String.format(Locale.ROOT,"%.2f",q2);x.homeMetric=String.format(Locale.ROOT,"%+.1f%%",100*(q1/o1-1));x.awayMetric=String.format(Locale.ROOT,"%+.1f%%",100*(q2/o2-1));}
      }
      x.contextLine="REST · identitate verificată";
-     if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Virtual · "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · 50 lei";
+     if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Bilet simulat · "+("HOME".equals(text(r,"side"))?"1":"2")+" @ "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · "+r.optInt("stake_lei")+" lei";
       JSONObject l=r.optJSONObject("live");JSONArray score=l==null?null:l.optJSONArray("score");long t=l==null?0:l.optLong("observed_ms");
       boolean validLive=l!=null&&score!=null&&score.length()==2&&t>=ko&&t<=now+10000L&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&"Superbet matched live".equals(text(l,"source"))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"));
       if(cacheFresh&&validLive&&SmartRadar.recent(t,120000L)){
