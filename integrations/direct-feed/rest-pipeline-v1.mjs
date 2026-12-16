@@ -18,7 +18,7 @@ function seriesCheck(history,row,link,now){
   if(!first)first={received_ms:entry.received_ms,odds:q};
   const i=first.odds[0]>first.odds[2]?0:first.odds[2]>first.odds[0]?2:-1;
   let drop=0,rise=0,progress=0,inverted=false;
-  if(i>=0){const j=2-i;drop=100*(1-q[i]/first.odds[i]);rise=100*(q[j]/first.odds[j]-1);inverted=q[i]<q[j];progress=Math.max(0,Math.min(100,drop*2,rise));if(!inverted)progress=Math.min(progress,99.999);}
+  if(i>=0){const j=2-i;drop=100*(1-q[i]/first.odds[i]);rise=100*(q[j]/first.odds[j]-1);inverted=q[i]<q[j];progress=inverted?Math.max(0,Math.min(drop*2,rise)):0;}
   last={received_ms:entry.received_ms,odds:q,drop,rise,progress,inverted,side:i===0?'HOME':i===2?'AWAY':null};
   if(!hit&&i>=0&&q[i]<=first.odds[i]*0.5&&q[2-i]>=first.odds[2-i]*2&&inverted)hit={...last,first_odds:first.odds,first_seen_ms:first.received_ms,stake_lei:50,odds_at_detection:q[i]};
  }
@@ -57,10 +57,10 @@ async function syncDirectRest(env){
   for(let i=0;i<unique.length;i+=20){
    const statements=[];
    for(const {row,link,series,p} of unique.slice(i,i+20)){
-    const payload={transport:'REST_SNAPSHOT',identity_method:link.method,league:p.league||null,country:p.country||p.countryCode||null,first_odds:series.first.odds,first_seen_ms:series.first.received_ms,odds:series.last.odds,drop:series.last.drop,rise:series.last.rise,progress:series.last.progress,inverted:series.last.inverted,side:series.last.side,observed_ms:control.received_ms};
+    const payload={transport:'REST_SNAPSHOT',identity_method:link.method,kickoff_raw:row.kickoff_raw,league:p.league||null,country:p.country||p.countryCode||null,first_odds:series.first.odds,first_seen_ms:series.first.received_ms,odds:series.last.odds,drop:series.last.drop,rise:series.last.rise,progress:series.last.progress,inverted:series.last.inverted,side:series.last.side,observed_ms:control.received_ms};
     statements.push(db.prepare("INSERT INTO direct_rest_current_v1 VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(source,event_id,kickoff_ms) DO UPDATE SET observed_ms=excluded.observed_ms,changed_ms=excluded.changed_ms,payload_json=excluded.payload_json WHERE excluded.observed_ms>direct_rest_current_v1.observed_ms AND excluded.changed_ms>=direct_rest_current_v1.changed_ms AND excluded.market_id=direct_rest_current_v1.market_id AND excluded.sb_event_id=direct_rest_current_v1.sb_event_id AND excluded.home=direct_rest_current_v1.home AND excluded.away=direct_rest_current_v1.away AND excluded.baseline_ms=direct_rest_current_v1.baseline_ms").bind(source,row.event_id,row.market_id,link.kickoff,link.id,row.home,row.away,series.first.received_ms,control.received_ms,series.last.received_ms,JSON.stringify(payload)));
     if(series.hit){
-     const hit={...series.hit,transport:'REST_SNAPSHOT',identity_method:link.method,league:p.league||null};
+     const hit={...series.hit,transport:'REST_SNAPSHOT',identity_method:link.method,kickoff_raw:row.kickoff_raw,league:p.league||null};
      statements.push(db.prepare("INSERT OR IGNORE INTO direct_rest_hits_v1(source,event_id,market_id,kickoff_ms,sb_event_id,detected_ms,home,away,payload_json) SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM direct_rest_current_v1 WHERE source=? AND event_id=? AND kickoff_ms=? AND market_id=? AND sb_event_id=? AND observed_ms=? AND baseline_ms=?)").bind(source,row.event_id,row.market_id,link.kickoff,link.id,series.hit.received_ms,row.home,row.away,JSON.stringify(hit),source,row.event_id,link.kickoff,row.market_id,link.id,control.received_ms,series.first.received_ms));
     }
    }
@@ -83,28 +83,30 @@ async function restPipelineOverview(env){
  const state=(await db.prepare("SELECT source,observed_ms,processed_ms,status,detail_json FROM direct_rest_pipeline_state_v1 ORDER BY source").all()).results||[];
  const raw=(await db.prepare("SELECT r.* FROM direct_rest_current_v1 r JOIN direct_sources_v1 s USING(source) JOIN direct_collection_control_v1 c USING(source) JOIN direct_collection_observation_v1 o USING(source) JOIN direct_diagnostic_runs_v1 d USING(source) WHERE r.kickoff_ms>? AND r.kickoff_ms<=? AND r.observed_ms>=? AND s.permission_state='APPROVED' AND c.collector_enabled=1 AND d.status='REST_STAGING' AND (r.source='ELITBET' OR r.observed_ms=o.received_ms) ORDER BY r.observed_ms DESC LIMIT 300").bind(now,now+172800000,now-360000).all()).results||[];
  const hits=(await db.prepare("SELECT * FROM direct_rest_hits_v1 ORDER BY detected_ms DESC LIMIT 100").all()).results||[];
- const sb=(await env.DB.prepare("SELECT event_id,fixture,kickoff_utc,current1,currentx,current2,current_utc,confirmed_utc,o1,o2,side FROM sb_cutremur_rank_base_v3 WHERE julianday(kickoff_utc)>julianday('now') AND julianday(kickoff_utc)<=julianday('now','+2 days') LIMIT 3000").all()).results||[];
- const sbRank=sb.map(r=>({...r,progress:r.side==='HOME'?Math.max(0,Math.min(100,200*(1-r.current1/r.o1),100*(r.current2/r.o2-1))):Math.max(0,Math.min(100,200*(1-r.current2/r.o2),100*(r.current1/r.o1-1)))})).sort((a,b)=>b.progress-a.progress||Date.parse(a.kickoff_utc)-Date.parse(b.kickoff_utc)||a.event_id-b.event_id);
+ const sbRank=(await env.DB.prepare("SELECT event_id,fixture,kickoff_utc,current1,currentx,current2,current_utc,confirmed_utc,current_progress progress FROM sb_market_universe_current_v1 ORDER BY current_progress DESC,event_id LIMIT 3000").all()).results||[];
  const sbTop=new Map(sbRank.slice(0,3).map((r,i)=>[r.event_id,i+1]));
  const sources=['NESINE','ELITBET'].map(source=>{
-  const rows=raw.filter(r=>r.source===source).map(r=>({...JSON.parse(r.payload_json),source,event_id:r.event_id,market_id:r.market_id,sb_event_id:r.sb_event_id,home:r.home,away:r.away,kickoff_ms:r.kickoff_ms,last_change_ms:r.changed_ms})).sort((a,b)=>b.progress-a.progress||a.kickoff_ms-b.kickoff_ms||a.event_id.localeCompare(b.event_id));
+  const rows=raw.filter(r=>r.source===source).map(r=>{const p=JSON.parse(r.payload_json);return {...p,progress:p.inverted?Math.max(0,Math.min(p.drop*2,p.rise)):0,kickoff_raw:p.kickoff_raw||(source==='NESINE'?String(r.kickoff_ms):new Date(r.kickoff_ms).toISOString().replace(/\.000Z$/,'').replace(/Z$/,'')),source,event_id:r.event_id,market_id:r.market_id,sb_event_id:r.sb_event_id,home:r.home,away:r.away,kickoff_ms:r.kickoff_ms,last_change_ms:r.changed_ms};}).sort((a,b)=>b.progress-a.progress||Number(a.event_id)-Number(b.event_id));
   const top3=rows.slice(0,3).map((r,i)=>({...r,rank:i+1}));
   const det=hits.filter(r=>r.source===source).map(r=>({...JSON.parse(r.payload_json),source,event_id:r.event_id,market_id:r.market_id,sb_event_id:r.sb_event_id,kickoff_ms:r.kickoff_ms,detected_ms:r.detected_ms,home:r.home,away:r.away,settlement:r.settlement,settled_ms:r.settled_ms,result:r.result_json?JSON.parse(r.result_json):null,alert_eligible:r.settlement==='PENDING'&&r.kickoff_ms>now&&now-r.detected_ms>=0&&now-r.detected_ms<=360000&&rows.some(x=>x.event_id===r.event_id&&x.market_id===r.market_id&&x.kickoff_ms===r.kickoff_ms&&x.inverted&&x.drop>=50&&x.rise>=100)}));
   const h=state.find(x=>x.source===source);
   return {source,transport:'REST_SNAPSHOT',status:h?.status||'NOT_PROCESSED',last_processed_ms:h?.processed_ms||null,coverage:h?JSON.parse(h.detail_json):null,ranked_count:rows.length,top3,rows,detections:det};
  });
  const pairs=[];
- for(const a of sources)for(const r of a.top3){
+ const ids=new Map();
+ for(const a of sources)for(const r of a.rows)if(a.top3.some(t=>t.event_id===r.event_id)||sbTop.has(r.sb_event_id))ids.set(r.sb_event_id+'|'+r.kickoff_ms,r);
+ for(const r of ids.values()){
+  const providers=[];
+  for(const a of sources){
+   const q=a.rows.find(x=>x.sb_event_id===r.sb_event_id&&x.kickoff_ms===r.kickoff_ms);
+   if(q){const rank=a.top3.find(x=>x.event_id===q.event_id)?.rank??null;providers.push({source:a.source,rank,odds:q.odds,observed_ms:q.observed_ms});}
+  }
   const s=sbRank.find(x=>x.event_id===r.sb_event_id&&Date.parse(x.kickoff_utc)===r.kickoff_ms);
-  const other=sources.find(x=>x.source!==a.source)?.top3.find(x=>x.sb_event_id===r.sb_event_id&&x.kickoff_ms===r.kickoff_ms);
-  if(!s&&!other)continue;
-  const existing=pairs.find(x=>x.sb_event_id===r.sb_event_id&&x.kickoff_ms===r.kickoff_ms);
-  if(existing){if(!existing.providers.some(p=>p.source===r.source))existing.providers.push({source:r.source,rank:r.rank,odds:r.odds,observed_ms:r.observed_ms});continue;}
-  const providers=[{source:r.source,rank:r.rank,odds:r.odds,observed_ms:r.observed_ms}];
-  if(s)providers.push({source:'SUPERBET',rank:sbTop.get(s.event_id)||null,odds:[s.current1,s.currentx,s.current2],observed_ms:Date.parse(s.confirmed_utc)});
-  if(other)providers.push({source:other.source,rank:other.rank,odds:other.odds,observed_ms:other.observed_ms});
+  if(s)providers.unshift({source:'SUPERBET',rank:sbTop.get(s.event_id)||null,odds:[s.current1,s.currentx,s.current2],observed_ms:Date.parse(s.confirmed_utc)});
+  if(providers.length<2)continue;
   pairs.push({sb_event_id:r.sb_event_id,kickoff_ms:r.kickoff_ms,home:r.home,away:r.away,providers,common_top3:providers.filter(p=>p.rank!==null).length>=2});
  }
+ pairs.sort((a,b)=>Number(b.common_top3)-Number(a.common_top3)||a.kickoff_ms-b.kickoff_ms);
  return {ok:true,now_ms:now,push_verified:false,sources,pairs};
 }
 
