@@ -1,6 +1,6 @@
 import {parseNesineSnapshot,parseElitbetSnapshot} from './adapters-v1.mjs';
 const sources=['NESINE','ELITBET','CALIENTE'];
-async function getJSON(url,origin){const r=await fetch(url,{headers:{Accept:'application/json',Origin:origin},redirect:'error',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json();}
+async function getJSON(url,origin){const r=await fetch(url,{headers:{Accept:'application/json',Origin:origin},redirect:'manual',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json();}
 async function record(env,source,status,detail){await env.DB.prepare("INSERT INTO direct_diagnostic_runs_v1(source,checked_utc,status,detail_json) VALUES(?,?,?,?) ON CONFLICT(source) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,detail_json=excluded.detail_json").bind(source,new Date().toISOString(),status,JSON.stringify(detail)).run();}
 async function run(env,source){
 const permission=await env.DB.prepare("SELECT permission_state FROM direct_sources_v1 WHERE source=?").bind(source).first();
