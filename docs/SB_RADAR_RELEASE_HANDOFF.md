@@ -37,3 +37,13 @@ Last verified checkpoint: 2026-12-16.
 ## Update after each release
 
 Update the version, branch, build SHA, workflow run, artifact IDs, signed filename, file digest, certificate fingerprint, storage location (without private links or credentials), and runtime validation status. Preserve the previous working build and never overwrite it with an unverified artifact. Keep this handoff accessible on main even when development takes place on a feature branch.
+
+
+## RC108 progress checkpoint — 2026-12-16
+
+- Latest signed verified release remains RC107 / build 417 until RC108 is signed and verified.
+- RC108 build 418: branch feature/sb-radar-rc108-operator-parity; Android build commit a58ad217c9bc8f0a358de08afda8a4be0a85d83c; workflow run https://github.com/demonudrix-art/Cotometru/actions/runs/49769165926 (completed/success); unsigned artifact 16983458494, signer tool 16984781437.
+- Unsigned APK SHA-256: 034a76f2174cfe372759ad16eefc403672f128f6bd859e2a5bd71e87b295a07a; APK archive integrity OK. Not installable as a signed update. Original private signing key unavailable in this session; do not generate a replacement or claim signed delivery.
+- Android: operator-specific 2D/3D radar and sweep, native match pages, Home deduplication, Now Bar removal, stronger navigation transitions, separate operator widget counts, matched live and final score display, notification receipt outbox and Android heartbeat.
+- Cloudflare sb-radar-system-pulse-v1 production version 45dee21f-5731-4c95-9886-e4cc8c1a10ee; rollback d1a41408-488a-4963-b0cd-53d913a1b586. Exact deployed modules backed up in branch commit fc74c9cf2a547f287d27db97b39ee185f05a50e7 under workers/sb-radar-system-pulse/src/. Direct D1 tables direct_mobile_heartbeat_v1 and direct_rest_receipts_v1 created. Per-source guardians now report actual collection and REST detector age, coverage, overdue settlement, app heartbeat, posted receipts and PUSH separately. Live score is reconciled from exact matching Superbet ID and kickoff; no false score/settlement. Original extreme threshold preserved.
+- Production checked: both direct REST detectors active; identity coverage incomplete; no confirmed extreme hits or Android receipt yet; PUSH not validated. Superbet checked 220/220 valid quotes propagated, no equal-increment SSE/REST price mismatch, two identity conflicts isolated; guardian still DEGRADED. No physical-device RC108 test yet. Do not mark full end-to-end OK.
