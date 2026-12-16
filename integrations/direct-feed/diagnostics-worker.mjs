@@ -1,6 +1,6 @@
 import {parseNesineSnapshot,parseElitbetSnapshot} from './adapters-v1.mjs';
-import {collectCalienteHtml} from './caliente-html-v1.mjs';
-const sources=['NESINE','ELITBET','CALIENTE'];
+import {parseBwinSnapshot} from './bwin-adapter-v1.mjs';
+const sources=['NESINE','ELITBET','BWIN'];
 async function getJSON(url,origin){const r=await fetch(url,{headers:{Accept:'application/json',Origin:origin,...(new URL(url).hostname==='sport.oddstech.net'?{'x-platform-site':'ELBG','x-platform-channel':'Web'}:{})},redirect:'manual',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json();}
 async function record(env,source,status,detail){await env.DB.prepare("INSERT INTO direct_diagnostic_runs_v1(source,checked_utc,status,detail_json) VALUES(?,?,?,?) ON CONFLICT(source) DO UPDATE SET checked_utc=excluded.checked_utc,status=excluded.status,detail_json=excluded.detail_json").bind(source,new Date().toISOString(),status,JSON.stringify(detail)).run();}
 async function stage(env,rows){
@@ -39,12 +39,15 @@ const staged=await stage(env,rows);
 await env.DB.prepare("INSERT INTO direct_collection_cursor_v1 VALUES('ELITBET',?) ON CONFLICT(source) DO UPDATE SET offset=excluded.offset").bind(soccer.length?(offset+checked)%soccer.length:0).run();
 return record(env,source,'REST_STAGING',{staged,catalog_count:j.length,soccer_count:soccer.length,detail_checked:checked,detail_sample_count:rows.length,next_offset:soccer.length?(offset+checked)%soccer.length:0,sample:rows.slice(0,3),production:false});
 }
-if(source==='CALIENTE'){
-const r=await fetch('https://sports.caliente.mx/es_MX/Futbol',{headers:{Accept:'text/html'},redirect:'manual',signal:AbortSignal.timeout(12000)});
-const rows=await collectCalienteHtml(r,Date.now());
-if(!rows.length)throw Error('NO_VALID_HTML_PREMATCH_CANDIDATES');
+if(source==='BWIN'){
+const u=new URL('https://www.bwin.mx/es/sports/api/widget/widgetdata');
+for(const [k,v] of Object.entries({layoutSize:'Large',page:'SportLobby',sportId:'4',widgetId:'/mobilesports-v1.0/layout/layout_standards/modules/sportgrid',shouldIncludePayload:'true'}))u.searchParams.set(k,v);
+const res=await fetch(u,{headers:{Accept:'application/json','x-bwin-sports-api':'prod','sports-api-version':'SportsAPIv2'},redirect:'manual',signal:AbortSignal.timeout(12000)});
+if(!res.ok)throw Error('HTTP_'+res.status);
+const rows=parseBwinSnapshot(await res.json(),Date.now());
+if(!rows.length)throw Error('NO_VERIFIED_WIDGET_CANDIDATES');
 await stage(env,rows);
-return record(env,source,'HTML_STAGING',{count:rows.length,sample:rows.slice(0,3),production:false,push_prematch_verified:false});
+return record(env,source,'REST_WIDGET_STAGING',{count:rows.length,production:false,coverage:'SPORTGRID_ONLY',push_prematch_verified:false});
 }
 return record(env,source,'UNKNOWN_SOURCE',{production:false});
 }catch(e){return record(env,source,'ERROR',{error:String(e.message||e).slice(0,150),production:false});}}
