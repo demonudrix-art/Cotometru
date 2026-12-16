@@ -3,60 +3,16 @@ import android.app.PendingIntent;
 import android.appwidget.*;
 import android.content.*;
 import android.os.Bundle;
-import android.graphics.*;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.util.*;
 public class SportsMatchWidget extends AppWidgetProvider{
- private static final String PAGE="ro.drix.pulse.WIDGET_PAGE",STYLE="ro.drix.pulse.WIDGET_STYLE";
  private static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("sb_widget_pages_v2",Context.MODE_PRIVATE);}
  @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){refresh(c);}
  @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){render(c,m,id);}
  @Override public void onDeleted(Context c,int[] ids){for(int id:ids)prefs(c).edit().remove("page"+id).remove("style"+id).remove("active"+id).apply();}
- @Override public void onReceive(Context c,Intent i){
-   super.onReceive(c,i);
-   if(!PAGE.equals(i.getAction())&&!STYLE.equals(i.getAction()))return;
-   int id=i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,-1);AppWidgetManager m=AppWidgetManager.getInstance(c);
-   if(id<0||m.getAppWidgetInfo(id)==null)return;
-   if(STYLE.equals(i.getAction())){prefs(c).edit().putInt("style"+id,(prefs(c).getInt("style"+id,0)+1)%4).putInt("page"+id,0).apply();}
-   else{
-     int n=SmartRadar.widgetStates(c).size(),count=Math.max(1,capacity(c,m,id));int pages=Math.max(1,(n+count-1)/count);
-     prefs(c).edit().putInt("page"+id,Math.floorMod(prefs(c).getInt("page"+id,0)+i.getIntExtra("delta",1),pages)).apply();
-   }
-   render(c,m,id);
- }
  static void refresh(Context c){AppWidgetManager m=AppWidgetManager.getInstance(c);if(m==null)return;for(int id:m.getAppWidgetIds(new ComponentName(c,SportsMatchWidget.class)))render(c,m,id);}
  private static int height(AppWidgetManager m,int id){Bundle b=m.getAppWidgetOptions(id);return b.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,150);}
- private static int style(Context c,AppWidgetManager m,int id){int v=prefs(c).getInt("style"+id,0);if(v!=0)return v;int h=height(m,id);return h>=390?3:h>=200?2:1;}
- private static int capacity(Context c,AppWidgetManager m,int id){
-   int h=height(m,id),style=style(c,m,id),available=h-34-(style==3?94:0);
-   if(style==3&&available<88)return 0;
-   boolean ranksOnly=true;for(SmartRadar.State s:SmartRadar.widgetStates(c)){if(!s.title.startsWith("TOP ")){ranksOnly=false;break;}}
-   int perCard=ranksOnly?88:style==2?156:136;
-   return Math.max(1,Math.min(ranksOnly?6:3,available/perCard));
- }
- private static PendingIntent styleClick(Context c,int id){Intent i=new Intent(c,SportsMatchWidget.class).setAction(STYLE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id);return PendingIntent.getBroadcast(c,0x64000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
- private static PendingIntent openExternal(Context c,int id){Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/radar")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);return PendingIntent.getActivity(c,0x65000000|id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
- private static Bitmap miniRadar(List<SmartRadar.State> states){
-   Bitmap bitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888);
-   Canvas canvas=new Canvas(bitmap);Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);float center=128f,outer=108f;
-   paint.setStyle(Paint.Style.FILL);paint.setColor(0x50214965);canvas.drawCircle(center,center,outer,paint);
-   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);
-   for(int i=1;i<=4;i++){paint.setColor(i==2?0xffe6c482:0xcc83cbe9);canvas.drawCircle(center,center,outer*i/4f,paint);}
-   paint.setColor(0x9a81b8d2);
-   for(int i=0;i<8;i++){double angle=i*Math.PI/4;canvas.drawLine(center,center,center+(float)Math.cos(angle)*outer,center+(float)Math.sin(angle)*outer,paint);}
-   paint.setStyle(Paint.Style.FILL);paint.setColor(0xff75d4fb);canvas.drawCircle(center,center,4,paint);
-   for(SmartRadar.State s:states){
-     if(s.title.startsWith("TOP ")||s.radarHit<=0||!Double.isFinite(s.radarDrop)||s.radarDrop<0||!Double.isFinite(s.radarRise)||s.radarRise<0)continue;
-     java.time.ZonedDateTime t=java.time.Instant.ofEpochMilli(s.radarHit).atZone(java.time.ZoneId.of("Europe/Bucharest"));
-     double angle=(t.getHour()+t.getMinute()/60.0)*Math.PI/12-Math.PI/2;
-     float r=(float)Math.min(1,s.radarDrop/100)*outer;
-     float px=center+r*(float)Math.cos(angle),py=center+r*(float)Math.sin(angle);
-     int tint=s.section.endsWith("nesine")?0xffffd000:s.section.endsWith("elitbet")?0xffa0c040:0xffff3449;paint.setColor((tint&0x00ffffff)|0x44000000);canvas.drawCircle(px,py,12,paint);paint.setColor(tint);canvas.drawCircle(px,py,5,paint);
-   }
-   return bitmap;
- }
- private static PendingIntent arrow(Context c,int id,int delta){Intent i=new Intent(c,SportsMatchWidget.class).setAction(PAGE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("delta",delta);return PendingIntent.getBroadcast(c,id*31+delta,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static String[] teams(String f){String[] a=f.split("\\s*[·–—]\\s*|\\s+-\\s+",2);return a.length==2?a:new String[]{f,""};}
  private static String initials(String s){StringBuilder b=new StringBuilder();for(String t:s.trim().split("\\s+")){if(!t.isEmpty()&&b.length()<3)b.append(t.substring(0,1).toUpperCase(Locale.ROOT));}return b.length()==0?"—":b.toString();}
  private static RemoteViews card(Context c,SmartRadar.State s,boolean compact,boolean collection){
@@ -81,14 +37,14 @@ public class SportsMatchWidget extends AppWidgetProvider{
    String stats="Cornere "+s.corners;if(s.stats&&!"—".equals(s.shots)&&!"— – —".equals(s.shots))stats+="  ·  Șuturi "+s.shots;if(s.stats&&!"—".equals(s.onTarget)&&!"— – —".equals(s.onTarget))stats+="  ·  Pe poartă "+s.onTarget;
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
    v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,finalWin?0xff8df5cb:finalLoss?0xffffa9b4:hasTicket?0xffddf8e9:0xffe7eff8);
+   if(collection){v.setOnClickFillInIntent(R.id.score_card,matchIntent(s));return v;}
    PendingIntent open;
    if(s.section.startsWith("direct-")){open=DirectRadarNotifier.openState(c,s);}
    else if(external){
      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
      open=PendingIntent.getActivity(c,0x5E000000|(s.id.hashCode()&0x00ffffff),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    }else if(betano)open=BetanoDiagnostic.open(c,s.id,0x5F000000|(s.id.hashCode()&0xffffff));else open=RadarSurface.open(c,s.section,s.id);
-   if(collection){v.setOnClickFillInIntent(R.id.score_card,matchIntent(s));}
-   else{v.setOnClickPendingIntent(R.id.score_card,open);if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));}return v;
+   v.setOnClickPendingIntent(R.id.score_card,open);if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));return v;
  }
  // Collection clicks use the same event routes as RadarSurface and DirectRadarNotifier.
  private static Intent matchIntent(SmartRadar.State s){
@@ -118,6 +74,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    String n=s.title.replaceFirst("^TOP ([0-9]+).*$","$1");
    String time=s.stamp.replaceFirst(".*?([0-9]{2}:[0-9]{2}).*","$1");
    if(!time.matches("[0-9]{2}:[0-9]{2}"))time="—";
+   else if(s.stamp.startsWith("Azi "))time="Azi "+time;else if(s.stamp.startsWith("Mâine "))time="Mâi "+time;else if(s.stamp.matches("^[0-9]{2}\\.[0-9]{2} .*"))time=s.stamp.substring(0,5)+" "+time;
    v.setTextViewText(R.id.adaptive_rank_source,(p==1?"NES":p==2?"ELT":"SB")+" "+n+(s.stamp.contains("COMUN TOP 3")?" ↔":"")+"\n"+time);
    v.setTextColor(R.id.adaptive_rank_source,color);
    String[] names=teams(s.fixture);
