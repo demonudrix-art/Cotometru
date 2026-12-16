@@ -90,3 +90,9 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 - Source committed: feature/sb-radar-rc111-visual-parity, commit 4d234d6f4b3915ceb7081d9893fa73e62ef349d9, version 3.0.0-rc111-visual-parity / build 421. GitHub Actions run https://github.com/demonudrix-art/Cotometru/actions/runs/49778291020; last checked in progress. Do not mark signed or installable until artifact verification and original certificate signing. RC110 build 420 remains last verified signed release.
 - RC110 installation confirmed by owner screenshots at 12:40–12:41 RO: Nesine and ElitBet horizontal carousels and provider colors visible.
 - RC111 uses shared Top 3 current card for all three operators, compact expandable technical panel, separate receipt/confirmation and last quote change, separate 1X2 deltas. Preserves native detail navigation and Superbet graph/news/praguri. No backend/detector changes. Physical device test pending.
+
+
+### RC111 signed release verification
+- Build 421, version 3.0.0-rc111-visual-parity, CI run 49778291020 completed successfully. Unsigned artifact 16987453434; apksigner artifact 16987363721.
+- Signed APK: SB-Radar-RC111-build421-SIGNED.apk; 8,922,949 bytes; SHA-256 c748030bc176b5a7d4bfe247909bc4d04a0430c7776af8d60923f978e3a5148a.
+- Verified original certificate SHA-256 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; RSA 4096, v2/v3 signatures; all 186 non-META-INF entries exactly match unsigned CI APK. Temporary private signing material removed. RC110 retained for rollback. RC111 now latest verified signed release; physical-device visual inspection pending.
