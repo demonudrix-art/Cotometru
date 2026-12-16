@@ -1,0 +1,13 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+ android:layout_width="match_parent" android:layout_height="match_parent"
+ android:orientation="vertical" android:background="@android:color/transparent">
+ <TextView android:id="@+id/adaptive_header" android:layout_width="match_parent" android:layout_height="30dp"
+  android:gravity="center_vertical" android:paddingHorizontal="10dp" android:textColor="#FFFFFFFF"
+  android:textSize="12sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"
+  android:background="@drawable/widget_glass_pill" android:layout_marginBottom="3dp"/>
+ <ListView android:id="@+id/adaptive_list" android:layout_width="match_parent" android:layout_height="0dp"
+  android:layout_weight="1" android:divider="@android:color/transparent" android:dividerHeight="2dp"
+  android:scrollbars="vertical" android:overScrollMode="ifContentScrolls"/>
+ <LinearLayout android:id="@+id/adaptive_fallback" android:layout_width="match_parent" android:layout_height="wrap_content"
+  android:orientation="vertical" android:visibility="gone"/>
+</LinearLayout>
