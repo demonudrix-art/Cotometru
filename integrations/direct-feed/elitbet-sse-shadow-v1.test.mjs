@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {decodeOdd,verifiedRestSelection} from './elitbet-sse-shadow-v1.mjs';
+const t=1797420000000,seed={"event_id":"101","market_id":"201","kickoff_ms":1797420600000,"home":"Home","away":"Away","payload_json":"{\"transport\":\"REST_SNAPSHOT\",\"kickoff_raw\":\"2026-12-16T12:00:00\",\"odds\":[2.1,3.2,4]}"},ev={"id":101,"sportType":{"name":"Soccer"},"status":"Not started","isLive":false,"bettingAvailability":1,"originalHomeTeamName":"Home","originalAwayTeamName":"Away","dateOfMatch":"2026-12-16T12:00:00","activeMarkets":[{"marketTypeID":1,"previewType":2,"bettingAvailability":1,"eventID":101,"id":201,"marketSpecifications":"0-1","name":"Full Time Result"}],"activeOdds":[{"id":301,"marketID":201,"matchID":101,"bettingAvailability":1,"name":"1","value":2.2},{"id":302,"marketID":201,"matchID":101,"bettingAvailability":1,"name":"X","value":3.2},{"id":303,"marketID":201,"matchID":101,"bettingAvailability":1,"name":"2","value":4}]};
+const patch=decodeOdd({1:301,2:201,3:101,4:2.2,5:2,7:1},t);
+assert.equal(patch.price,2.2);
+assert.equal(decodeOdd({1:301,2:201,3:101,4:2.2,5:2,7:0},t),null);
+assert.equal(decodeOdd({1:301,2:201,3:101,4:"2.2",5:2,7:1},t),null);
+assert.equal(verifiedRestSelection(ev,seed,patch,t+1).restPrice,2.2);
+assert.equal(verifiedRestSelection({...ev,originalHomeTeamName:"Away",originalAwayTeamName:"Home"},seed,patch,t+1),null);
+assert.equal(verifiedRestSelection({...ev,dateOfMatch:"changed"},seed,patch,t+1),null);
+assert.equal(verifiedRestSelection({...ev,isLive:true},seed,patch,t+1),null);
+assert.equal(verifiedRestSelection(ev,seed,{...patch,selectionId:"999"},t+1),null);
+assert.equal(verifiedRestSelection(ev,seed,patch,t+700000),null);
+console.log('9 assertions passed');
