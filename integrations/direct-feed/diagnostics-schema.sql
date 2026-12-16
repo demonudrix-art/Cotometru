@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS direct_diagnostic_runs_v1(source TEXT PRIMARY KEY,checked_utc TEXT NOT NULL,status TEXT NOT NULL,detail_json TEXT NOT NULL CHECK(json_valid(detail_json))) STRICT;
