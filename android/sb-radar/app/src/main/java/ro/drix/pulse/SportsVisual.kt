@@ -48,7 +48,7 @@ internal object SportsVisual {
         Spacer(Modifier.weight(1f))
         Text("Fișa meciului",fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=SportsVisual.text)
         Spacer(Modifier.weight(1f))
-        TextButton(onClick=reload,modifier=Modifier.size(44.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=24.sp,color=SportsVisual.blue)}
+        TextButton(onClick=reload,modifier=Modifier.size(48.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=24.sp,color=SportsVisual.blue)}
     }
 }
 @Composable internal fun SportsTeamMark(name:String){
@@ -65,7 +65,7 @@ internal object SportsVisual {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(6.dp)){
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Box(Modifier.height(44.dp),contentAlignment=Alignment.Center){homeMark()}
-                Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(home,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
+                Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(home,fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
             }
             Column(Modifier.weight(1.05f).padding(top=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text(phase,fontSize=11.sp,fontWeight=FontWeight.Bold,color=if(live)SportsVisual.green else SportsVisual.text,textAlign=TextAlign.Center,maxLines=2)
@@ -74,7 +74,7 @@ internal object SportsVisual {
             }
             Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Box(Modifier.height(44.dp),contentAlignment=Alignment.Center){awayMark()}
-                Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(away,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
+                Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(away,fontSize=17.sp,lineHeight=21.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
             }
         }
         if(progress!=null)LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(4.dp),color=SportsVisual.green,trackColor=Color.White.copy(alpha=.16f))

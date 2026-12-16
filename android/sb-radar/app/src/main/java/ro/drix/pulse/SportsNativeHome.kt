@@ -241,28 +241,11 @@ object SportsNativeHome {
                             Text("Monitorizare sportivă",fontSize=12.sp,color=Color(0xFFC1D9D3))
                         }
                         Text(if(overview==null)"NECONFIRMAT" else if(overview!!.optBoolean("enabled"))"● Activ" else "Oprit",color=if(overview?.optBoolean("enabled")==true)Green else Soft,fontSize=10.sp)
-                        TextButton(onClick={revision++},modifier=Modifier.size(42.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=22.sp)}
+                        TextButton(onClick={revision++},modifier=Modifier.size(48.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=22.sp)}
                     }
                     Text(if(token.isBlank())"Autorizare necesară" else "Actualizare: "+clock(overview?.txt("now").orEmpty()),fontSize=10.sp,color=Soft)
                     if(error.isNotBlank())Text(error,color=Gold,fontSize=12.sp)
                     if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                        Feed("SSE",hItems.find{it.txt("key")=="sse"},Modifier.weight(1f),true)
-                        Feed("REST",hItems.find{it.txt("key")=="prematch"},Modifier.weight(1f),false)
-                    }
-                    Row(Modifier.fillMaxWidth().clip(R).sportsTap{pulseOpen=!pulseOpen}.padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
-                        Text("SYSTEM PULSE",fontSize=11.sp,color=Soft,fontWeight=FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
-                        Row(horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){hItems.take(12).forEach{item->Box(Modifier.size(5.dp,12.dp).clip(RoundedCornerShape(3.dp)).background(stateColor(item.txt("status"))))}}
-                        Spacer(Modifier.width(7.dp))
-                        Text(if(hItems.isEmpty())"—" else hItems.count{it.txt("status") !in listOf("ok","paused")}.let{if(it==0)"OK" else "$it atenționări"},fontSize=11.sp,color=Soft)
-                        Text(if(pulseOpen)" ⌃" else " ⌄",color=Soft)
-                    }
-                    AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
-                        PremiumHealthRows(hItems)}}
-                    NavCard("top3","Top 3 · Mișcări de cote","Superbet · Nesine · ElitBet",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
-                    DirectSneakPeek(directRoot,directError,navigate,selectPage)
-                    SneakResearchLab(directRoot?.optJSONObject("research"),directError)
                     SectionTitle("Cutremur Extrem","3 operatori")
                     val sbPending=overview?.number("pending")?.toInt()
                     PremiumRadarEntry("Superbet",if(sbPending!=null)sbPending.toString()+" active · detector original" else "Detector original · 1X2",if(overview==null)"Stare neconfirmată" else if(overview!!.optBoolean("enabled"))"Detector activ" else "Detector oprit",overview?.optBoolean("enabled")==true){open("extrem")}
@@ -273,6 +256,23 @@ object SportsNativeHome {
                         val hits=src?.optJSONArray("detections")?.objs().orEmpty().count{it.txt("settlement")=="PENDING"}
                         PremiumRadarEntry(provider,if(fresh)hits.toString()+" active · REST" else "Date detector neconfirmate",if(fresh)"Procesat "+directTime(last) else "Sincronizare neconfirmată",fresh){open("direct-extrem-"+provider.lowercase(Locale.ROOT))}
                     }
+                    NavCard("top3","Top 3 · Mișcări de cote","Superbet · Nesine · ElitBet",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
+                    DirectSneakPeek(directRoot,directError,navigate,selectPage)
+                    SneakResearchLab(directRoot?.optJSONObject("research"),directError)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                        Feed("SSE",hItems.find{it.txt("key")=="sse"},Modifier.weight(1f),true)
+                        Feed("REST",hItems.find{it.txt("key")=="prematch"},Modifier.weight(1f),false)
+                    }
+                    Row(Modifier.fillMaxWidth().clip(R).sportsTap{pulseOpen=!pulseOpen}.heightIn(min=48.dp).padding(vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Text("SYSTEM PULSE",fontSize=13.sp,color=Soft,fontWeight=FontWeight.SemiBold)
+                        Spacer(Modifier.weight(1f))
+                        Row(horizontalArrangement=Arrangement.spacedBy(3.dp),verticalAlignment=Alignment.CenterVertically){hItems.take(12).forEach{item->Box(Modifier.size(5.dp,12.dp).clip(RoundedCornerShape(3.dp)).background(stateColor(item.txt("status"))))}}
+                        Spacer(Modifier.width(7.dp))
+                        Text(if(hItems.isEmpty())"—" else hItems.count{it.txt("status") !in listOf("ok","paused")}.let{if(it==0)"OK" else "$it atenționări"},fontSize=11.sp,color=Soft)
+                        Text(if(pulseOpen)" ⌃" else " ⌄",color=Soft)
+                    }
+                    AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
+                        PremiumHealthRows(hItems)}}
                      TextButton(onClick=classic,modifier=Modifier.fillMaxWidth()){Text("Monitor clasic · compatibilitate",fontSize=11.sp,color=Soft)}
                 }
     }
@@ -1091,7 +1091,7 @@ private val providerIcons=mapOf<String,String>(
                 }
             }
         }
-        Row(verticalAlignment=Alignment.CenterVertically){Text(progressLabel,fontSize=12.sp,color=Soft,modifier=Modifier.weight(1f));Text(number(progress,1)+"%",fontSize=22.sp,fontWeight=FontWeight.Bold,color=accent)}
+        Row(verticalAlignment=Alignment.CenterVertically){Text(progressLabel,fontSize=12.sp,color=Soft,modifier=Modifier.weight(1f));Text(progress?.let{number(it,1)+"%"}?:"—",fontSize=22.sp,fontWeight=FontWeight.Bold,color=accent)}
         if(progress!=null)LinearProgressIndicator(progress={(progress/100).coerceIn(0.0,1.0).toFloat()},modifier=Modifier.fillMaxWidth().height(4.dp),color=accent,trackColor=accent.copy(alpha=.16f))
         Text(status,fontSize=10.sp,color=Soft)
         HorizontalDivider(color=Color.White.copy(alpha=.07f))
@@ -1507,9 +1507,9 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Text("Zoom · atingere punct",fontSize=10.sp,color=Soft,modifier=Modifier.weight(1f))
             Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Ink.copy(alpha=.55f)).padding(2.dp),verticalAlignment=Alignment.CenterVertically){
-                TextButton(onClick={zoom=(zoom-.2f).coerceAtLeast(1f);if(zoom==1f)pan=Offset.Zero},contentPadding=PaddingValues(0.dp),modifier=Modifier.size(34.dp)){Text("−",color=teal)}
-                TextButton(onClick={zoom=1f;pan=Offset.Zero},contentPadding=PaddingValues(horizontal=3.dp),modifier=Modifier.width(58.dp)){Text((zoom*100).toInt().toString()+"%",fontSize=11.sp,color=teal)}
-                TextButton(onClick={zoom=(zoom+.2f).coerceAtMost(2.4f)},contentPadding=PaddingValues(0.dp),modifier=Modifier.size(34.dp)){Text("+",color=teal)}
+                TextButton(onClick={zoom=(zoom-.2f).coerceAtLeast(1f);if(zoom==1f)pan=Offset.Zero},contentPadding=PaddingValues(0.dp),modifier=Modifier.size(48.dp)){Text("−",color=teal)}
+                TextButton(onClick={zoom=1f;pan=Offset.Zero},contentPadding=PaddingValues(horizontal=3.dp),modifier=Modifier.width(58.dp).heightIn(min=48.dp)){Text((zoom*100).toInt().toString()+"%",fontSize=11.sp,color=teal)}
+                TextButton(onClick={zoom=(zoom+.2f).coerceAtMost(2.4f)},contentPadding=PaddingValues(0.dp),modifier=Modifier.size(48.dp)){Text("+",color=teal)}
             }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -2432,8 +2432,8 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
                     Text("Simulare · 50 lei virtuali · "+number(r.number("odds_at_detection"),2),fontSize=11.sp,color=Soft)
                     val result=r.optJSONObject("result")?.optJSONArray("score")
                     val live=r.optJSONObject("live");val score=live?.optJSONArray("score");val seen=live?.optLong("observed_ms")?:0L
-                    if(result!=null)Text("Final verificat · "+result.optInt(0)+" – "+result.optInt(1),color=White,fontSize=14.sp)
-                    else if(score!=null&&score.length()==2&&System.currentTimeMillis()-seen in 0L..120000L)Text("LIVE · "+score.optInt(0)+" – "+score.optInt(1)+" · "+live?.txt("minute").orEmpty()+"′ · Superbet asociat",fontSize=14.sp,color=Green)
+                    if(result!=null&&result.length()==2&&result.optInt(0,-1)>=0&&result.optInt(1,-1)>=0)Text("Final verificat · "+result.optInt(0)+" – "+result.optInt(1),color=White,fontSize=14.sp)
+                    else if(r.txt("settlement")=="PENDING"&&score!=null&&score.length()==2&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&System.currentTimeMillis()-seen in 0L..120000L)Text("LIVE · "+score.optInt(0)+" – "+score.optInt(1)+" · "+live?.txt("minute").orEmpty()+"′ · Superbet asociat",fontSize=14.sp,color=Green)
                     else if(r.optLong("kickoff_ms")<=System.currentTimeMillis())Text("Scor live neconfirmat",fontSize=11.sp,color=Gold)
                 }
                 DirectQuoteCard(directHistoryRow(r),provider,token,false,{}, {openMatch(route(r))})
@@ -2444,7 +2444,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             if(expanded){rows.filter{r->top.none{route(it)==route(r)}}.forEach{r->key(route(r)){
                 PanelCard(Modifier.sportsTap{openMatch(route(r))}){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(r.txt("home")+" – "+r.txt("away"),fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=White);Text(directTime(r.optLong("kickoff_ms")),fontSize=11.sp,color=Soft)}
-                    Text(number(r.number("progress_observed")?:r.number("progress"),1)+"%",fontSize=17.sp,fontWeight=FontWeight.Bold,color=accent);Text("›",fontSize=20.sp,color=Soft)
+                    Text((r.number("progress_observed")?:r.number("progress"))?.let{number(it,1)+"%"}?:"—",fontSize=17.sp,fontWeight=FontWeight.Bold,color=accent);Text("›",fontSize=20.sp,color=Soft)
                 }}
             }}}
         }
