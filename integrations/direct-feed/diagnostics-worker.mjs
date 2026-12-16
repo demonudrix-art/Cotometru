@@ -1,5 +1,5 @@
 import {parseNesineSnapshot,parseElitbetSnapshot} from './adapters-v1.mjs';
-import {parseBwinSnapshot} from './bwin-adapter-v1.mjs';
+import {collectBwinRest,collectBwinPush} from './bwin-transport-v1.mjs';
 const sources=['NESINE','ELITBET','BWIN'];
 async function getJSON(url,origin){const r=await fetch(url,{headers:{Accept:'application/json',Origin:origin,...(new URL(url).hostname==='sport.oddstech.net'?{'x-platform-site':'ELBG','x-platform-channel':'Web'}:{})},redirect:'manual',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json();}
 async function record(env,source,status,detail){
@@ -17,7 +17,7 @@ let changed=0;
 for(let i=0;i<rows.length;i+=40){const batch=rows.slice(i,i+40).map(r=>{
 const kickoff=String(r.kickoffMs??r.kickoffRaw??'');
 const quote=r.rawOutcomes? r.rawOutcomes.map(x=>[x.code,x.price]).sort((a,b)=>a[0]-b[0]):[r.p1,r.px,r.p2];
-const fingerprint=JSON.stringify([r.home,r.away,quote,r.status,r.blocker,r.selectionIds||null]);
+const fingerprint=JSON.stringify([r.home,r.away,quote,r.status,r.source==='BWIN'?null:r.blocker,r.selectionIds||null,r.source==='BWIN'?r.teamIds||null:null]);
 return env.DB.prepare("INSERT INTO direct_collection_current_v1 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(source,event_id,market_id,kickoff_raw) DO UPDATE SET fingerprint=excluded.fingerprint,payload_json=excluded.payload_json,received_ms=excluded.received_ms,home=excluded.home,away=excluded.away WHERE excluded.received_ms>direct_collection_current_v1.received_ms AND excluded.fingerprint<>direct_collection_current_v1.fingerprint").bind(r.source,r.eventId,r.marketId,kickoff,r.home,r.away,fingerprint,JSON.stringify(r),r.receivedMs);
 });if(batch.length){const res=await env.DB.batch(batch);changed+=res.reduce((n,x)=>n+(x.meta?.changes||0),0);}}
 return changed;
@@ -26,6 +26,12 @@ async function run(env,source){
 const permission=await env.DB.prepare("SELECT permission_state FROM direct_sources_v1 WHERE source=?").bind(source).first();
 if(permission?.permission_state!=='APPROVED')return record(env,source,'PERMISSION_BLOCKED',{});
 const control=await env.DB.prepare('SELECT collector_enabled,mode FROM direct_collection_control_v1 WHERE source=?').bind(source).first();
+if(source==='BWIN'){
+ if(!control?.collector_enabled)return record(env,source,'COLLECTION_DISABLED',{production:false});
+ const rest=await collectBwinRest(env,stage,observe);
+ const push=await collectBwinPush(env,rest.rows,stage);
+ return record(env,source,rest.rows.length||push.status==='PUSH_STAGING'?'TRANSPORT_STAGING':'TRANSPORT_DIAGNOSTIC',{rest:rest.health,push,production:false});
+}
 const access=await env.DB.prepare("SELECT status,reason,next_attempt_ms FROM direct_access_guard_v1 WHERE source=?").bind(source).first();
 try{
 if(access?.status==='ACCESS_BLOCKED')return record(env,source,'ACCESS_BLOCKED',{production:false,reason:access.reason,network_request:false});
@@ -52,17 +58,6 @@ const staged=await stage(env,rows);
 await observe(env,source,rows,'ROTATING_BATCH');
 await env.DB.prepare("INSERT INTO direct_collection_cursor_v1 VALUES('ELITBET',?) ON CONFLICT(source) DO UPDATE SET offset=excluded.offset").bind(soccer.length?(offset+checked)%soccer.length:0).run();
 return record(env,source,'REST_STAGING',{staged,catalog_count:j.length,soccer_count:soccer.length,detail_checked:checked,detail_sample_count:rows.length,next_offset:soccer.length?(offset+checked)%soccer.length:0,sample:rows.slice(0,3),production:false});
-}
-if(source==='BWIN'){
-const u=new URL('https://www.bwin.mx/es/sports/api/widget/widgetdata');
-for(const [k,v] of Object.entries({layoutSize:'Large',page:'SportLobby',sportId:'4',widgetId:'/mobilesports-v1.0/layout/layout_standards/modules/sportgrid',shouldIncludePayload:'true'}))u.searchParams.set(k,v);
-const res=await fetch(u,{headers:{Accept:'application/json','x-bwin-sports-api':'prod','sports-api-version':'SportsAPIv2'},redirect:'manual',signal:AbortSignal.timeout(12000)});
-if(!res.ok)throw Error('HTTP_'+res.status);
-const rows=parseBwinSnapshot(await res.json(),Date.now());
-if(!rows.length)throw Error('NO_VERIFIED_WIDGET_CANDIDATES');
-await stage(env,rows);
-await observe(env,source,rows,'SPORTGRID_ONLY');
-return record(env,source,'REST_WIDGET_STAGING',{count:rows.length,production:false,coverage:'SPORTGRID_ONLY',push_prematch_verified:false});
 }
 return record(env,source,'UNKNOWN_SOURCE',{production:false});
 }catch(e){

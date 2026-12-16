@@ -26,7 +26,7 @@ export function parseBwinSnapshot(payload,receivedMs){
  else if(simple&&p.every(o=>o.parameters==null||Object.keys(o.parameters).length===0)&&name(p[0])===home&&name(p[1])==='X'&&name(p[2])===away)ordered=p;
  if(ordered&&ordered.every(x=>x.status==='Visible'&&x.id!=null&&valid(x.price?.odds))&&new Set(ordered.map(x=>sid(x.id))).size===3){
  const q=ordered.map(x=>x.price.odds);
- const row={source:'BWIN',eventId:e.id,marketId:String(m.id),home,away,league:name(e.competition)||null,country:name(e.region)||null,kickoffMs:ko,receivedMs,sourceMs:null,p1:q[0],px:q[1],p2:q[2],selectionIds:{home:sid(ordered[0].id),draw:sid(ordered[1].id),away:sid(ordered[2].id)},teamIds:{home:sid(hp.id),away:sid(ap.id)},marketVersion:m.version??null,sequenceNumber:m.sequenceNumber??null,status:'CANDIDATE',blocker:'PREMATCH_PUSH_NOT_VERIFIED'};
+ const row={source:'BWIN',eventId:e.id,marketId:String(m.id),home,away,league:name(e.competition)||null,country:name(e.region)||null,kickoffMs:ko,receivedMs,sourceMs:null,p1:q[0],px:q[1],p2:q[2],selectionIds:{home:sid(ordered[0].id),draw:sid(ordered[1].id),away:sid(ordered[2].id)},teamIds:{home:sid(hp.id),away:sid(ap.id)},marketVersion:m.version??null,sequenceNumber:m.sequenceNumber??null,providerCursor:Number.isSafeInteger(e.timestamp)&&e.timestamp>0?e.timestamp:null,status:'CANDIDATE',blocker:'PREMATCH_PUSH_NOT_VERIFIED'};
  const key=e.id+'|'+m.id+'|'+ko;
  const prev=rows.get(key);if(!prev)rows.set(key,row);else if(JSON.stringify([prev.home,prev.away,prev.p1,prev.px,prev.p2,prev.selectionIds,prev.teamIds])!==JSON.stringify([row.home,row.away,row.p1,row.px,row.p2,row.selectionIds,row.teamIds]))rows.set(key,{...row,conflict:true});
  }
