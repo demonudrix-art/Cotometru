@@ -151,8 +151,7 @@ public class AlertService extends Service {
         try{SystemPulse.heartbeat(this,MainActivity.isAppForeground());}catch(Exception e){android.util.Log.w("SB_Radar","Heartbeat temporarily unavailable");}
         try{checkAlerts();}catch(Exception e){android.util.Log.w("SB_Radar","Monitor temporarily unavailable");}
         try{pollCutremurMonitor();}catch(Exception e){android.util.Log.w("SB_Radar","Cutremur monitor temporarily unavailable");}
-        pollExternalMonitor();
-        BetanoNotifier.poll(this);
+        DirectRadarNotifier.poll(this);
         try{RegistaNotifier.poll(this);}catch(Exception e){android.util.Log.w("SB_Radar","Regista monitor temporarily unavailable");}
         try{RadarSurface.poll(this);}catch(Exception ignored){}
         try{Thread.sleep(25000);}catch(InterruptedException ignored){break;}

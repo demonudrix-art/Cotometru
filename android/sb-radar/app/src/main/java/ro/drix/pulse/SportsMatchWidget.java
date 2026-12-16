@@ -47,7 +47,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    for(int i=0;i<8;i++){double angle=i*Math.PI/4;canvas.drawLine(center,center,center+(float)Math.cos(angle)*outer,center+(float)Math.sin(angle)*outer,paint);}
    paint.setStyle(Paint.Style.FILL);paint.setColor(0xff75d4fb);canvas.drawCircle(center,center,4,paint);
    for(SmartRadar.State s:states){
-     if(!"external".equals(s.section)||s.radarHit<=0||!Double.isFinite(s.radarDrop)||s.radarDrop<0||!Double.isFinite(s.radarRise)||s.radarRise<0)continue;
+     if(!s.section.startsWith("direct-extrem-")||s.radarHit<=0||!Double.isFinite(s.radarDrop)||s.radarDrop<0||!Double.isFinite(s.radarRise)||s.radarRise<0)continue;
      java.time.ZonedDateTime t=java.time.Instant.ofEpochMilli(s.radarHit).atZone(java.time.ZoneId.of("Europe/Bucharest"));
      double angle=(t.getHour()+t.getMinute()/60.0)*Math.PI/12-Math.PI/2;
      float r=(float)Math.min(1,s.radarDrop/100)*outer;
@@ -64,7 +64,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    boolean live="LIVE".equals(s.mode),dna="dna".equals(s.section),scheduled="SCHEDULED".equals(s.mode),hasTicket=!s.ticketLine.isEmpty();
    // The child layout owns the translucent contrast surface.
    boolean external="external".equals(s.section),betano="betano".equals(s.section);
-   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff8df5cb:finalLoss?0xffffa9b4:external?0xff75d4fb:betano?0xffff7900:live?0xffa4efcf:scheduled?0xffffdfaa:0xfff0f7ff;
+   boolean finalWin="FINAL_WIN".equals(s.mode),finalLoss="FINAL_LOSS".equals(s.mode);int accent=finalWin?0xff8df5cb:finalLoss?0xffffa9b4:s.section.endsWith("nesine")?0xffffd000:s.section.endsWith("elitbet")?0xffa0c040:external?0xff75d4fb:betano?0xffff7900:live?0xffa4efcf:scheduled?0xffffdfaa:0xfff0f7ff;
    v.setTextViewText(R.id.score_title,s.title);v.setTextColor(R.id.score_title,accent);
    v.setTextViewText(R.id.score_stamp,live?s.stamp+" · "+SmartRadar.clock(s.observed):s.stamp);
    String[] names=teams(s.fixture);
@@ -82,7 +82,8 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setTextViewText(R.id.score_stats,stats);v.setViewVisibility(R.id.score_stats,s.stats?View.VISIBLE:View.GONE);
    v.setViewVisibility(R.id.score_perforation,hasTicket?View.VISIBLE:View.GONE);v.setTextViewText(R.id.score_ticket,hasTicket?s.ticketLine:!s.detail.isEmpty()?s.detail:"Observație fără simulare");v.setTextColor(R.id.score_ticket,finalWin?0xff8df5cb:finalLoss?0xffffa9b4:hasTicket?0xffddf8e9:0xffe7eff8);
    PendingIntent open;
-   if(external){
+   if(s.section.startsWith("direct-")){open=DirectRadarNotifier.openState(c,s);}
+   else if(external){
      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
      open=PendingIntent.getActivity(c,0x5E000000|(s.id.hashCode()&0x00ffffff),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    }else if(betano)open=BetanoDiagnostic.open(c,s.id,0x5F000000|(s.id.hashCode()&0xffffff));else open=RadarSurface.open(c,s.section,s.id);
@@ -96,12 +97,12 @@ public class SportsMatchWidget extends AppWidgetProvider{
    RemoteViews v=new RemoteViews(c.getPackageName(),radar?R.layout.sports_match_widget_radar:R.layout.sports_match_widget);v.removeAllViews(R.id.widget_cards);
    v.setViewVisibility(R.id.widget_radar_header,radar?View.VISIBLE:View.GONE);
    if(radar){
-     boolean extFresh=SmartRadar.recent(SmartRadar.p(c).getLong("externalAtV2",0),180000L);
-     int live=0,external=0,internal=0,top=0;for(SmartRadar.State s:states){if("LIVE".equals(s.mode))live++;if("external".equals(s.section))external++;else if(s.title.startsWith("TOP "))top++;else if(!"IDLE".equals(s.mode))internal++;}
+     boolean extFresh=DirectRadarNotifier.fresh(c);
+     int live=0,external=0,internal=0,top=0;for(SmartRadar.State s:states){if("LIVE".equals(s.mode))live++;if(s.title.startsWith("TOP "))top++;else if(s.section.startsWith("direct-extrem-"))external++;else if(!"IDLE".equals(s.mode))internal++;}
      v.setImageViewBitmap(R.id.widget_radar_image,miniRadar(extFresh?states:Collections.emptyList()));
-     v.setTextViewText(R.id.widget_radar_count,extFresh?external+" extern · "+internal+" intern":"Extern · date neconfirmate");
-     v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"ODDSPLOT "+SmartRadar.clock(SmartRadar.p(c).getLong("externalAtV2",0)):"Sincronizare"));
-     v.setOnClickPendingIntent(R.id.widget_radar_header,openExternal(c,id));
+     v.setTextViewText(R.id.widget_radar_count,extFresh?external+" directe · "+internal+" intern":"Directe · date neconfirmate");
+     v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"REST "+SmartRadar.clock(DirectRadarNotifier.cachedAt(c)):"Sincronizare"));
+     v.setOnClickPendingIntent(R.id.widget_radar_header,RadarSurface.open(c,"extrem",""));
    }
    for(int i=start;i<end;i++){SmartRadar.State s=states.get(i);if(radar&&"IDLE".equals(s.mode))continue;v.addView(R.id.widget_cards,card(c,s,style==1||radar||s.title.startsWith("TOP ")));}
    String[] names={"Auto","Compact","Scor","Radar"};int selected=prefs(c).getInt("style"+id,0);
