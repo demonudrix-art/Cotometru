@@ -35,6 +35,8 @@ internal object SportsVisual {
     val shape=RoundedCornerShape(20.dp)
     val smallShape=RoundedCornerShape(12.dp)
     val easing=CubicBezierEasing(.18f,.83f,.2f,1f)
+    val pageTitle=26.sp
+    val routeDuration=340
     fun backdrop(accent:Color=Color(0xFF253E60))=Brush.verticalGradient(listOf(accent,bg,bg),endY=800f)
     fun card()=Brush.linearGradient(listOf(panel,panelEnd))
     fun hero(home:Color,away:Color)=Brush.horizontalGradient(listOf(home,Color(0xFF18212E),away))
@@ -57,7 +59,7 @@ internal object SportsVisual {
 @Composable internal fun SportsMatchHero(league:String,whenText:String,home:String,away:String,homeScore:String?,awayScore:String?,phase:String,live:Boolean,source:String,homeColor:Color,awayColor:Color,modifier:Modifier=Modifier,progress:Float?=null,homeMark:@Composable ()->Unit={SportsTeamMark(home)},awayMark:@Composable ()->Unit={SportsTeamMark(away)},extra:@Composable ColumnScope.()->Unit={}){
     Column(Modifier.fillMaxWidth().clip(SportsVisual.shape).background(SportsVisual.hero(homeColor,awayColor)).border(1.dp,Color.White.copy(alpha=.10f),SportsVisual.shape).then(modifier).padding(14.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text(league.ifBlank{"Fotbal"},fontSize=11.sp,fontWeight=FontWeight.Medium,color=SportsVisual.muted,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(league.ifBlank{"Fotbal"},fontSize=12.sp,fontWeight=FontWeight.Medium,color=SportsVisual.muted,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(whenText,fontSize=11.sp,color=SportsVisual.muted)
         }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -66,7 +68,7 @@ internal object SportsVisual {
                 Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.TopCenter){Text(home,fontSize=15.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center,maxLines=3,overflow=TextOverflow.Ellipsis,color=SportsVisual.text)}
             }
             Column(Modifier.weight(1.05f).padding(top=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-                Text(phase,fontSize=10.sp,fontWeight=FontWeight.Bold,color=if(live)SportsVisual.green else SportsVisual.text,textAlign=TextAlign.Center,maxLines=2)
+                Text(phase,fontSize=11.sp,fontWeight=FontWeight.Bold,color=if(live)SportsVisual.green else SportsVisual.text,textAlign=TextAlign.Center,maxLines=2)
                 val score=if(homeScore!=null&&awayScore!=null)homeScore+" – "+awayScore else if(phase=="PROGRAMAT")"VS" else "—"
                 AnimatedContent(targetState=score,label="Shared match score"){s->Text(s,fontSize=34.sp,fontWeight=FontWeight.Bold,color=SportsVisual.text,maxLines=1)}
             }
@@ -76,7 +78,7 @@ internal object SportsVisual {
             }
         }
         if(progress!=null)LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(4.dp),color=SportsVisual.green,trackColor=Color.White.copy(alpha=.16f))
-        if(source.isNotBlank())Text(source,fontSize=11.sp,color=SportsVisual.muted,textAlign=TextAlign.Center)
+        if(source.isNotBlank())Text(source,fontSize=12.sp,color=SportsVisual.muted,textAlign=TextAlign.Center)
         extra()
     }
 }

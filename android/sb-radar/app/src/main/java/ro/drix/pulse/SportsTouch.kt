@@ -23,8 +23,8 @@ internal fun Modifier.sportsTap(enabled:Boolean=true,onClick:()->Unit):Modifier 
     val haptic=LocalHapticFeedback.current
     val source=remember{MutableInteractionSource()}
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if(motion&&enabled&&pressed)0.965f else 1f,
-        animationSpec=spring(dampingRatio=.86f,stiffness=650f),label="Sports touch")
+    val scale by animateFloatAsState(if(motion&&enabled&&pressed)0.98f else 1f,
+        animationSpec=spring(dampingRatio=.92f,stiffness=700f),label="Sports touch")
     this.graphicsLayer{scaleX=scale;scaleY=scale}
         .clickable(interactionSource=source,indication=LocalIndication.current,enabled=enabled,onClick={haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove);onClick()})
 }

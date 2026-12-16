@@ -176,6 +176,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
           if(orionWinterSleigh==null)orionWinterSleigh=new OrionWinterSleigh(nativeSurface);
           orionWinterSleigh.capture(view);
           view.evaluateJavascript(SportsMotion.WEB_SCRIPT,null);
+          view.evaluateJavascript(SportsMotion.PREMIUM_ACCOUNT_SCRIPT,null);
           if(sportsMotion!=null&&nativeSportsView==null)sportsMotion.reveal(view);
         }
         if(isCutremurPage(url)){
@@ -334,7 +335,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
     nativeBottomTabs=new LinearLayout(this);
     nativeBottomTabs.setOrientation(LinearLayout.HORIZONTAL);
     nativeBottomTabs.setGravity(Gravity.CENTER_VERTICAL);
-    nativeBottomTabs.setPadding(dp(8),dp(5),dp(8),dp(5));
+    nativeBottomTabs.setPadding(dp(10),dp(4),dp(10),dp(4));
     nativeBottomTabs.setBackgroundColor(0xff111a26);
     for(int i=0;i<NATIVE_ROUTES.length;i++){
       final int n=i;
@@ -347,14 +348,14 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       cell.setContentDescription(NATIVE_LABELS[i]);
       TextView symbol=new TextView(this);
       symbol.setText(NATIVE_GLYPHS[i]);
-      symbol.setTextSize(24);symbol.setGravity(Gravity.CENTER);
-      cell.addView(symbol,new LinearLayout.LayoutParams(-1,dp(29)));
+      symbol.setTextSize(22);symbol.setGravity(Gravity.CENTER);
+      cell.addView(symbol,new LinearLayout.LayoutParams(-1,dp(26)));
       TextView label=new TextView(this);
       label.setText(NATIVE_LABELS[i]);
-      label.setTextSize(i==1?8:9);label.setLetterSpacing(0f);
+      label.setTextSize(10);label.setLetterSpacing(.015f);
       label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);label.setGravity(Gravity.CENTER);
-      cell.addView(label,new LinearLayout.LayoutParams(-1,dp(20)));
-      LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(60),1f);
+      cell.addView(label,new LinearLayout.LayoutParams(-1,dp(18)));
+      LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(54),1f);
       cp.setMargins(dp(2),0,dp(2),0);
       nativeBottomTabs.addView(cell,cp);
       nativeTabCells[i]=cell;nativeTabGlyphs[i]=symbol;nativeTabLabels[i]=label;
@@ -376,7 +377,7 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       });
     }
     nativeBottomTabs.setVisibility(View.GONE);
-    root.addView(nativeBottomTabs,new LinearLayout.LayoutParams(-1,dp(70)));
+    root.addView(nativeBottomTabs,new LinearLayout.LayoutParams(-1,dp(62)));
     renderNativeTabState();
   }
 
@@ -385,19 +386,19 @@ public class MainActivity extends androidx.activity.ComponentActivity implements
       boolean active=NATIVE_ROUTES[i].equals(nativeActiveRoute)||("roi".equals(NATIVE_ROUTES[i])&&"slip".equals(nativeActiveRoute));
       if(nativeTabCells[i]==null)continue;
       boolean changed=nativeTabCells[i].isSelected()!=active;
-      nativeTabCells[i].setBackground(nativeBackground(active?0xff344a63:0xff111a26,
-          active?0xff7fbcdf:0,14));
-      nativeTabCells[i].setElevation(active?dp(5):0f);
+      nativeTabCells[i].setBackground(nativeBackground(active?0xff263c50:0xff111a26,
+          active?0xff4b7795:0,14));
+      nativeTabCells[i].setElevation(0f);
       int tint=active?0xffe5f4ff:0xffa4afbf;
       nativeTabGlyphs[i].setTextColor(tint);
       nativeTabLabels[i].setTextColor(tint);
       nativeTabCells[i].setSelected(active);
-      if(changed){
+      if(changed&&SportsMotion.enabled(this)){
         TextView glyph=nativeTabGlyphs[i];
-        glyph.animate().cancel();glyph.setScaleX(active?.72f:1f);glyph.setScaleY(active?.72f:1f);
-        glyph.setTranslationY(active?dp(6):0f);
-        glyph.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(active?420:240)
-          .setInterpolator(new android.view.animation.OvershootInterpolator(active?.85f:.2f)).start();
+        glyph.animate().cancel();glyph.setScaleX(active?.9f:1f);glyph.setScaleY(active?.9f:1f);
+        glyph.setTranslationY(active?dp(3):0f);
+        glyph.animate().scaleX(1f).scaleY(1f).translationY(0f).setDuration(active?260:180)
+          .setInterpolator(new android.view.animation.PathInterpolator(.18f,.83f,.2f,1f)).start();
       }
     }
   }

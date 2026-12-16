@@ -72,7 +72,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    boolean idle="IDLE".equals(s.mode);
    v.setTextViewText(R.id.score_home_mark,initials(names[0]));v.setTextViewText(R.id.score_away_mark,initials(names[1]));
    v.setViewVisibility(R.id.score_home_mark,idle?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_mark,names[1].isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_group,names[1].isEmpty()?View.GONE:View.VISIBLE);
-   v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,s.title.startsWith("TOP ")?0xffffd383:0xffffffff);
+   v.setTextViewText(R.id.score_value,s.value);v.setTextColor(R.id.score_value,s.title.startsWith("TOP ")?(s.section.endsWith("nesine")?0xffffd000:s.section.endsWith("elitbet")?0xffa0c040:0xffff3449):0xffffffff);
    v.setTextViewText(R.id.score_value_label,s.valueLabel);v.setTextViewText(R.id.score_home_odds,s.homeOdds);v.setTextViewText(R.id.score_away_odds,s.awayOdds);v.setViewVisibility(R.id.score_home_odds,s.homeOdds.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_odds,s.awayOdds.isEmpty()?View.GONE:View.VISIBLE);v.setTextViewText(R.id.score_home_metric,s.homeMetric);v.setTextViewText(R.id.score_away_metric,s.awayMetric);
    v.setTextColor(R.id.score_home_metric,s.homeMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);v.setTextColor(R.id.score_away_metric,s.awayMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
    v.setViewVisibility(R.id.score_home_metric,s.homeMetric.isEmpty()?View.GONE:View.VISIBLE);v.setViewVisibility(R.id.score_away_metric,s.awayMetric.isEmpty()?View.GONE:View.VISIBLE);
