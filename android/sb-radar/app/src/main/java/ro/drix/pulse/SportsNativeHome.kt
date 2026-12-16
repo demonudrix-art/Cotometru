@@ -261,7 +261,7 @@ object SportsNativeHome {
                     AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
                         hItems.chunked(2).forEach{items->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){items.forEach{item->Column(Modifier.weight(1f).clip(R).background(Panel).padding(8.dp)){Text(item.txt("label"),fontSize=11.sp,fontWeight=FontWeight.Bold);Text(stateText(item.txt("status")),color=stateColor(item.txt("status")),fontSize=10.sp);Text(item.txt("detail"),color=Soft,fontSize=10.sp)}};if(items.size==1)Spacer(Modifier.weight(1f))}}}}
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet · Nesine · ElitBet",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
-                    DirectSneakPeek(directRoot,directError)
+                    DirectSneakPeek(directRoot,directError,navigate,selectPage)
                      Text("Cutremur Extrem · Radare",fontSize=22.sp,fontWeight=FontWeight.Bold,color=White)
                      Text("Detecții separate pe operator · fără duplicarea Top 3",fontSize=11.sp,color=Soft)
                      NavCard("extrem","Superbet · Radar 3D","Detector original · 1X2",Color(0xFF6D1827),Color(0xFF352A48),providerColor("Superbet")){open("extrem")}
@@ -2297,7 +2297,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
     val active=hits.filter{it.txt("settlement")=="PENDING"}
     fun route(r:JSONObject)=directMatchRoute(provider,r)
     LaunchedEffect(focus, data){if(focus.isNotBlank()){val candidates=(hits+rows).filter{it.txt("event_id")==focus}.distinctBy{it.optLong("kickoff_ms")};if(candidates.size==1)openMatch(route(candidates.first()))}}
-    val shown=if(extrem){if(filter=="Active")active else hits.filter{it.txt("settlement")!="PENDING"}}else if(expanded)rows else top
+    val shown=if(extrem){if(filter=="Active")active else hits.filter{it.txt("settlement")!="PENDING"}}else if(expanded)rows else emptyList()
     Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
         PanelCard{
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ProviderIcon(provider);Text(provider,fontSize=22.sp,fontWeight=FontWeight.Bold,color=White)}
@@ -2320,7 +2320,8 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             if(filter=="Active")DirectExtremeRadar(active,provider){openMatch(route(it))}
             Text(if(filter=="Active")"Detecții active · bilete virtuale" else "Arhivă · rezultate verificate",fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
         }else Text("Top 3 · identitate verificată",fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
-        if(shown.isEmpty()&&data!=null)PanelCard{Text(if(extrem)"Nicio detecție în acest filtru" else "Nicio observație verificată și recentă",fontSize=12.sp,color=Soft)}
+        if(!extrem&&top.isNotEmpty())DirectTopPager(top,provider,token,openMatch)
+        if((if(extrem)shown.isEmpty() else top.isEmpty())&&data!=null)PanelCard{Text(if(extrem)"Nicio detecție în acest filtru" else "Nicio observație verificată și recentă",fontSize=12.sp,color=Soft)}
         shown.forEach{r->
             val id=r.txt("event_id")
             key(r.txt("source")+":"+id+":"+r.optLong("kickoff_ms")){
@@ -2339,6 +2340,25 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             }
         }
         if(!extrem&&rows.size>3)SmallAction(if(expanded)"Restrânge Top 3" else "Toate meciurile · "+rows.size,Modifier.fillMaxWidth()){expanded=!expanded}
+    }
+}
+@Composable private fun DirectTopPager(rows:List<JSONObject>,provider:String,token:String,openMatch:(String)->Unit){
+    if(rows.isEmpty())return
+    val accent=providerColor(provider)
+    val pager=rememberPagerState(pageCount={rows.size})
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(rows.size){if(pager.currentPage>=rows.size)pager.scrollToPage(rows.lastIndex)}
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),verticalAlignment=Alignment.CenterVertically){
+            Text("TOP "+rows.size+" · Glisează între meciuri",fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f))
+            Text((pager.currentPage+1).toString()+" / "+rows.size,fontSize=11.sp,color=accent,fontWeight=FontWeight.Bold)
+        }
+        HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth(),pageSpacing=10.dp,contentPadding=PaddingValues(end=if(rows.size>1)12.dp else 0.dp),verticalAlignment=Alignment.Top,key={i->directMatchRoute(provider,rows[i])}){i->
+            DirectQuoteCard(directHistoryRow(rows[i]),provider,token,false,{}, {openMatch(directMatchRoute(provider,rows[i]))})
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+            rows.indices.forEach{i->Box(Modifier.padding(2.dp).clip(RoundedCornerShape(12.dp)).sportsTap{scope.launch{pager.animateScrollToPage(i)}}.padding(9.dp)){Box(Modifier.size(if(i==pager.currentPage)20.dp else 7.dp,6.dp).clip(RoundedCornerShape(6.dp)).background(if(i==pager.currentPage)accent else Soft.copy(alpha=.35f)))}}
+        }
     }
 }
 private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provider+":"+r.txt("event_id")+":"+r.optLong("kickoff_ms")
@@ -2401,25 +2421,28 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
         }
     }
 }
-@Composable private fun DirectSneakPeek(root:JSONObject?,err:Boolean){
+@Composable private fun DirectSneakPeek(root:JSONObject?,err:Boolean,navigate:(String)->Unit,selectPage:(String)->Unit){
     var open by remember{mutableStateOf(false)}
     val current=!err&&root!=null&&System.currentTimeMillis()-root.optLong("now_ms") in 0L..180000L
-    val pairs=if(current)root?.optJSONArray("pairs")?.objs().orEmpty() else emptyList()
+    val pairs=if(current)root?.optJSONArray("pairs")?.objs().orEmpty().filter{r->r.optLong("kickoff_ms")>System.currentTimeMillis()&&r.optJSONArray("providers")?.objs().orEmpty().count{p->p.optLong("observed_ms")>0&&System.currentTimeMillis()-p.optLong("observed_ms") in 0L..360000L}>=2} else emptyList()
     val common=pairs.count{it.optBoolean("common_top3")}
+    var showAll by remember{mutableStateOf(false)}
     PanelCard{
         Row(Modifier.fillMaxWidth().sportsTap{open=!open},verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){Text("Sneak Peek",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White);Text(if(err)"Date neconfirmate" else if(root==null)"Sincronizare" else common.toString()+" comune Top 3 · "+pairs.size+" asocieri",fontSize=10.sp,color=Soft)}
+            Column(Modifier.weight(1f)){Text("Sneak Peek",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White);Text(if(err||root!=null&&!current)"Date neconfirmate" else if(root==null)"Sincronizare" else common.toString()+" comune Top 3 · "+pairs.size+" asocieri",fontSize=10.sp,color=Soft)}
             ProviderIcon("Superbet");Spacer(Modifier.width(4.dp));ProviderIcon("Nesine");Spacer(Modifier.width(4.dp));ProviderIcon("ElitBet");Text(if(open)" ⌃" else " ⌄",color=Soft)
         }
         AnimatedVisibility(open){
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
                 if(pairs.isEmpty())Text("Nicio asociere verificată recentă",fontSize=11.sp,color=Soft)
-                pairs.take(6).forEach{r->
+                Text("Top 3 actual · asociere exactă · cote 1 / X / 2",fontSize=10.sp,color=Soft)
+                (if(showAll)pairs else pairs.take(6)).forEach{r->
                     Text(r.txt("home")+" – "+r.txt("away"),fontSize=14.sp,fontWeight=FontWeight.Bold,color=White)
+                    Text(directTime(r.optLong("kickoff_ms"))+" · RO",fontSize=10.sp,color=Soft)
                     if(r.optBoolean("common_top3"))Text("Comun în Top 3",fontSize=10.sp,color=Green)
-                    r.optJSONArray("providers")?.objs().orEmpty().forEach{p->
+                    r.optJSONArray("providers")?.objs().orEmpty().filter{p->p.optLong("observed_ms")>0&&System.currentTimeMillis()-p.optLong("observed_ms") in 0L..360000L}.forEach{p->
                         val name=directProvider(p.txt("source"))
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        Row(Modifier.fillMaxWidth().sportsTap{if(name=="Superbet"){navigate(eventLink(JSONObject().put("event_id",r.txt("sb_event_id")).put("sb_event_id",r.txt("sb_event_id")).put("kickoff_utc",Instant.ofEpochMilli(r.optLong("kickoff_ms")).toString())))}else if(p.txt("event_id").matches(Regex("[0-9]{1,16}"))){selectPage("direct-match:"+name+":"+p.txt("event_id")+":"+r.optLong("kickoff_ms"))}},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                             ProviderIcon(name)
                             Text(name+(if(p.isNull("rank"))"" else " #"+p.optInt("rank")),fontSize=11.sp,color=providerColor(name),modifier=Modifier.weight(1f))
                             val q=p.optJSONArray("odds")
@@ -2428,6 +2451,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                         Text("Recepție "+directTime(p.optLong("observed_ms")),fontSize=9.sp,color=Soft)
                     }
                 }
+                if(pairs.size>6)SmallAction(if(showAll)"Restrânge comparațiile" else "Toate comparațiile · "+pairs.size,Modifier.fillMaxWidth()){showAll=!showAll}
             }
         }
     }
