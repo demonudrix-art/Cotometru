@@ -2172,7 +2172,7 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
         shown.forEach{r->
             val id=r.txt("event_id")+"|"+r.txt("market_id")+"|"+r.txt("kickoff_raw")
             key(id){
-                DirectQuoteCard(r,provider,token,selected==id){selected=if(selected==id)"" else id}
+                DirectQuoteCard(r,provider,token,selected==id,{selected=if(selected==id)"" else id})
             }
         }
         if(rows.size>3)SmallAction(if(expanded)"Restrânge lista" else "Toate observațiile · "+rows.size,Modifier.fillMaxWidth()){expanded=!expanded}
