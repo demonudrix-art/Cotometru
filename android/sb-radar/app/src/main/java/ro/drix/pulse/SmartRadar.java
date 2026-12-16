@@ -224,7 +224,8 @@ final class SmartRadar {
    List<JSONObject> eligible=new ArrayList<>();Set<String> seen=new HashSet<>();
    SharedPreferences pref=p(c);boolean fresh=recent(pref.getLong("liveAt",0),180000L)&&!pref.getBoolean("error",false);
    JSONArray a=rows(c);JSONObject notice=event(c);String stage=text(notice,"stage");
-   for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(!isExtreme(r)||terminal(r)||Arrays.asList("WIN","LOSS","VOID").contains(text(r,"result_status"))||time(text(r,"kickoff_utc"))<=0)continue;
+   for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);if(!isExtreme(r)||Arrays.asList("WIN","LOSS","VOID").contains(text(r,"result_status"))||time(text(r,"kickoff_utc"))<=0)continue;
+     if(terminal(r)&&!(hasTicket(r)&&"PENDING".equals(text(r,"result_status"))))continue;
      if(Arrays.asList("PAPER_WIN","PAPER_LOSS").contains(stage)&&text(notice,"id").equals(text(r,"event_id")))continue;
      if(seen.add(text(r,"event_id")+"|"+text(r,"kickoff_utc")+"|"+text(r,"source")))eligible.add(r);
    }
@@ -233,14 +234,15 @@ final class SmartRadar {
    for(JSONObject r:eligible){
      State s=new State();boolean dna="MARKET_DNA".equals(text(r,"source"));String label=dna?"MARKET DNA":"CUTREMUR EXTREM";s.section=dna?"dna":"top3";s.id=text(r,"event_id");s.fixture=fixture(r);long ko=time(text(r,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
      if(hasTicket(r))s.ticketLine=ticket(r);
-     if(!fresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.stamp=clock(s.observed);s.value="—";s.detail="Sincronizare necesară";}
+     if(terminal(r)){s.mode="STALE";s.title=label+" · DECONTARE";s.stamp=clock(s.observed);s.value="—";s.detail="Decontare neconfirmată";s.valueLabel="Rezultat în așteptare";}
+     else if(!fresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.observed=validScore(r)?time(text(r,"live_utc")):s.observed;s.stamp=clock(s.observed);s.value=validScore(r)?pair(r,"home_score","away_score"):"—";s.valueLabel=validScore(r)?"Ultimul scor":"Scor neconfirmat";s.detail="Sincronizare necesară";}
      else if(live(r)){s.mode="LIVE";s.title=label+" · LIVE";s.value=pair(r,"home_score","away_score");s.observed=time(text(r,"live_utc"));String minute=num(r,"minute");boolean ht="HT".equals(text(r,"period"));s.stamp=ht?"PAUZĂ":"—".equals(minute)?"LIVE":minute+"′";s.progress=ht?50:Math.min(100,Math.max(0,r.optInt("minute",0)*100/90));s.bar=ht||!"—".equals(minute);s.stats=true;s.corners=pair(r,"corners_home","corners_away");if(recent(time(text(r,"stats_utc")),120000L)&&time(text(r,"stats_utc"))>=ko){s.shots=pair(r,"shots_home","shots_away");s.onTarget=pair(r,"shots_on_home","shots_on_away");}}
      else if(ko>now()){s.mode="SCHEDULED";s.title=label+" · PROGRAMAT";s.value=clock(ko);s.stamp=kickoffLabel(ko);}
-     else{s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value="—";s.stamp=clock(ko);s.detail="Scor neconfirmat";}
+     else{s.mode="STALE";s.title=label+" · AȘTEPTARE SCOR";s.value=validScore(r)?pair(r,"home_score","away_score"):"—";s.stamp=clock(validScore(r)?time(text(r,"live_utc")):ko);s.valueLabel=validScore(r)?"Ultimul scor":"Scor neconfirmat";s.detail="Scor neconfirmat";}
      states.add(s);
    }
    int own=states.size();
-   List<State> external=DirectRadarNotifier.states(c,false);states.addAll(external);
+   List<State> external=DirectRadarNotifier.states(c,false,true);states.addAll(external);
    // Widget shows live observations first, then scheduled observations and only upcoming ranking entries.
    states.sort(Comparator.comparingInt((State s)->"LIVE".equals(s.mode)?0:"SCHEDULED".equals(s.mode)?1:2));
    Set<String> existing=new HashSet<>();for(State x:states)existing.add(x.id);
