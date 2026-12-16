@@ -56,3 +56,12 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 - Certificate SHA-256: 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; matches RC107. APK Signature Scheme v2 and v3 verified; all 186 non-META-INF archive entries match the CI unsigned artifact.
 - Original signing materials recovered from owner's private file library (2026-11-01). Never publish private signing material or credentials. Temporary signing copies removed.
 - Physical-device installation, visual inspection, heartbeat and real detection/notification delivery remain unverified. RC107 retained for rollback.
+
+
+## RC108 follow-up end-to-end audit — 2026-12-16
+
+- RC108 installed: both direct operator Android heartbeats received, notifications_allowed=1; this is not evidence of actual detection notification delivery. No direct hits or posted receipts exist yet.
+- Direct REST at 10:06 UTC: Nesine 58/153 verified; ElitBet 9/48 verified. Do not equate transport health with coverage.
+- Legacy OddsPlot row removed from deployed ghost-equal-alert-v1 health endpoint (deployment 8e6ffd04a3874111b24ab97253945574; rollback version a12b1137-dadf-4342-b75f-8834f034ba8c). Pulse scheduled execution now processes direct REST before evaluating health (deployment f9cdb09c80da425c94c6a49dd0b8f85e; rollback 45dee21f-5731-4c95-9886-e4cc8c1a10ee).
+- ElitBet observed catalog 932 soccer fixtures, 48 details per 5 min, including January fixtures. Deployed 48h priority-window filter with 14h conservative margin for timezone-unspecified timestamps, unchanged identity verification and request cap; deployment c3059180b50e40a598232fab8825f765, rollback d75753da-1c81-4168-bd87-50dde4aaf6a1. Post-deployment cycle size and measured coverage not yet verified.
+- Remaining release gates: independent per-provider processing/error isolation; measure full refresh and reject reasons; distinguish provider PUSH vs mobile notification transport; verify durable alert delivery under process death/offline/Doze and late polling (currently 6-min hit eligibility); verify identity-safe notification deep links (source+event+kickoff); validate live/final/void and postponed/abandoned fixtures; widget freshness/settlement removal and actual visual inspection; verify SSE quarantines and guardian warnings. Use isolated synthetic fixtures for test assertions, never insert fabricated production hits or alerts. No full end-to-end certification until gates have evidence.
