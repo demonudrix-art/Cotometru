@@ -2484,37 +2484,104 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
         }
     }
 }
+private fun peekProviders(r:JSONObject,now:Long):List<JSONObject>{
+    val all=r.optJSONArray("providers")?.objs().orEmpty()
+    return listOf("SUPERBET","NESINE","ELITBET").mapNotNull{source->
+        all.filter{p->p.txt("source")==source&&p.optLong("observed_ms")>0&&now-p.optLong("observed_ms") in -5000L..(if(source=="SUPERBET")180000L else 360000L)&&(0..2).all{directQuote(p.optJSONArray("odds"),it)!=null}}.singleOrNull()
+    }
+}
+private fun peekRank(p:JSONObject)=p.optInt("rank",0) in 1..3
+private fun peekClock(ms:Long)=if(ms>0)clock(Instant.ofEpochMilli(ms).toString()).take(5) else "—"
 @Composable private fun DirectSneakPeek(root:JSONObject?,err:Boolean,navigate:(String)->Unit,selectPage:(String)->Unit){
     var open by remember{mutableStateOf(false)}
-    val current=!err&&root!=null&&System.currentTimeMillis()-root.optLong("now_ms") in 0L..180000L
-    val pairs=if(current)root?.optJSONArray("pairs")?.objs().orEmpty().filter{r->r.optLong("kickoff_ms")>System.currentTimeMillis()&&r.optJSONArray("providers")?.objs().orEmpty().count{p->p.optLong("observed_ms")>0&&System.currentTimeMillis()-p.optLong("observed_ms") in 0L..360000L}>=2} else emptyList()
-    val common=pairs.count{it.optBoolean("common_top3")}
-    var showAll by remember{mutableStateOf(false)}
+    val now=System.currentTimeMillis()
+    val current=!err&&root!=null&&now-root.optLong("now_ms") in -5000L..180000L
+    val pairs=if(current)root?.optJSONArray("pairs")?.objs().orEmpty().filter{r->
+        val p=peekProviders(r,now)
+        r.optLong("kickoff_ms")>now&&p.size>=2&&p.any{peekRank(it)}
+    }.sortedWith(compareByDescending<JSONObject>{r->peekProviders(r,now).count{peekRank(it)}}.thenByDescending{r->peekProviders(r,now).size}.thenBy{it.optLong("kickoff_ms")}) else emptyList()
+    val common=pairs.count{r->peekProviders(r,now).count{peekRank(it)}>=2}
+    val accent=Color(0xFF79C5EE)
     PanelCard{
-        Row(Modifier.fillMaxWidth().sportsTap{open=!open},verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f)){Text("Sneak Peek",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White);Text(if(err||root!=null&&!current)"Date neconfirmate" else if(root==null)"Sincronizare" else common.toString()+" comune Top 3 · "+pairs.size+" asocieri",fontSize=10.sp,color=Soft)}
-            ProviderIcon("Superbet");Spacer(Modifier.width(4.dp));ProviderIcon("Nesine");Spacer(Modifier.width(4.dp));ProviderIcon("ElitBet");Text(if(open)" ⌃" else " ⌄",color=Soft)
+        Row(Modifier.fillMaxWidth().sportsTap{open=!open}.heightIn(min=42.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Sneak Peek",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White)
+                Text(if(err||root!=null&&!current)"Date neconfirmate" else if(root==null)"Sincronizare" else common.toString()+" comune Top 3 · "+pairs.size+" meciuri",fontSize=11.sp,color=if(current&&common>0)Green else Soft)
+            }
+            ProviderIcon("Superbet");ProviderIcon("Nesine");ProviderIcon("ElitBet")
+            Text(if(open)"⌃" else "⌄",fontSize=17.sp,color=Soft)
         }
         AnimatedVisibility(open){
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                if(pairs.isEmpty())Text("Nicio asociere verificată recentă",fontSize=11.sp,color=Soft)
-                Text("Top 3 actual · asociere exactă · cote 1 / X / 2",fontSize=10.sp,color=Soft)
-                (if(showAll)pairs else pairs.take(6)).forEach{r->
-                    Text(r.txt("home")+" – "+r.txt("away"),fontSize=14.sp,fontWeight=FontWeight.Bold,color=White)
-                    Text(directTime(r.optLong("kickoff_ms"))+" · RO",fontSize=10.sp,color=Soft)
-                    if(r.optBoolean("common_top3"))Text("Comun în Top 3",fontSize=10.sp,color=Green)
-                    r.optJSONArray("providers")?.objs().orEmpty().filter{p->p.optLong("observed_ms")>0&&System.currentTimeMillis()-p.optLong("observed_ms") in 0L..360000L}.forEach{p->
-                        val name=directProvider(p.txt("source"))
-                        Row(Modifier.fillMaxWidth().sportsTap{if(name=="Superbet"){navigate(eventLink(JSONObject().put("event_id",r.txt("sb_event_id")).put("sb_event_id",r.txt("sb_event_id")).put("kickoff_utc",Instant.ofEpochMilli(r.optLong("kickoff_ms")).toString())))}else if(p.txt("event_id").matches(Regex("[0-9]{1,16}"))){selectPage("direct-match:"+name+":"+p.txt("event_id")+":"+r.optLong("kickoff_ms"))}},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            ProviderIcon(name)
-                            Text(name+(if(p.isNull("rank"))"" else " #"+p.optInt("rank")),fontSize=11.sp,color=providerColor(name),modifier=Modifier.weight(1f))
-                            val q=p.optJSONArray("odds")
-                            Text((0..2).joinToString(" · "){i->number(directQuote(q,i),2)},fontSize=12.sp,color=White)
+            if(pairs.isEmpty()){
+                Text(if(current)"Nicio comparație recentă verificată" else "Sincronizare indisponibilă",fontSize=11.sp,color=Soft,modifier=Modifier.padding(vertical=8.dp))
+            }else{
+                val pager=rememberPagerState(pageCount={pairs.size})
+                val scope=rememberCoroutineScope()
+                LaunchedEffect(pairs.size){if(pager.currentPage>=pairs.size)pager.scrollToPage(pairs.lastIndex)}
+                Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
+                    HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth(),pageSpacing=8.dp,verticalAlignment=Alignment.Top,key={i->pairs[i].txt("sb_event_id")+":"+pairs[i].optLong("kickoff_ms")}){i->
+                        val r=pairs[i]
+                        val providers=peekProviders(r,now)
+                        val shared=providers.count{peekRank(it)}>=2
+                        var technical by remember(r.txt("sb_event_id"),r.optLong("kickoff_ms")){mutableStateOf(false)}
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color(0xFF101D2A)).border(1.dp,if(shared)Green.copy(alpha=.38f) else Color.White.copy(alpha=.08f),RoundedCornerShape(15.dp)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                Text(directTime(r.optLong("kickoff_ms")),fontSize=10.sp,color=Soft,modifier=Modifier.weight(1f))
+                                Text(if(shared)"COMUN TOP 3" else providers.size.toString()+"/3 OPERATORI",fontSize=9.sp,fontWeight=FontWeight.Bold,color=if(shared)Green else accent)
+                            }
+                            Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                Text(r.txt("home"),fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
+                                Text(r.txt("away"),fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
+                            }
+                            HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text("Operator",fontSize=10.sp,color=Soft,modifier=Modifier.weight(1.7f))
+                                listOf("1","X","2").forEach{label->Text(label,fontSize=10.sp,fontWeight=FontWeight.Bold,color=Soft,modifier=Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
+                            }
+                            providers.forEach{p->
+                                val name=directProvider(p.txt("source"))
+                                val tint=providerColor(name)
+                                val odds=p.optJSONArray("odds")
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).sportsTap{
+                                    if(name=="Superbet"){navigate(eventLink(JSONObject().put("event_id",r.txt("sb_event_id")).put("sb_event_id",r.txt("sb_event_id")).put("kickoff_utc",Instant.ofEpochMilli(r.optLong("kickoff_ms")).toString())))}
+                                    else if(p.txt("event_id").matches(Regex("[0-9]{1,16}"))){selectPage("direct-match:"+name+":"+p.txt("event_id")+":"+r.optLong("kickoff_ms"))}
+                                },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Row(Modifier.weight(1.7f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                        ProviderIcon(name)
+                                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)){
+                                            Text(name,fontSize=10.sp,fontWeight=FontWeight.SemiBold,color=tint,maxLines=1)
+                                            Text(if(peekRank(p))"TOP "+p.optInt("rank") else peekClock(p.optLong("observed_ms")),fontSize=9.sp,color=if(peekRank(p))tint else Soft)
+                                        }
+                                    }
+                                    (0..2).forEach{j->
+                                        Box(Modifier.weight(1f).clip(RoundedCornerShape(7.dp)).background(tint.copy(alpha=.09f)).heightIn(min=35.dp),contentAlignment=Alignment.Center){
+                                            Text(number(directQuote(odds,j),2),fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=White)
+                                        }
+                                    }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth().sportsTap{technical=!technical}.heightIn(min=30.dp),verticalAlignment=Alignment.CenterVertically){
+                                Text("Identitate verificată · timpi cote",fontSize=10.sp,color=Soft,modifier=Modifier.weight(1f))
+                                Text(if(technical)"⌃" else "⌄",fontSize=13.sp,color=Soft)
+                            }
+                            AnimatedVisibility(technical){
+                                Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                    providers.forEach{p->Text(directProvider(p.txt("source"))+" · recepție "+directTime(p.optLong("observed_ms"))+" · schimbare "+directTime(p.optLong("last_change_ms")),fontSize=10.sp,color=Soft)}
+                                }
+                            }
                         }
-                        Text("Recepție "+directTime(p.optLong("observed_ms"))+" · schimbare "+directTime(p.optLong("last_change_ms")),fontSize=9.sp,color=Soft)
+                    }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        SmallAction("‹",Modifier.width(38.dp)){if(pager.currentPage>0)scope.launch{pager.animateScrollToPage(pager.currentPage-1)}}
+                        Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
+                            Text((pager.currentPage+1).coerceAtMost(pairs.size).toString()+" / "+pairs.size+" · Glisează",fontSize=11.sp,color=Soft)
+                            Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                                pairs.indices.take(9).forEach{j->Box(Modifier.padding(top=4.dp).size(if(j==pager.currentPage)14.dp else 5.dp,5.dp).clip(RoundedCornerShape(4.dp)).background(if(j==pager.currentPage)accent else Soft.copy(alpha=.35f)))}
+                            }
+                        }
+                        SmallAction("›",Modifier.width(38.dp)){if(pager.currentPage<pairs.lastIndex)scope.launch{pager.animateScrollToPage(pager.currentPage+1)}}
                     }
                 }
-                if(pairs.size>6)SmallAction(if(showAll)"Restrânge comparațiile" else "Toate comparațiile · "+pairs.size,Modifier.fillMaxWidth()){showAll=!showAll}
             }
         }
     }
