@@ -12,7 +12,14 @@ export async function tipbotPreview(req,env,auth){
   const id=params.get("event_id")||"";if(!/^cz-[0-9]{1,15}$/.test(id))return reply({error:"INVALID_EVENT"},400);
   const rows=(await db.prepare("SELECT * FROM betano_tipbot_shadow_quotes_v1 WHERE event_id=? ORDER BY received_utc,source_utc LIMIT 2000").bind(id.slice(3)).all()).results;
   if(!rows.length||new Set(rows.map(x=>x.kickoff_utc)).size!==1)return reply({error:"NOT_FOUND_OR_AMBIGUOUS"},404);
-  const f=rows[0];return reply({source:"TIPBOT",operator:"Betano",region:"CZ",fixture:{event_id:id,home:f.home,away:f.away,league:f.league,kickoff_raw:rawTime(f.kickoff_utc),kickoff_utc:f.kickoff_utc,...getScore(f.event_id,f.kickoff_utc)},rows:rows.map(x=>({source_time_raw:rawTime(x.source_utc),received_utc:x.received_utc,closed:0,o1:x.p1,ox:x.px,o2:x.p2})),provider_live_verified:false});
+  const f=rows[0];
+  const state=await db.prepare("SELECT last_seen_utc,source_utc,observations FROM betano_tipbot_shadow_state_v2 WHERE event_id=? AND kickoff_utc=?").bind(f.event_id,f.kickoff_utc).first();
+  const checks=(await db.prepare("SELECT received_utc,source_utc,p1,px,p2 FROM betano_tipbot_observations_v5 WHERE event_id=? AND kickoff_utc=? ORDER BY received_utc LIMIT 3000").bind(f.event_id,f.kickoff_utc).all()).results;
+  const changes=rows.map(x=>({source_time_raw:rawTime(x.source_utc),source_utc:x.source_utc,received_utc:x.received_utc,closed:0,o1:x.p1,ox:x.px,o2:x.p2,kind:"SOURCE_CAPTURE"}));
+  const points=new Map();
+  for(const x of checks)points.set(x.received_utc,{captured_utc:x.received_utc,source_utc:x.source_utc,p1:x.p1,px:x.px,p2:x.p2,kind:"RECONFIRMED"});
+  for(const x of rows)points.set(x.received_utc,{captured_utc:x.received_utc,source_utc:x.source_utc,p1:x.p1,px:x.px,p2:x.p2,kind:"SOURCE_CAPTURE"});
+  return reply({source:"TIPBOT",operator:"Betano",region:"CZ",fixture:{event_id:id,home:f.home,away:f.away,league:f.league,kickoff_raw:rawTime(f.kickoff_utc),kickoff_utc:f.kickoff_utc,...getScore(f.event_id,f.kickoff_utc)},rows:changes,snapshots:[...points.values()].sort((a,b)=>a.captured_utc.localeCompare(b.captured_utc)),observation_history:{source_captures:rows.length,reconfirmations:checks.length,total_accepted:state?.observations||0,last_seen_utc:state?.last_seen_utc||null,source_utc:state?.source_utc||null,axis:"RECEIVED_UTC",reconfirmation_interval_sec:60},provider_live_verified:false});
  }
  const poll=await db.prepare("SELECT * FROM betano_tipbot_shadow_poll_v2 WHERE id=1").first();
  const control=await db.prepare("SELECT enabled,activated_utc FROM betano_tipbot_operational_v1 WHERE id=1").first();
