@@ -98,9 +98,9 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setViewVisibility(R.id.widget_radar_header,radar?View.VISIBLE:View.GONE);
    if(radar){
      boolean extFresh=DirectRadarNotifier.fresh(c);
-     int live=0,external=0,internal=0,top=0;for(SmartRadar.State s:states){if("LIVE".equals(s.mode))live++;if(s.title.startsWith("TOP "))top++;else if(s.section.startsWith("direct-extrem-"))external++;else if(!"IDLE".equals(s.mode))internal++;}
+     int live=0,nesine=0,elitbet=0,internal=0,top=0;for(SmartRadar.State s:states){if("LIVE".equals(s.mode))live++;if(s.title.startsWith("TOP "))top++;else if(s.section.equals("direct-extrem-nesine"))nesine++;else if(s.section.equals("direct-extrem-elitbet"))elitbet++;else if(s.radarHit>0)internal++;}
      v.setImageViewBitmap(R.id.widget_radar_image,miniRadar(states));
-     v.setTextViewText(R.id.widget_radar_count,extFresh?external+" directe · "+internal+" intern":"Directe · date neconfirmate");
+     v.setTextViewText(R.id.widget_radar_count,"SB "+internal+" · Nesine "+(extFresh?String.valueOf(nesine):"—")+" · ElitBet "+(extFresh?String.valueOf(elitbet):"—"));
      v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"REST "+SmartRadar.clock(DirectRadarNotifier.cachedAt(c)):"Sincronizare"));
      v.setOnClickPendingIntent(R.id.widget_radar_header,RadarSurface.open(c,"extrem",""));
    }

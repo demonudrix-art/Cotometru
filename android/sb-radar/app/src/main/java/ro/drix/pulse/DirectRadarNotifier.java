@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class DirectRadarNotifier {
  private static final String BASE="https://sb-radar-system-pulse-v1.drix-beast-xray.workers.dev/v1/direct/pipeline";
  private static final AtomicBoolean BUSY=new AtomicBoolean(false);
- private static volatile long last=0;
+ private static volatile long last=0,lastHeartbeat=0;
  private static SharedPreferences p(Context c){return c.getSharedPreferences("sb_direct_rest_v1",Context.MODE_PRIVATE);}
  static long cachedAt(Context c){return p(c).getLong("at",0);}
  static boolean fresh(Context c){return SmartRadar.recent(cachedAt(c),180000L);}
@@ -45,10 +45,38 @@ final class DirectRadarNotifier {
     long at=root.optLong("now_ms");if(!root.optBoolean("ok")||!SmartRadar.recent(at,120000L))return;
     JSONArray sources=root.optJSONArray("sources");if(sources==null)return;
     p(c).edit().putString("root",root.toString()).putLong("at",at).apply();
-    SportsMatchWidget.refresh(c);notifyHits(c,sources);
+    SportsMatchWidget.refresh(c);notifyHits(c,sources);flushReceipts(c,token);heartbeat(c,token,sources,at);
    }catch(Exception e){android.util.Log.w("SB_DirectRadar","REST pipeline temporarily unavailable");}
    finally{BUSY.set(false);}
   },"SB-Radar-Direct").start();
+ }
+
+ private static boolean allowed(Context c,String src){
+  NotificationManager nm=c.getSystemService(NotificationManager.class);
+  if(nm==null||!nm.areNotificationsEnabled()||(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED))return false;
+  NotificationChannel ch=nm.getNotificationChannel("sb_direct_rest_"+src.toLowerCase(Locale.ROOT));
+  return ch==null||ch.getImportance()!=NotificationManager.IMPORTANCE_NONE;
+ }
+ private static boolean sendReceipt(String token,JSONObject data){
+  try{return new JSONObject(MainActivity.readHttp(BASE.replace("/pipeline","/receipt"),token,data.toString())).optBoolean("ok");}
+  catch(Exception ignored){return false;}
+ }
+ private static void heartbeat(Context c,String token,JSONArray sources,long at){
+  long t=android.os.SystemClock.elapsedRealtime();if(lastHeartbeat>0&&t-lastHeartbeat<55000L)return;
+  boolean ok=true;int count=0;
+  for(int j=0;j<sources.length();j++){
+   JSONObject src=sources.optJSONObject(j);String s=text(src,"source");if(!sourceOK(s))continue;
+   try{count++;ok=sendReceipt(token,new JSONObject().put("kind","poll").put("source",s).put("api_ms",at).put("notifications_allowed",allowed(c,s)).put("app_version",BuildConfig.VERSION_NAME))&&ok;}catch(JSONException e){ok=false;}
+  }
+  if(ok&&count==2)lastHeartbeat=t;
+ }
+ private static void flushReceipts(Context c,String token){
+  SharedPreferences pref=p(c);int attempted=0;
+  for(Map.Entry<String,?> entry:pref.getAll().entrySet()){
+   if(!entry.getKey().startsWith("ack_")||!(entry.getValue() instanceof String))continue;
+   if(attempted++>=8)break;
+   try{JSONObject data=new JSONObject((String)entry.getValue());if(System.currentTimeMillis()-data.optLong("posted_ms")>604800000L||sendReceipt(token,data))pref.edit().remove(entry.getKey()).apply();}catch(JSONException ignored){}
+  }
  }
  private static void notifyHits(Context c,JSONArray sources){
   NotificationManager nm=c.getSystemService(NotificationManager.class);
@@ -71,10 +99,11 @@ final class DirectRadarNotifier {
     boolean result=Arrays.asList("WIN","LOSS","VOID").contains(status)&&pref.getBoolean(seen,false)&&!pref.getBoolean(settled,false)&&r.optLong("settled_ms")>0&&now-r.optLong("settled_ms")>=0&&now-r.optLong("settled_ms")<=86400000;
     if(!hit&&!result)continue;
     String fixture=text(r,"home")+" – "+text(r,"away");
-    String body=hit?fixture+" · "+String.format(Locale.ROOT,"−%.1f%% / +%.1f%%",r.optDouble("drop"),r.optDouble("rise"))+" · 50 lei virtuali":fixture+" · "+status+" · simulare virtuală";
+    JSONObject resultData=r.optJSONObject("result");JSONArray score=resultData==null?null:resultData.optJSONArray("score");String finalScore=score!=null&&score.length()==2?" · "+score.optInt(0)+" – "+score.optInt(1):"";
+    String body=hit?fixture+" · "+String.format(Locale.ROOT,"−%.1f%% / +%.1f%%",r.optDouble("drop"),r.optDouble("rise"))+" · 50 lei virtuali"+(r.has("currently_extreme")&&!r.optBoolean("currently_extreme")?" · stare curentă neconfirmată":""):fixture+finalScore+" · "+status+" · simulare virtuală";
     int nid=0x5D000000|(key.hashCode()&0xffffff);
     Notification n=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle((hit?"CUTREMUR EXTREM · ":"DECONTARE VIRTUALĂ · ")+name(src)).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(open(c,src,true,text(r,"event_id"))).setAutoCancel(true).setOnlyAlertOnce(hit).setVisibility(Notification.VISIBILITY_PRIVATE).build();
-    try{nm.notify(nid,n);pref.edit().putBoolean(hit?seen:settled,true).commit();}catch(SecurityException ignored){}
+    try{nm.notify(nid,n);JSONObject receipt=new JSONObject().put("kind","posted").put("source",src).put("event_id",text(r,"event_id")).put("kickoff_ms",r.optLong("kickoff_ms")).put("stage",hit?"HIT":"SETTLEMENT").put("posted_ms",System.currentTimeMillis());pref.edit().putBoolean(hit?seen:settled,true).putString("ack_"+(hit?seen:settled),receipt.toString()).commit();}catch(SecurityException|JSONException ignored){}
    }
   }
  }
@@ -109,7 +138,12 @@ final class DirectRadarNotifier {
       if(q1>1&&q2>1&&o1>1&&o2>1){x.homeOdds=String.format(Locale.ROOT,"%.2f",q1);x.awayOdds=String.format(Locale.ROOT,"%.2f",q2);x.homeMetric=String.format(Locale.ROOT,"%+.1f%%",100*(q1/o1-1));x.awayMetric=String.format(Locale.ROOT,"%+.1f%%",100*(q2/o2-1));}
      }
      x.contextLine="REST · identitate verificată";
-     if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Virtual · "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · 50 lei";}
+     if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Virtual · "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · 50 lei";
+      JSONObject l=r.optJSONObject("live");JSONArray score=l==null?null:l.optJSONArray("score");long t=l==null?0:l.optLong("observed_ms");
+      if(l!=null&&score!=null&&score.length()==2&&SmartRadar.recent(t,120000L)&&t>=ko&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&"Superbet matched live".equals(text(l,"source"))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"))){
+       x.mode="LIVE";x.observed=t;x.value=score.optInt(0)+" – "+score.optInt(1);x.valueLabel="Scor";x.title="EXTREM · "+name(src)+" · LIVE";int min=l.optInt("minute",-1);x.stamp="HT".equals(text(l,"period"))?"PAUZĂ":min>=0?min+"′":"LIVE";x.progress="HT".equals(text(l,"period"))?50:Math.max(0,Math.min(100,min*100/90));x.bar="HT".equals(text(l,"period"))||min>=0;x.contextLine="Scor Superbet asociat · cote "+name(src);
+      }
+     }
      else {
       JSONArray pairs=root.optJSONArray("pairs");
       if(pairs!=null)for(int z=0;z<pairs.length();z++){JSONObject pair=pairs.optJSONObject(z);if(pair!=null&&pair.optBoolean("common_top3")&&pair.optLong("sb_event_id")==r.optLong("sb_event_id")&&pair.optLong("kickoff_ms")==ko){x.stamp+=" · COMUN TOP 3";break;}}

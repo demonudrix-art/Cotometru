@@ -189,10 +189,12 @@ object SportsNativeHome {
     var paperOpen by remember{mutableStateOf(false)}
     var directRoot by remember{mutableStateOf<JSONObject?>(null)}
     var directError by remember{mutableStateOf(false)}
+    var directPulse by remember{mutableStateOf<JSONObject?>(null)}
     LaunchedEffect(Unit){RadarSurface.setEnabled(activity,false)}
     // Retired editorial services may remain in older server health payloads.
     // Use the same filtered list for cards, indicators and warning counts.
-    val hItems=health?.optJSONArray("items")?.objs().orEmpty().filterNot { item ->
+    val directHealth=directPulse?.optJSONArray("components")?.objs().orEmpty().filter{it.txt("component") in listOf("direct_nesine","direct_elitbet","direct_nesine_mobile","direct_elitbet_mobile")}.map{r->JSONObject(r.toString()).put("key",r.txt("component")).put("label",when(r.txt("component")){"direct_nesine"->"Nesine · REST";"direct_elitbet"->"ElitBet · REST";"direct_nesine_mobile"->"Nesine · Android";else->"ElitBet · Android"})}
+    val hItems=(health?.optJSONArray("items")?.objs().orEmpty()+directHealth).distinctBy{it.txt("key")}.filterNot { item ->
         val key=item.txt("key").lowercase(Locale.ROOT)
         val label=item.txt("label").lowercase(Locale.ROOT)
         item.has("enabled") && !item.optBoolean("enabled",true) ||
@@ -220,6 +222,7 @@ object SportsNativeHome {
                 try{health=read("/api/mobile/cutremur-health",token)}catch(e:CancellationException){throw e}catch(_:Exception){health=null;unavailable++}
                 if(unavailable>0)error="Date indisponibile parțial ("+unavailable+"). Poți deschide monitorul clasic."
                 try{directRoot=read("/v1/direct/pipeline",token,DIRECT_BASE);directError=false}catch(e:CancellationException){throw e}catch(_:Exception){directError=true}
+                try{directPulse=read("/v1/pulse",token,DIRECT_BASE)}catch(e:CancellationException){throw e}catch(_:Exception){directPulse=null}
                 loading=false
                 kotlinx.coroutines.delay(60000)
             }
@@ -2178,12 +2181,12 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
         if(rows.size>3)SmallAction(if(expanded)"Restrânge lista" else "Toate observațiile · "+rows.size,Modifier.fillMaxWidth()){expanded=!expanded}
     }
 }
-@Composable private fun DirectQuoteCard(r:JSONObject,provider:String,token:String,open:Boolean,toggle:()->Unit,openDetail:(()->Unit)?=null){
+@Composable private fun DirectQuoteCard(r:JSONObject,provider:String,token:String,open:Boolean,toggle:()->Unit,openDetail:(()->Unit)?=null,showTeams:Boolean=true){
     val accent=providerColor(provider)
     val q=r.optJSONArray("odds")
     val first=r.optJSONArray("first_odds")
     PanelCard{
-        Row(Modifier.fillMaxWidth().sportsTap{if(openDetail!=null)openDetail() else toggle()},verticalAlignment=Alignment.CenterVertically){
+        if(showTeams)Row(Modifier.fillMaxWidth().sportsTap{if(openDetail!=null)openDetail() else toggle()},verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                 Text(r.txt("league").ifBlank{"Fotbal"},fontSize=10.sp,color=Soft)
                 Text(r.txt("home"),fontSize=20.sp,fontWeight=FontWeight.Bold,color=White)
@@ -2193,6 +2196,7 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
             }
             Text(if(openDetail!=null)"›" else if(open)"⌃" else "⌄",fontSize=24.sp,color=accent)
         }
+        if(!showTeams)Text("Cote 1X2 · "+provider,fontSize=16.sp,fontWeight=FontWeight.Bold,color=White)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
             listOf("1","X","2").forEachIndexed{i,label->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(providerBackground(provider).copy(alpha=.75f)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -2326,7 +2330,10 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
                     Text("Scădere "+number(r.number("drop"),1)+"% · creștere "+number(r.number("rise"),1)+"%",fontSize=12.sp,color=White)
                     Text("Simulare · 50 lei virtuali · "+number(r.number("odds_at_detection"),2),fontSize=11.sp,color=Soft)
                     val result=r.optJSONObject("result")?.optJSONArray("score")
+                    val live=r.optJSONObject("live");val score=live?.optJSONArray("score");val seen=live?.optLong("observed_ms")?:0L
                     if(result!=null)Text("Final verificat · "+result.optInt(0)+" – "+result.optInt(1),color=White,fontSize=14.sp)
+                    else if(score!=null&&score.length()==2&&System.currentTimeMillis()-seen in 0L..120000L)Text("LIVE · "+score.optInt(0)+" – "+score.optInt(1)+" · "+live?.txt("minute").orEmpty()+"′ · Superbet asociat",fontSize=14.sp,color=Green)
+                    else if(r.optLong("kickoff_ms")<=System.currentTimeMillis())Text("Scor live neconfirmat",fontSize=11.sp,color=Gold)
                 }
                 DirectQuoteCard(directHistoryRow(r),provider,token,false,{}, {openMatch(route(r))})
             }
@@ -2375,6 +2382,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
             if(r==null){if(error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth(),color=providerColor(provider))}
             else{
                 val final=r.optJSONObject("result")?.optJSONArray("score")
+                val serverLive=r.optJSONObject("live");val serverScore=serverLive?.optJSONArray("score");val serverSeen=serverLive?.optLong("observed_ms")?:0L
                 val live=localScores.filter{it.txt("event_id")==r.txt("sb_event_id")&&millis(it.txt("kickoff_utc"))==kickoff&&SmartRadar.live(it)}.maxByOrNull{millis(it.txt("live_utc"))}
                 PanelCard{
                     Text(r.txt("league").ifBlank{"Fotbal"},fontSize=11.sp,color=Soft)
@@ -2382,11 +2390,12 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                     Text(r.txt("away"),fontSize=25.sp,fontWeight=FontWeight.Bold,color=White)
                     Text(directTime(kickoff)+" · RO",fontSize=11.sp,color=Soft)
                     if(final!=null){Text(final.optInt(0).toString()+" – "+final.optInt(1),fontSize=32.sp,fontWeight=FontWeight.Bold,color=White);Text("Final verificat · "+r.txt("settlement"),fontSize=12.sp,color=Green)}
+                    else if(serverScore!=null&&serverScore.length()==2&&System.currentTimeMillis()-serverSeen in 0L..120000L){Text(serverScore.optInt(0).toString()+" – "+serverScore.optInt(1),fontSize=32.sp,fontWeight=FontWeight.Bold,color=White);Text("LIVE · "+serverLive?.txt("minute").orEmpty()+"′ · Superbet asociat",fontSize=12.sp,color=Green)}
                     else if(live!=null){Text(live.optInt("home_score").toString()+" – "+live.optInt("away_score"),fontSize=32.sp,fontWeight=FontWeight.Bold,color=White);Text("LIVE · "+live.txt("minute")+"′ · Superbet asociat",fontSize=12.sp,color=Green)}
                     else Text(if(kickoff>System.currentTimeMillis())"Programat" else "Scor live neconfirmat",fontSize=12.sp,color=Gold)
                     if(r.optLong("detected_ms")>0){Text("Cutremur Extrem · "+directTime(r.optLong("detected_ms")),fontSize=12.sp,color=providerColor(provider));Text("Bilet virtual · 50 lei · "+number(r.number("odds_at_detection"),2),fontSize=13.sp,color=White)}
                 }
-                DirectQuoteCard(directHistoryRow(r),provider,token,true,{})
+                DirectQuoteCard(directHistoryRow(r),provider,token,true,{},showTeams=false)
                 if(r.optLong("sb_event_id")>0)Text("Identitate asociată verificată · cote "+provider+" · REST",fontSize=10.sp,color=Soft)
             }
         }
@@ -2394,7 +2403,8 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
 }
 @Composable private fun DirectSneakPeek(root:JSONObject?,err:Boolean){
     var open by remember{mutableStateOf(false)}
-    val pairs=root?.optJSONArray("pairs")?.objs().orEmpty()
+    val current=!err&&root!=null&&System.currentTimeMillis()-root.optLong("now_ms") in 0L..180000L
+    val pairs=if(current)root?.optJSONArray("pairs")?.objs().orEmpty() else emptyList()
     val common=pairs.count{it.optBoolean("common_top3")}
     PanelCard{
         Row(Modifier.fillMaxWidth().sportsTap{open=!open},verticalAlignment=Alignment.CenterVertically){
