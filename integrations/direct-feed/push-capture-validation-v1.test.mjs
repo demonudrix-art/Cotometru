@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {validatePushCapture} from "./push-capture-validation-v1.mjs";
+const seed={source:"ELITBET",eventId:"1",marketId:"2",kickoffMs:10000,receivedMs:1000,marketKind:"FT_1X2",home:"A",away:"B",revision:"1",odds:[2,3,4],kind:"REST"};
+const push={...seed,kind:"PUSH",transport:"SSE",session:"s1",sequence:1,receivedMs:2000,revision:"2",odds:[2.2,3,3.8]};
+const rest={...push,kind:"REST",receivedMs:2100};
+assert.equal(validatePushCapture([seed,push,rest]).matchedChanges,1);
+assert.equal(validatePushCapture([seed,push,rest]).productionEnabled,false);
+assert.equal(validatePushCapture([seed]).status,"INSUFFICIENT_EVIDENCE");
+assert.equal(validatePushCapture([seed,push,{...rest,odds:[2.4,3,3.8]}]).status,"REVIEW_REQUIRED");
+assert.equal(validatePushCapture([seed,push,{...push,sequence:3,revision:"3"}]).gaps,1);
+assert.equal(validatePushCapture([seed,push,push,rest]).duplicates,1);
+assert.equal(validatePushCapture([seed,{...push,home:"B",away:"A"}]).gaps,1);
+assert.equal(validatePushCapture([seed,push,{source:"ELITBET",kind:"DISCONNECT"},{...push,session:"s2"}]).gaps,1);
+assert.equal(validatePushCapture([seed,{...push,transport:"REST"}]).invalid,1);
+console.log("9 offline assertions passed");
