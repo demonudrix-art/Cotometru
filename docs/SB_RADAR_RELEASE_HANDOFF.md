@@ -100,3 +100,9 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 
 ## RC112 — compact Sneak Peek, 2026-12-16
 - Source branch feature/sb-radar-rc112-sneak-cards, commit d78916221d4a443648a02d5bcb3d2a077cf16567, build 422. Replaces long expanded Home comparison list with single-match horizontal pager, aligned operator/1/X/2 columns, true Top 3 rank badges, navigation, expandable timestamps. Recomputes common Top 3 only from fresh valid unique operator rows, with existing per-source freshness limits. No backend changes. RC111 remains latest signed release until CI, original signing and verification complete. Physical-device review pending.
+
+
+### RC112 signed release verification
+- Build 422, version 3.0.0-rc112-sneak-cards; CI run 49779658160 successful. Unsigned artifact 16989811169; signer artifact 16991085093.
+- Signed APK SB-Radar-RC112-build422-SIGNED.apk; 8,960,012 bytes; SHA-256 e9c235502837f4bd46098d56597d6a64a813563ba711c8a544b543f8b682d330.
+- Original certificate SHA-256 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; RSA 4096, v2/v3 verified; all 186 non-META-INF entries match CI unsigned APK. Temporary private signing material removed. RC111 retained for rollback. RC112 latest verified signed release; physical-device visual inspection pending.
