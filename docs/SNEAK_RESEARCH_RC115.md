@@ -1,0 +1,3 @@
+# Sneak Peek Research Lab RC115
+Based on RC114 build 424; build 425.
+Isolated Worker sb-radar-sneak-research-v1 cron every minute, D1 archive of verified matched quotes and ranks. Historical completed-match comparisons only; no live alerts or predictions. Worker source on main commit 8a5788021c548aa845b83f7b8fe0c242aa8ac761. System Pulse existing authenticated direct pipeline GET now includes research report, rollback version b6ec8389-efef-4b18-9ef0-95b221006eae, deployed version efa85772-9b72-4d84-8901-9eecb977281b. No collector, detector or widget changes. Initial runtime and Android signing/visual validation pending.

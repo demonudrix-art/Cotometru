@@ -262,6 +262,7 @@ object SportsNativeHome {
                         PremiumHealthRows(hItems)}}
                     NavCard("top3","Top 3 · Mișcări de cote","Superbet · Nesine · ElitBet",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
                     DirectSneakPeek(directRoot,directError,navigate,selectPage)
+                    SneakResearchLab(directRoot?.optJSONObject("research"),directError)
                     SectionTitle("Cutremur Extrem","3 operatori")
                     val sbPending=overview?.number("pending")?.toInt()
                     PremiumRadarEntry("Superbet",if(sbPending!=null)sbPending.toString()+" active · detector original" else "Detector original · 1X2",if(overview==null)"Stare neconfirmată" else if(overview!!.optBoolean("enabled"))"Detector activ" else "Detector oprit",overview?.optBoolean("enabled")==true){open("extrem")}
@@ -2628,6 +2629,68 @@ private fun peekClock(ms:Long)=if(ms>0)clock(Instant.ofEpochMilli(ms).toString()
                         SmallAction("›",Modifier.width(38.dp)){if(pager.currentPage<pairs.lastIndex)scope.launch{pager.animateScrollToPage(pager.currentPage+1)}}
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable private fun SneakResearchLab(report:JSONObject?,err:Boolean){
+    var open by remember{mutableStateOf(false)}
+    var selection by remember{mutableStateOf("1")}
+    var horizon by remember{mutableStateOf(5)}
+    var cohort by remember{mutableStateOf("ALL")}
+    val age=System.currentTimeMillis()-(report?.optLong("updated_ms")?:0L)
+    val fresh=!err&&report!=null&&report.txt("status")=="OK"&&age in 0L..180000L
+    val inventory=report?.optInt("inventory")?:0
+    val completed=report?.optInt("completed_matches")?:0
+    val rows=report?.optJSONArray("groups")?.objs().orEmpty()
+    val selected=rows.filter{it.txt("selection")==selection&&it.optInt("horizon_min")==horizon&&(cohort=="ALL"||it.txt("cohort")==cohort)}
+    val directions=listOf("ELITBET" to "SUPERBET","NESINE" to "SUPERBET","SUPERBET" to "ELITBET","SUPERBET" to "NESINE","ELITBET" to "NESINE","NESINE" to "ELITBET")
+    PanelCard{
+        Row(Modifier.fillMaxWidth().sportsTap{open=!open}.heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text("Sneak Peek · Research Lab",fontSize=15.sp,fontWeight=FontWeight.Bold,color=White)
+                Text(if(fresh)"$inventory inventariate · $completed finalizate" else "Colectare neconfirmată · raport retrospectiv",fontSize=11.sp,color=if(fresh)Green else Gold)
+            }
+            Text(if(open)"⌃" else "⌄",fontSize=17.sp,color=Soft)
+        }
+        AnimatedVisibility(open){
+            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Date istorice · 1X2 fără marjă · eșantion la 1 minut",fontSize=11.sp,color=Soft)
+                if(!fresh)Text(if(report==null)"În așteptarea raportului de pe server." else "Stare: "+report.txt("status")+" · date posibil întârziate",fontSize=11.sp,color=Gold)
+                if(report!=null&&report.optLong("last_sample_ms")>0)Text("Ultima captură: "+directTime(report.optLong("last_sample_ms"))+" · meciuri comune la ultima rundă: "+report.optInt("current_pairs"),fontSize=11.sp,color=Soft)
+                Text("Meciuri analizate după start și finalizare: "+completed+" · scor verificat: "+(report?.optInt("completed_with_score")?:0),fontSize=11.sp,color=Soft)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    listOf("1","X","2").forEach{v->TextButton(onClick={selection=v},modifier=Modifier.weight(1f)){Text(v,fontWeight=FontWeight.Bold,color=if(selection==v)Green else Soft)}}
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    listOf(5,15,30).forEach{v->TextButton(onClick={horizon=v},modifier=Modifier.weight(1f)){Text("$v min",fontSize=11.sp,color=if(horizon==v)Green else Soft)}}
+                }
+                Column(verticalArrangement=Arrangement.spacedBy(0.dp)){
+                    listOf("ALL" to "Toate", "COMMON_TOP3" to "Top 3 comun", "ONE_TOP3" to "Un Top 3", "OUTSIDE_TOP3" to "În afara Top 3").forEach{(v,label)->
+                        TextButton(onClick={cohort=v},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(3.dp)){Text((if(cohort==v)"● " else "○ ")+label,fontSize=11.sp,color=if(cohort==v)Green else Soft)}
+                    }
+                }
+                HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                if(selected.isEmpty())Text("Nu există încă observații istorice eligibile pentru filtrul ales.",fontSize=11.sp,color=Soft)
+                else directions.forEach{(a,b)->
+                    val rr=selected.filter{it.txt("source")==a&&it.txt("target")==b}
+                    if(rr.isNotEmpty()){
+                        val same=rr.sumOf{it.optInt("same")};val opposite=rr.sumOf{it.optInt("opposite")};val flat=rr.sumOf{it.optInt("flat")};val simultaneous=rr.sumOf{it.optInt("simultaneous")};val uncertain=rr.sumOf{it.optInt("uncertain")}
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF101D2A)).padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                ProviderIcon(directProvider(a))
+                                Text(directProvider(a)+" → "+directProvider(b),fontSize=12.sp,color=White,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                                ProviderIcon(directProvider(b))
+                            }
+                            Text("Aceeași direcție $same · Opusă $opposite · Fără mișcare $flat",fontSize=11.sp,color=Soft)
+                            Text("Simultan $simultaneous · Date insuficiente $uncertain",fontSize=10.sp,color=Soft)
+                            Text("Comparații eligibile: "+(same+opposite+flat),fontSize=10.sp,color=Soft)
+                        }
+                    }
+                }
+                Text("Prag exploratoriu: 2 puncte procentuale; maximum o observație pe meci, pereche, selecție și interval. Timpul recepției nu dovedește ordinea reală a operatorilor. Nu este semnal de pariere.",fontSize=10.sp,color=Soft)
             }
         }
     }
