@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {parseNesineSnapshot,parseElitbetSnapshot,parseCalientePriceFrame} from "./adapters-v1.mjs";
+const ms=1797405600000;
+const n={"d":{"sg":{"eventVersion":1,"marketVersion":2,"oddVersion":3,"LA":[{"LID":12,"N":"TEST","CC":"TR"}],"EAW":[{"E":{"GT":1,"C":1,"HN":"Home","AN":"Away","ESD":1797492000000,"LC":12},"MA":[{"MTID":1,"MS":1,"ID":2,"OCA":[{"N":1,"O":2.87},{"N":2,"O":2.91},{"N":3,"O":1.8}]}]}]}}};
+const e={"id":1,"sportType":{"name":"Soccer"},"status":"Not started","bettingAvailability":1,"originalHomeTeamName":"Home","originalAwayTeamName":"Away","dateOfMatch":"2026-12-17T20:00:00","activeMarkets":[{"id":2,"eventID":1,"marketTypeID":1,"previewType":2,"bettingAvailability":1,"marketSpecifications":"0-29-2-2-2","name":"Краен Резултат"},{"id":3,"eventID":1,"marketTypeID":4,"previewType":3,"bettingAvailability":1,"marketSpecifications":"1-29-2-2-4","name":"First Half"}],"activeOdds":[{"marketID":2,"matchID":1,"bettingAvailability":1,"name":"1","value":1.71},{"marketID":2,"matchID":1,"bettingAvailability":1,"name":"x","value":4.2},{"marketID":2,"matchID":1,"bettingAvailability":1,"name":"2","value":4.5}]};
+const s={"P":{"name":"PRICE","cols":["bet_ref","dec_prc","displayed","ev_id","frac_prc","mkt_id","prc_trend","price_type","seln_id","us_prc"]}};
+const c={"msg_type":"U","msg_num":1,"updates":[{"obj_type":"P","data":[[1,"3.95"],[3,100],[5,200],[8,300]]},{"obj_type":"P","data":[[1,"3.95"],[3,100],[5,200]]}]};
+const nr=parseNesineSnapshot(n,ms),er=parseElitbetSnapshot([e],ms),cr=parseCalientePriceFrame(s,c,ms);
+assert.equal(nr.length,1);assert.equal(nr[0].status,"CANDIDATE");assert.equal(nr[0].rawOutcomes[1].price,2.91);
+assert.equal(er.length,1);assert.equal(er[0].kickoffMs,null);assert.deepEqual([er[0].p1,er[0].px,er[0].p2],[1.71,4.2,4.5]);
+assert.equal(cr.length,1);assert.equal(cr[0].price,3.95);assert.equal(cr[0].status,"PARTIAL_PRICE_PATCH");
+assert.equal(parseElitbetSnapshot([{...e,activeOdds:e.activeOdds.map((x,i)=>i===1?{...x,value:0}:x)}],ms).length,0);
+console.log("Direct feed parser fixtures: PASS");
