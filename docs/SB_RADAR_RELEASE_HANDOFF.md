@@ -47,3 +47,12 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 - Android: operator-specific 2D/3D radar and sweep, native match pages, Home deduplication, Now Bar removal, stronger navigation transitions, separate operator widget counts, matched live and final score display, notification receipt outbox and Android heartbeat.
 - Cloudflare sb-radar-system-pulse-v1 production version 45dee21f-5731-4c95-9886-e4cc8c1a10ee; rollback d1a41408-488a-4963-b0cd-53d913a1b586. Exact deployed modules backed up in branch commit fc74c9cf2a547f287d27db97b39ee185f05a50e7 under workers/sb-radar-system-pulse/src/. Direct D1 tables direct_mobile_heartbeat_v1 and direct_rest_receipts_v1 created. Per-source guardians now report actual collection and REST detector age, coverage, overdue settlement, app heartbeat, posted receipts and PUSH separately. Live score is reconciled from exact matching Superbet ID and kickoff; no false score/settlement. Original extreme threshold preserved.
 - Production checked: both direct REST detectors active; identity coverage incomplete; no confirmed extreme hits or Android receipt yet; PUSH not validated. Superbet checked 220/220 valid quotes propagated, no equal-increment SSE/REST price mismatch, two identity conflicts isolated; guardian still DEGRADED. No physical-device RC108 test yet. Do not mark full end-to-end OK.
+
+
+## RC108 signed release — 2026-12-16
+
+- RC108 build 418 successfully signed with the original SB Radar release key. Signed file: SB-Radar-RC108-build418-SIGNED.apk.
+- SHA-256: 424d0fbdd5946792a30a3214928f67fd92016e2de41f09096963fe2d594ed45f. Size: 8615315 bytes.
+- Certificate SHA-256: 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; matches RC107. APK Signature Scheme v2 and v3 verified; all 186 non-META-INF archive entries match the CI unsigned artifact.
+- Original signing materials recovered from owner's private file library (2026-11-01). Never publish private signing material or credentials. Temporary signing copies removed.
+- Physical-device installation, visual inspection, heartbeat and real detection/notification delivery remain unverified. RC107 retained for rollback.
