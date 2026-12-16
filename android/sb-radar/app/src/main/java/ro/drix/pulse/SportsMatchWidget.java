@@ -12,7 +12,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("sb_widget_pages_v2",Context.MODE_PRIVATE);}
  @Override public void onUpdate(Context c,AppWidgetManager m,int[] ids){refresh(c);}
  @Override public void onAppWidgetOptionsChanged(Context c,AppWidgetManager m,int id,Bundle options){render(c,m,id);}
- @Override public void onDeleted(Context c,int[] ids){for(int id:ids)prefs(c).edit().remove("page"+id).remove("style"+id).apply();}
+ @Override public void onDeleted(Context c,int[] ids){for(int id:ids)prefs(c).edit().remove("page"+id).remove("style"+id).remove("active"+id).apply();}
  @Override public void onReceive(Context c,Intent i){
    super.onReceive(c,i);
    if(!PAGE.equals(i.getAction())&&!STYLE.equals(i.getAction()))return;
@@ -59,7 +59,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static PendingIntent arrow(Context c,int id,int delta){Intent i=new Intent(c,SportsMatchWidget.class).setAction(PAGE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("delta",delta);return PendingIntent.getBroadcast(c,id*31+delta,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
  private static String[] teams(String f){String[] a=f.split("\\s*[·–—]\\s*|\\s+-\\s+",2);return a.length==2?a:new String[]{f,""};}
  private static String initials(String s){StringBuilder b=new StringBuilder();for(String t:s.trim().split("\\s+")){if(!t.isEmpty()&&b.length()<3)b.append(t.substring(0,1).toUpperCase(Locale.ROOT));}return b.length()==0?"—":b.toString();}
- private static RemoteViews card(Context c,SmartRadar.State s,boolean compact){
+ private static RemoteViews card(Context c,SmartRadar.State s,boolean compact,boolean collection){
    RemoteViews v=new RemoteViews(c.getPackageName(),compact?R.layout.sports_widget_compact_card:R.layout.sports_widget_score_card);
    boolean live="LIVE".equals(s.mode),dna="dna".equals(s.section),scheduled="SCHEDULED".equals(s.mode),hasTicket=!s.ticketLine.isEmpty();
    // The child layout owns the translucent contrast surface.
@@ -87,30 +87,88 @@ public class SportsMatchWidget extends AppWidgetProvider{
      Intent i=new Intent(c,ExternalExtremeActivity.class).setData(android.net.Uri.parse("sbradar://external/"+s.id+"/"+s.externalOperator)).putExtra("external_match_id",s.id).putExtra("operator_id",s.externalOperator).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
      open=PendingIntent.getActivity(c,0x5E000000|(s.id.hashCode()&0x00ffffff),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
    }else if(betano)open=BetanoDiagnostic.open(c,s.id,0x5F000000|(s.id.hashCode()&0xffffff));else open=RadarSurface.open(c,s.section,s.id);
-   v.setOnClickPendingIntent(R.id.score_card,open);if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));return v;
+   if(collection){v.setOnClickFillInIntent(R.id.score_card,matchIntent(s));}
+   else{v.setOnClickPendingIntent(R.id.score_card,open);if(!s.contextEventId.isEmpty())v.setOnClickPendingIntent(R.id.score_context,RadarSurface.open(c,"dna",s.contextEventId));}return v;
  }
- private static void render(Context c,AppWidgetManager m,int id){
-   List<SmartRadar.State> states=SmartRadar.widgetStates(c);int style=style(c,m,id),count=capacity(c,m,id),pages=count==0?1:Math.max(1,(states.size()+count-1)/count);
-   int page=Math.max(0,Math.min(pages-1,prefs(c).getInt("page"+id,0)));prefs(c).edit().putInt("page"+id,page).apply();
-   int start=page*count,end=Math.min(start+count,states.size());
-   boolean radar=style==3;
-   RemoteViews v=new RemoteViews(c.getPackageName(),radar?R.layout.sports_match_widget_radar:R.layout.sports_match_widget);v.removeAllViews(R.id.widget_cards);
-   v.setViewVisibility(R.id.widget_radar_header,radar?View.VISIBLE:View.GONE);
-   if(radar){
-     boolean extFresh=DirectRadarNotifier.fresh(c);
-     int live=0,nesine=0,elitbet=0,internal=0,top=0;for(SmartRadar.State s:states){if("LIVE".equals(s.mode))live++;if(s.title.startsWith("TOP "))top++;else if(s.section.equals("direct-extrem-nesine"))nesine++;else if(s.section.equals("direct-extrem-elitbet"))elitbet++;else if(s.radarHit>0)internal++;}
-     v.setImageViewBitmap(R.id.widget_radar_image,miniRadar(states));
-     v.setTextViewText(R.id.widget_radar_count,"SB "+internal+" · Nesine "+(extFresh?String.valueOf(nesine):"—")+" · ElitBet "+(extFresh?String.valueOf(elitbet):"—"));
-     v.setTextViewText(R.id.widget_radar_status,live+" LIVE · "+top+" TOP · "+(extFresh?"REST "+SmartRadar.clock(DirectRadarNotifier.cachedAt(c)):"Sincronizare"));
-     v.setOnClickPendingIntent(R.id.widget_radar_header,RadarSurface.open(c,"extrem",""));
+ // Collection clicks use the same event routes as RadarSurface and DirectRadarNotifier.
+ private static Intent matchIntent(SmartRadar.State s){
+   String url=MainActivity.BASE+"/app?tab=cutremur&section="+s.section;
+   if(s.section.startsWith("direct-")){
+     String e=s.id.replaceFirst("^[A-Z]+:","");
+     if(e.matches("[0-9]{1,16}")){url+="&direct_event_id="+e;if(s.directKickoff>0)url+="&direct_kickoff_ms="+s.directKickoff;}
+   }else if("dna".equals(s.section)){
+     if(s.id.matches("[0-9]{1,16}"))url+="&dna_event_id="+s.id;
+   }else if(s.id.matches("[0-9]{1,16}")){
+     url=MainActivity.BASE+"/app?tab=cutremur&cutremur=1&event_id="+s.id;
    }
-   for(int i=start;i<end;i++){SmartRadar.State s=states.get(i);if(radar&&"IDLE".equals(s.mode))continue;v.addView(R.id.widget_cards,card(c,s,style==1||radar||s.title.startsWith("TOP ")));}
-   String[] names={"Auto","Compact","Scor","Radar"};int selected=prefs(c).getInt("style"+id,0);
-   v.setTextViewText(R.id.widget_style,(selected==0?"Auto · "+names[style]:names[Math.max(0,Math.min(3,selected))])+" ▾");v.setOnClickPendingIntent(R.id.widget_style,styleClick(c,id));
-   int shown=0;for(int i=start;i<end;i++)if(!(radar&&"IDLE".equals(states.get(i).mode)))shown++;
-   v.setTextViewText(R.id.widget_page_label,shown>0&&states.size()>1?(start+1)+(end>start+1?"–"+end:"")+" / "+states.size():count==0&&states.size()>0?"Mărește widgetul":"SB Radar");
-   v.setViewVisibility(R.id.widget_pages,View.VISIBLE);
-   v.setViewVisibility(R.id.widget_prev,pages>1?View.VISIBLE:View.INVISIBLE);v.setViewVisibility(R.id.widget_next,pages>1?View.VISIBLE:View.INVISIBLE);
-   v.setOnClickPendingIntent(R.id.widget_prev,arrow(c,id,-1));v.setOnClickPendingIntent(R.id.widget_next,arrow(c,id,1));m.updateAppWidget(id,v);
+   return new Intent().setData(android.net.Uri.parse(url));
+ }
+ private static int provider(SmartRadar.State s){
+   return s.section.endsWith("nesine")?1:s.section.endsWith("elitbet")?2:0;
+ }
+ private static boolean rank(SmartRadar.State s){return s.title.startsWith("TOP ");}
+ private static int priority(SmartRadar.State s){
+   if(!s.ticketLine.isEmpty())return "LIVE".equals(s.mode)?0:1;
+   if(!rank(s)&&!"IDLE".equals(s.mode))return 2;
+   return rank(s)?3:4;
+ }
+ private static RemoteViews rankRow(Context c,SmartRadar.State s,boolean collection){
+   RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.sports_widget_rank_row);
+   int p=provider(s),color=p==1?0xffffd000:p==2?0xffa0c040:0xffff3449;
+   String n=s.title.replaceFirst("^TOP ([0-9]+).*$","$1");
+   String time=s.stamp.replaceFirst(".*?([0-9]{2}:[0-9]{2}).*","$1");
+   if(!time.matches("[0-9]{2}:[0-9]{2}"))time="—";
+   v.setTextViewText(R.id.adaptive_rank_source,(p==1?"NES":p==2?"ELT":"SB")+" "+n+(s.stamp.contains("COMUN TOP 3")?" ↔":"")+"\n"+time);
+   v.setTextColor(R.id.adaptive_rank_source,color);
+   String[] names=teams(s.fixture);
+   v.setTextViewText(R.id.adaptive_rank_home,names[0]);v.setTextViewText(R.id.adaptive_rank_away,names[1]);
+   v.setTextViewText(R.id.adaptive_rank_home_odds,s.homeOdds.isEmpty()?"—":s.homeOdds);
+   v.setTextViewText(R.id.adaptive_rank_away_odds,s.awayOdds.isEmpty()?"—":s.awayOdds);
+   v.setTextViewText(R.id.adaptive_rank_home_metric,s.homeMetric.isEmpty()?"—":s.homeMetric);
+   v.setTextViewText(R.id.adaptive_rank_away_metric,s.awayMetric.isEmpty()?"—":s.awayMetric);
+   v.setTextColor(R.id.adaptive_rank_home_metric,s.homeMetric.isEmpty()?0xffd5e6f2:s.homeMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
+   v.setTextColor(R.id.adaptive_rank_away_metric,s.awayMetric.isEmpty()?0xffd5e6f2:s.awayMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
+   v.setContentDescription(R.id.adaptive_rank_row,s.title+" · "+s.fixture+" · "+s.stamp+" · "+s.homeOdds+" "+s.homeMetric+" · "+s.awayOdds+" "+s.awayMetric);
+   if(collection)v.setOnClickFillInIntent(R.id.adaptive_rank_row,matchIntent(s));
+   else v.setOnClickPendingIntent(R.id.adaptive_rank_row,s.section.startsWith("direct-")?DirectRadarNotifier.openState(c,s):RadarSurface.open(c,s.section,s.id));
+   return v;
+ }
+ private static String stableKey(SmartRadar.State s){return s.section+"|"+s.id+"|"+s.directKickoff;}
+ private static void render(Context c,AppWidgetManager m,int id){
+   List<SmartRadar.State> states=new ArrayList<>(SmartRadar.widgetStates(c));
+   states.sort(Comparator.comparingInt(SportsMatchWidget::priority).thenComparingInt(SportsMatchWidget::provider));
+   int ranks=0,active=0;Set<String> activeKeys=new HashSet<>();
+   for(SmartRadar.State s:states){if(rank(s))ranks++;else if(!"IDLE".equals(s.mode)){active++;activeKeys.add(stableKey(s));}}
+   boolean fresh=RadarSurface.fresh(c)&&DirectRadarNotifier.fresh(c);
+   RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.sports_widget_adaptive);
+   String label="SB RADAR · "+ranks+" TOP"+(active>0?" · "+active+" active":"")+(!fresh?" · SINCRONIZARE":"");
+   v.setTextViewText(R.id.adaptive_header,label);
+   v.setOnClickPendingIntent(R.id.adaptive_header,RadarSurface.open(c,"top3",""));
+   if(android.os.Build.VERSION.SDK_INT>=31){
+     v.setViewVisibility(R.id.adaptive_list,View.VISIBLE);
+     v.setViewVisibility(R.id.adaptive_fallback,View.GONE);
+     RemoteViews.RemoteCollectionItems.Builder items=new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(2).setHasStableIds(true);
+     Set<Long> used=new HashSet<>();
+     for(SmartRadar.State s:states){
+       String key=stableKey(s);long stable=((long)key.hashCode()<<32)|(key.length()&0xffffffffL);while(!used.add(stable))stable++;
+       items.addItem(stable,rank(s)?rankRow(c,s,true):card(c,s,true,true));
+     }
+     v.setRemoteAdapter(R.id.adaptive_list,items.build());
+     Intent template=new Intent(c,MainActivity.class).setAction(Intent.ACTION_VIEW).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+     v.setPendingIntentTemplate(R.id.adaptive_list,PendingIntent.getActivity(c,0x6a000000|id,template,PendingIntent.FLAG_MUTABLE|PendingIntent.FLAG_UPDATE_CURRENT));
+     Set<String> previous=prefs(c).getStringSet("active"+id,Collections.emptySet());
+     if(!previous.containsAll(activeKeys))v.setScrollPosition(R.id.adaptive_list,0);
+     prefs(c).edit().putStringSet("active"+id,new HashSet<>(activeKeys)).apply();
+   }else{
+     // Older launchers: keep the active card first; open the large header for any overflow.
+     v.setViewVisibility(R.id.adaptive_list,View.GONE);
+     v.setViewVisibility(R.id.adaptive_fallback,View.VISIBLE);
+     v.removeAllViews(R.id.adaptive_fallback);
+     int available=Math.max(0,height(m,id)-34),shown=0;
+     for(SmartRadar.State s:states){int cost=rank(s)?36:140;if(shown>0&&available<cost)break;
+       v.addView(R.id.adaptive_fallback,rank(s)?rankRow(c,s,false):card(c,s,true,false));available-=cost;shown++;}
+     if(shown<states.size())v.setTextViewText(R.id.adaptive_header,label+" · +"+(states.size()-shown));
+   }
+   m.updateAppWidget(id,v);
  }
 }
