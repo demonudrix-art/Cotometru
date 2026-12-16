@@ -1,0 +1,30 @@
+export function applyBwinMarketUpdate(frame,current,receivedMs){
+ const reject=reason=>({status:'REJECTED',reason}),ignore=reason=>({status:'IGNORED',reason});
+ if(!Number.isSafeInteger(receivedMs))return reject('INVALID_RECEIPT');
+ if(frame?.type!==1||frame.target!=='Receive'||!Array.isArray(frame.arguments))return ignore('OTHER_FRAME');
+ const msg=frame.arguments[0],m=msg?.payload?.optionMarket;
+ if(msg?.producer!=='v2'||msg.messageType!=='OptionMarketUpdate')return ignore('OTHER_MESSAGE');
+ if(!current||current.source!=='BWIN'||msg.payload?.fixtureId!==current.eventId||String(m?.id)!==current.marketId)return ignore('UNMATCHED_FIXTURE_OR_MARKET');
+ if(current.status!=='CANDIDATE'||!Number.isSafeInteger(current.kickoffMs)||receivedMs>=current.kickoffMs)return reject('NOT_UPCOMING_CANDIDATE');
+ const sourceMs=Date.parse(msg.timestamp||'');
+ if(!Number.isFinite(sourceMs)||sourceMs>receivedMs+5000||sourceMs>=current.kickoffMs)return reject('INVALID_SOURCE_TIME');
+ if(!Number.isSafeInteger(m.version)||!Number.isSafeInteger(current.marketVersion))return reject('VERSION_REQUIRED');
+ if(m.version<current.marketVersion)return ignore('STALE_VERSION');
+ if(current.sourceMs!=null&&sourceMs<current.sourceMs)return reject('STALE_SOURCE_TIME');
+ if(m.status!=='Visible')return {status:'SUSPENDED',reason:'MARKET_NOT_VISIBLE',eventId:current.eventId,marketId:current.marketId,sourceMs,marketVersion:m.version};
+ const params=new Map((Array.isArray(m.parameters)?m.parameters:[]).map(x=>[x.key,x.value]));
+ if(m.name?.value!=='Resultado del partido'||m.isMain!==true||params.get('MarketType')!=='3way'||params.get('Period')!=='RegularTime'||params.get('Happening')!=='Goal')return reject('NOT_REGULAR_TIME_1X2');
+ if(!Array.isArray(m.options)||m.options.length!==3||!current.selectionIds||!current.teamIds)return reject('INCOMPLETE_IDENTITY');
+ const byId=new Map(m.options.map(x=>[String(x.id),x])),ids=['home','draw','away'].map(k=>String(current.selectionIds[k]??''));
+ if(ids.some(x=>!x)||new Set(ids).size!==3||byId.size!==3||ids.some(x=>!byId.has(x)))return reject('SELECTION_ID_MISMATCH');
+ const [h,x,a]=ids.map(id=>byId.get(id)),kind=(o,k)=>Array.isArray(o.parameters?.optionTypes)&&o.parameters.optionTypes.length===1&&o.parameters.optionTypes[0]===k;
+ if(!kind(h,'Max')||!kind(a,'Max')||!kind(x,'Draw')||String(h.parameters?.fixtureParticipant)!==current.teamIds.home||String(a.parameters?.fixtureParticipant)!==current.teamIds.away)return reject('TEAM_OR_OUTCOME_MISMATCH');
+ if([h,x,a].some(o=>o.status!=='Visible'))return {status:'SUSPENDED',reason:'SELECTION_NOT_VISIBLE',eventId:current.eventId,marketId:current.marketId,sourceMs,marketVersion:m.version};
+ const q=[h,x,a].map(o=>o.price?.odds);
+ if(q.some(p=>typeof p!=='number'||!Number.isFinite(p)||p<=1||p>1000))return reject('INVALID_PRICE');
+ const same=q[0]===current.p1&&q[1]===current.px&&q[2]===current.p2;
+ if(m.version===current.marketVersion&&!same)return reject('SAME_VERSION_PRICE_CONFLICT');
+ if(m.version===current.marketVersion&&same)return ignore('DUPLICATE');
+ if(receivedMs<=current.receivedMs)return reject('NON_MONOTONIC_RECEIPT');
+ return {status:same?'RECONFIRMED':'CHANGED',row:{...current,p1:q[0],px:q[1],p2:q[2],receivedMs,sourceMs,marketVersion:m.version,sequenceNumber:m.sequenceNumber??null,transport:'WEBSOCKET',blocker:'PUSH_REPLAY_TEST_ONLY'}};
+}
