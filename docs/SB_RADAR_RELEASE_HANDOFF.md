@@ -96,3 +96,7 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 - Build 421, version 3.0.0-rc111-visual-parity, CI run 49778291020 completed successfully. Unsigned artifact 16987453434; apksigner artifact 16987363721.
 - Signed APK: SB-Radar-RC111-build421-SIGNED.apk; 8,922,949 bytes; SHA-256 c748030bc176b5a7d4bfe247909bc4d04a0430c7776af8d60923f978e3a5148a.
 - Verified original certificate SHA-256 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; RSA 4096, v2/v3 signatures; all 186 non-META-INF entries exactly match unsigned CI APK. Temporary private signing material removed. RC110 retained for rollback. RC111 now latest verified signed release; physical-device visual inspection pending.
+
+
+## RC112 — compact Sneak Peek, 2026-12-16
+- Source branch feature/sb-radar-rc112-sneak-cards, commit d78916221d4a443648a02d5bcb3d2a077cf16567, build 422. Replaces long expanded Home comparison list with single-match horizontal pager, aligned operator/1/X/2 columns, true Top 3 rank badges, navigation, expandable timestamps. Recomputes common Top 3 only from fresh valid unique operator rows, with existing per-source freshness limits. No backend changes. RC111 remains latest signed release until CI, original signing and verification complete. Physical-device review pending.
