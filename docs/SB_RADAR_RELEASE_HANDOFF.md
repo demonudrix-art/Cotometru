@@ -1,0 +1,39 @@
+# SB Radar — release handoff and recovery protocol
+
+Last verified checkpoint: 2026-12-16.
+
+## Latest verified Android release
+
+- Version: 3.0.0-rc107-direct-rest-pipeline / RC107 / build 417.
+- Application ID: ro.drix.pulse.
+- Android source branch: feature/sb-radar-direct-feed-v1.
+- Build commit: 523df5c1f193bf1163b79c6cbff66dca11195dcb.
+- Project: android/sb-radar/.
+- Version file: android/sb-radar/app/build.gradle.
+- Workflow: .github/workflows/build-sb-radar.yml.
+- Successful workflow run: https://github.com/demonudrix-art/Cotometru/actions/runs/49762056308.
+- Unsigned artifact ID: 16981547681.
+- Public apksigner tool artifact ID: 16981113715.
+- Signed release filename: SB-Radar-RC107-build417-Direct-REST-Pipeline-SIGNED.apk.
+- Signed file SHA-256: fd489fda29c1539a310adcfa90b7d6c88bec14ec7af36086091be686856343be.
+- Release certificate SHA-256: 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1.
+- Verification: apksigner verify succeeded for RC106 and RC107, certificates match, and all 186 non-META-INF ZIP entries match the CI unsigned APK.
+- Signed APK was recovered from the owner's ChatGPT file library. This public repository does not store the private signing key or its password.
+- RC107 implements the direct REST pipeline. Production PUSH and physical-device alert delivery are not yet validated.
+
+## Required recovery sequence before declaring BLOCKED
+
+1. Read this checkpoint and the recent conversation context.
+2. Enumerate recent Actions runs across ALL branches (not only main), including successful runs, head SHA, head branch, and artifact IDs. Inspect .github/build-info/sb-radar.json on the relevant branch if present.
+3. Enumerate repository branches with pagination. Do not assume a branch is named after the RC number. Inspect the repository tree on the actual build commit.
+4. Inspect android/sb-radar/app/build.gradle for versionCode and versionName. Do not roll back to an older branch solely because the latest version is not in its name.
+5. Inventory the owner's file library by filename and pagination (not semantic search alone) for the exact signed APK. Prefer an already verified signed file over rebuilding or re-signing.
+6. If changes are genuinely missing, edit the correct source branch and trigger the existing GitHub Actions build through its configured push trigger. Lack of a local Android SDK is not a reason to stop.
+7. Download the CI artifact. If a signed copy already exists, verify it with apksigner and compare its non-signature ZIP contents to the CI APK. Otherwise sign only in the authorized secure environment with the original private key; never put key material or passwords in Git, logs, or public storage. Verify application ID, incremented build, certificate, and APK integrity.
+8. Save the verified signed APK in persistent owner-accessible storage, update this checkpoint, and deliver an actual verified download link. Do not call a build delivered until the file exists and the link is available.
+9. Distinguish source implementation, successful CI, verified signing, deployment, and actual device/runtime validation. Do not claim PUSH or notification delivery solely from CI success.
+10. If still blocked, report the exact missing prerequisite and evidence of the preceding checks. Do not request the owner repeat project details or upload files that are already available.
+
+## Update after each release
+
+Update the version, branch, build SHA, workflow run, artifact IDs, signed filename, file digest, certificate fingerprint, storage location (without private links or credentials), and runtime validation status. Preserve the previous working build and never overwrite it with an unverified artifact. Keep this handoff accessible on main even when development takes place on a feature branch.
