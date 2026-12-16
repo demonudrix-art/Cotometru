@@ -115,7 +115,7 @@ final class SmartRadar {
  static final class State{
    String mode="IDLE",title="SB RADAR",fixture="Niciun rezultat disponibil",value="—",detail="",stamp="—",id="",section="top3",shots="—",onTarget="—",corners="—";
    String ticketLine="",homeMetric="",awayMetric="",valueLabel="",contextLine="",contextEventId="",homeOdds="",awayOdds="",externalOperator="";
-   int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;double radarDrop=Double.NaN,radarRise=Double.NaN;long radarHit=0;
+   int progress=0,extra=0;boolean bar=false,stats=false;long observed=0;double radarDrop=Double.NaN,radarRise=Double.NaN;long radarHit=0,directKickoff=0;
    String critical(){return "LIVE".equals(mode)?value.replace(" ",""):("IDLE".equals(mode)?value:"EXTREME".equals(mode)?"EXTREM":"DNA".equals(mode)?"DNA":"Radar");}
    String summary(){return fixture+" · "+value;}
  }

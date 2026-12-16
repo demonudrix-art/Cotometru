@@ -2,13 +2,14 @@ plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android'; id 'o
 android {
  namespace 'ro.drix.pulse'
  compileSdk 35
- defaultConfig { applicationId 'ro.drix.pulse'; minSdk 26; targetSdk 34; versionCode 418; versionName '3.0.0-rc108-operator-parity' }
+ defaultConfig { applicationId 'ro.drix.pulse'; minSdk 26; targetSdk 34; versionCode 419; versionName '3.0.0-rc109-pipeline-reliability' }
  buildFeatures { buildConfig true; compose true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = '17' }
 }
 dependencies {
  implementation 'com.google.firebase:firebase-messaging:26.0.1'
+ implementation 'androidx.work:work-runtime:2.10.1'
  implementation platform('androidx.compose:compose-bom:2024.12.01')
  implementation 'androidx.activity:activity-compose:1.10.1'
  implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'

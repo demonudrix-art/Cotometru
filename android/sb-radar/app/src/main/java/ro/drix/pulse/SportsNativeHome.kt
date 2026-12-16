@@ -193,8 +193,8 @@ object SportsNativeHome {
     LaunchedEffect(Unit){RadarSurface.setEnabled(activity,false)}
     // Retired editorial services may remain in older server health payloads.
     // Use the same filtered list for cards, indicators and warning counts.
-    val directHealth=directPulse?.optJSONArray("components")?.objs().orEmpty().filter{it.txt("component") in listOf("direct_nesine","direct_elitbet","direct_nesine_mobile","direct_elitbet_mobile")}.map{r->JSONObject(r.toString()).put("key",r.txt("component")).put("label",when(r.txt("component")){"direct_nesine"->"Nesine · REST";"direct_elitbet"->"ElitBet · REST";"direct_nesine_mobile"->"Nesine · Android";else->"ElitBet · Android"})}
-    val hItems=(health?.optJSONArray("items")?.objs().orEmpty()+directHealth).distinctBy{it.txt("key")}.filterNot { item ->
+    val directHealth=directPulse?.optJSONArray("components")?.objs().orEmpty().filter{it.txt("component") in listOf("direct_nesine","direct_elitbet","direct_nesine_mobile","direct_elitbet_mobile","direct_delivery")}.map{r->JSONObject(r.toString()).put("key",r.txt("component")).put("label",when(r.txt("component")){"direct_nesine"->"Nesine · REST";"direct_elitbet"->"ElitBet · REST";"direct_nesine_mobile"->"Nesine · Android";"direct_delivery"->"Operatori direcți · FCM";else->"ElitBet · Android"})}
+    val hItems=(directHealth+health?.optJSONArray("items")?.objs().orEmpty()).distinctBy{it.txt("key")}.filterNot { item ->
         val key=item.txt("key").lowercase(Locale.ROOT)
         val label=item.txt("label").lowercase(Locale.ROOT)
         item.has("enabled") && !item.optBoolean("enabled",true) ||
@@ -2358,16 +2358,13 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
     var revision by remember{mutableIntStateOf(0)}
     val localScores=receiptLiveRows(activity)
     LaunchedEffect(route,token,revision){
-        if(provider !in listOf("Nesine","ElitBet")||id.isBlank()||kickoff<=0||token.isBlank()){error="Identitate sau sesiune indisponibilă";return@LaunchedEffect}
+        if(provider !in listOf("Nesine","ElitBet")||!id.matches(Regex("[0-9]{1,16}"))||kickoff<=0||token.isBlank()){error="Identitate sau sesiune indisponibilă";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
                 try{
-                    val root=read("/v1/direct/pipeline",token,DIRECT_BASE)
-                    val src=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)}
-                    val rows=src?.optJSONArray("rows")?.objs().orEmpty()
-                    val hits=src?.optJSONArray("detections")?.objs().orEmpty()
-                    val match=(hits+rows).firstOrNull{it.txt("event_id")==id&&it.optLong("kickoff_ms")==kickoff}
-                    if(match!=null){data=match;error=""}else error="Nu există o observație recentă pentru această identitate"
+                    val root=read("/v1/direct/match?source="+provider.uppercase(Locale.ROOT)+"&event_id="+id+"&kickoff_ms="+kickoff,token,DIRECT_BASE)
+                    val match=root.optJSONObject("match")
+                    if(root.optBoolean("ok")&&match!=null&&match.txt("event_id")==id&&match.optLong("kickoff_ms")==kickoff&&match.txt("source")==provider.uppercase(Locale.ROOT)){data=match;error=""}else error="Identitate neconfirmată"
                 }catch(e:CancellationException){throw e}catch(_:Exception){error="Sincronizare indisponibilă · datele afișate pot fi vechi"}
                 kotlinx.coroutines.delay(30000)
             }
@@ -2395,6 +2392,9 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                     else Text(if(kickoff>System.currentTimeMillis())"Programat" else "Scor live neconfirmat",fontSize=12.sp,color=Gold)
                     if(r.optLong("detected_ms")>0){Text("Cutremur Extrem · "+directTime(r.optLong("detected_ms")),fontSize=12.sp,color=providerColor(provider));Text("Bilet virtual · 50 lei · "+number(r.number("odds_at_detection"),2),fontSize=13.sp,color=White)}
                 }
+                val review=r.optJSONObject("settlement_review")
+                if(review!=null&&r.txt("settlement")=="PENDING"&&kickoff<System.currentTimeMillis())Text("Decontare în verificare · "+review.txt("detail"),fontSize=11.sp,color=Gold)
+                if(!r.optBoolean("observation_fresh")&&r.optLong("detected_ms")<=0)Text("Ultima cotă verificată · "+directTime(r.optLong("observed_ms"))+" · date istorice",fontSize=11.sp,color=Gold)
                 DirectQuoteCard(directHistoryRow(r),provider,token,true,{},showTeams=false)
                 if(r.optLong("sb_event_id")>0)Text("Identitate asociată verificată · cote "+provider+" · REST",fontSize=10.sp,color=Soft)
             }

@@ -24,31 +24,36 @@ final class DirectRadarNotifier {
  private static String key(JSONObject r){return text(r,"source")+"|"+text(r,"event_id")+"|"+r.optLong("kickoff_ms");}
  private static boolean valid(JSONObject r,String source){return r!=null&&sourceOK(source)&&source.equals(text(r,"source"))&&text(r,"event_id").matches("[0-9]{1,16}")&&r.optLong("kickoff_ms")>0&&r.optLong("sb_event_id")>0&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&"REST_SNAPSHOT".equals(text(r,"transport"));}
  private static boolean hitOK(JSONObject r,String source){return valid(r,source)&&r.optBoolean("inverted")&&r.optDouble("drop")>=50.0&&r.optDouble("rise")>=100.0&&r.optInt("stake_lei")==50&&r.optLong("detected_ms")>0&&r.optLong("detected_ms")<r.optLong("kickoff_ms")&&r.optDouble("odds_at_detection")>1&&Arrays.asList("HOME","AWAY").contains(text(r,"side"));}
- static String route(String s,Uri u){if(s!=null&&s.startsWith("direct-")&&u!=null){String e=u.getQueryParameter("direct_event_id");if(e!=null&&e.matches("[0-9]{1,16}"))return s+":"+e;}return s;}
- static PendingIntent open(Context c,String source,boolean hit,String event){
+ static String route(String s,Uri u){if(s!=null&&s.startsWith("direct-")&&u!=null){String e=u.getQueryParameter("direct_event_id"),ko=u.getQueryParameter("direct_kickoff_ms");if(e!=null&&e.matches("[0-9]{1,16}")){if(ko!=null&&ko.matches("[0-9]{13}"))return "direct-match:"+name(s.endsWith("nesine")?"NESINE":"ELITBET")+":"+e+":"+ko;return s+":"+e;}}return s;}
+ static PendingIntent open(Context c,String source,boolean hit,String event,long kickoff){
   String url=MainActivity.BASE+"/app?tab=cutremur&section="+section(source,hit);
-  if(event.matches("[0-9]{1,16}"))url+="&direct_event_id="+event;
+  if(event.matches("[0-9]{1,16}")){url+="&direct_event_id="+event;if(kickoff>0)url+="&direct_kickoff_ms="+kickoff;}
   Intent i=new Intent(c,MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-  return PendingIntent.getActivity(c,(source+hit+event).hashCode(),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+  return PendingIntent.getActivity(c,(source+hit+event+"|"+kickoff).hashCode(),i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
  }
  static PendingIntent openState(Context c,SmartRadar.State s){
   String src=s.section.endsWith("nesine")?"NESINE":"ELITBET";
-  return open(c,src,s.section.startsWith("direct-extrem-"),s.id.replaceFirst("^[A-Z]+:",""));
+  return open(c,src,s.section.startsWith("direct-extrem-"),s.id.replaceFirst("^[A-Z]+:",""),s.directKickoff);
  }
  static void poll(Context ctx){
   long t=android.os.SystemClock.elapsedRealtime();if(t-last<25000||!BUSY.compareAndSet(false,true))return;
-  last=t;Context c=ctx.getApplicationContext();
-  new Thread(()->{
-   try{
-    String token=MainActivity.token(c);if(token==null||token.isEmpty())return;
-    JSONObject root=new JSONObject(MainActivity.readHttp(BASE,token,null));
-    long at=root.optLong("now_ms");if(!root.optBoolean("ok")||!SmartRadar.recent(at,120000L))return;
-    JSONArray sources=root.optJSONArray("sources");if(sources==null)return;
-    p(c).edit().putString("root",root.toString()).putLong("at",at).apply();
-    SportsMatchWidget.refresh(c);notifyHits(c,sources);flushReceipts(c,token);heartbeat(c,token,sources,at);
-   }catch(Exception e){android.util.Log.w("SB_DirectRadar","REST pipeline temporarily unavailable");}
-   finally{BUSY.set(false);}
-  },"SB-Radar-Direct").start();
+  last=t;Context c=ctx.getApplicationContext();new Thread(()->{try{sync(c);}finally{BUSY.set(false);}},"SB-Radar-Direct").start();
+ }
+ // WorkManager owns the process lifetime for an FCM wake and retries network failures.
+ static boolean wakeSync(Context c){
+  if(!BUSY.compareAndSet(false,true))return false;
+  last=android.os.SystemClock.elapsedRealtime();
+  try{return sync(c.getApplicationContext());}finally{BUSY.set(false);}
+ }
+ private static boolean sync(Context c){
+  try{
+   String token=MainActivity.token(c);if(token==null||token.isEmpty())return false;
+   JSONObject root=new JSONObject(MainActivity.readHttp(BASE,token,null));
+   long at=root.optLong("now_ms");if(!root.optBoolean("ok")||!SmartRadar.recent(at,120000L))return false;
+   JSONArray sources=root.optJSONArray("sources");if(sources==null)return false;
+   p(c).edit().putString("root",root.toString()).putLong("at",at).apply();
+   notifyHits(c,sources);SportsMatchWidget.refresh(c);flushReceipts(c,token);heartbeat(c,token,sources,at);return true;
+  }catch(Exception e){android.util.Log.w("SB_DirectRadar","REST pipeline temporarily unavailable");return false;}
  }
 
  private static boolean allowed(Context c,String src){
@@ -95,14 +100,14 @@ final class DirectRadarNotifier {
     JSONObject r=hits.optJSONObject(i);if(!hitOK(r,src))continue;
     String key=key(r),seen="hit_"+key,settled="settled_"+key,status=text(r,"settlement");
     long age=now-r.optLong("detected_ms");
-    boolean hit="PENDING".equals(status)&&r.optBoolean("alert_eligible")&&age>=0&&age<=360000&&r.optLong("kickoff_ms")>now&&!pref.getBoolean(seen,false);
-    boolean result=Arrays.asList("WIN","LOSS","VOID").contains(status)&&pref.getBoolean(seen,false)&&!pref.getBoolean(settled,false)&&r.optLong("settled_ms")>0&&now-r.optLong("settled_ms")>=0&&now-r.optLong("settled_ms")<=86400000;
+    boolean hit="PENDING".equals(status)&&r.optBoolean("alert_eligible")&&age>=0&&age<=172800000L&&r.optLong("kickoff_ms")>now&&!pref.getBoolean(seen,false);
+    boolean result=Arrays.asList("WIN","LOSS","VOID").contains(status)&&!pref.getBoolean(settled,false)&&r.optLong("settled_ms")>0&&now-r.optLong("settled_ms")>=0&&now-r.optLong("settled_ms")<=86400000;
     if(!hit&&!result)continue;
     String fixture=text(r,"home")+" – "+text(r,"away");
     JSONObject resultData=r.optJSONObject("result");JSONArray score=resultData==null?null:resultData.optJSONArray("score");String finalScore=score!=null&&score.length()==2?" · "+score.optInt(0)+" – "+score.optInt(1):"";
-    String body=hit?fixture+" · "+String.format(Locale.ROOT,"−%.1f%% / +%.1f%%",r.optDouble("drop"),r.optDouble("rise"))+" · 50 lei virtuali"+(r.has("currently_extreme")&&!r.optBoolean("currently_extreme")?" · stare curentă neconfirmată":""):fixture+finalScore+" · "+status+" · simulare virtuală";
-    int nid=0x5D000000|(key.hashCode()&0xffffff);
-    Notification n=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle((hit?"CUTREMUR EXTREM · ":"DECONTARE VIRTUALĂ · ")+name(src)).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(open(c,src,true,text(r,"event_id"))).setAutoCancel(true).setOnlyAlertOnce(hit).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+    String body=hit?fixture+" · "+String.format(Locale.ROOT,"−%.1f%% / +%.1f%%",r.optDouble("drop"),r.optDouble("rise"))+" · 50 lei virtuali"+(age>360000?" · detecție anterioară ("+SmartRadar.kickoffLabel(r.optLong("detected_ms"))+")":"")+(r.has("currently_extreme")&&!r.optBoolean("currently_extreme")?" · stare curentă neconfirmată":""):fixture+finalScore+" · "+status+" · simulare virtuală";
+    int nid=0x5D000000|((key+"|"+(hit?"HIT":"SETTLEMENT")).hashCode()&0xffffff);
+    Notification n=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle((hit?"CUTREMUR EXTREM · ":"DECONTARE VIRTUALĂ · ")+name(src)).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(open(c,src,true,text(r,"event_id"),r.optLong("kickoff_ms"))).setAutoCancel(true).setOnlyAlertOnce(hit).setVisibility(Notification.VISIBILITY_PRIVATE).build();
     try{nm.notify(nid,n);JSONObject receipt=new JSONObject().put("kind","posted").put("source",src).put("event_id",text(r,"event_id")).put("kickoff_ms",r.optLong("kickoff_ms")).put("stage",hit?"HIT":"SETTLEMENT").put("posted_ms",System.currentTimeMillis());pref.edit().putBoolean(hit?seen:settled,true).putString("ack_"+(hit?seen:settled),receipt.toString()).commit();}catch(SecurityException|JSONException ignored){}
    }
   }
@@ -126,7 +131,7 @@ final class DirectRadarNotifier {
      long ko=r.optLong("kickoff_ms");
      if(ranks&&(ko<=now||now-r.optLong("observed_ms")>360000||r.optLong("observed_ms")>now+5000||detected.contains(key(r))))continue;
      if(!ranks&&(!hitOK(r,src)||!"PENDING".equals(text(r,"settlement"))||ko<now-14400000))continue;
-     SmartRadar.State x=new SmartRadar.State();x.id=src+":"+text(r,"event_id");x.section=section(src,!ranks);x.fixture=text(r,"home")+" – "+text(r,"away");x.observed=at;
+     SmartRadar.State x=new SmartRadar.State();x.id=src+":"+text(r,"event_id");x.directKickoff=ko;x.section=section(src,!ranks);x.fixture=text(r,"home")+" – "+text(r,"away");x.observed=ranks?r.optLong("observed_ms"):at;
      x.mode=ko>now?"SCHEDULED":"STALE";x.stamp=SmartRadar.kickoffLabel(ko);
      x.title=ranks?"TOP "+r.optInt("rank")+" · "+name(src):"EXTREM · "+name(src);
      x.value=ranks?String.format(Locale.ROOT,"%.1f%%",r.optDouble("progress",0)):ko>now?SmartRadar.clock(ko):"—";

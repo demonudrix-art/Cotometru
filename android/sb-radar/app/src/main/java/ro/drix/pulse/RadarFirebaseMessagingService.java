@@ -24,6 +24,11 @@ public class RadarFirebaseMessagingService extends FirebaseMessagingService {
   @Override public void onMessageReceived(RemoteMessage message){
     super.onMessageReceived(message);
     Map<String,String> d=message.getData();
+    if("DIRECT_REST_SYNC_V1".equals(d.get("stage"))){
+      String source=d.getOrDefault("source",""),event=d.getOrDefault("event_id",""),ko=d.getOrDefault("kickoff_ms","");
+      if(message.getNotification()==null&&"true".equals(d.get("paper_only"))&&("NESINE".equals(source)||"ELITBET".equals(source))&&event.matches("[0-9]{1,16}")&&ko.matches("[0-9]{13}"))DirectRadarWakeWorker.enqueue(getApplicationContext());
+      return;
+    }
     // External evidence has its own channel, deduplication and detail screen.
     if("CUTREMUR_EXTERNAL_INFO".equals(d.get("stage"))){
       if(message.getNotification()==null)ExternalExtremeNotifier.post(this,d);
