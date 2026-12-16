@@ -1983,9 +1983,10 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
     var selected by remember{mutableStateOf(activity.intent.getStringExtra("event_id").orEmpty())}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
     var showHistory by remember(selected){mutableStateOf(false)}
+    var initialReplay by remember{mutableStateOf(false)}
     val modeKey=when(mode){"Vârf Extrem"->"extreme";"Inversări"->"inversion";else->"current"}
     fun back(){if(selected.isNotBlank()){selected="";detail=null}else activity.finish()}
-    fun navigate(route:String){if(route.startsWith("event:"))selected=route.split(":").getOrNull(1).orEmpty()}
+    fun navigate(route:String){if(route.startsWith("event:")){initialReplay=route.split(":").getOrNull(2)=="replay";selected=route.split(":").getOrNull(1).orEmpty()}}
     BackHandler{back()}
     LaunchedEffect(page,modeKey,hours,revision){
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -2026,7 +2027,9 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 val f=d.optJSONObject("fixture")?:JSONObject()
                 val raw=d.optJSONArray("rows")?.objs().orEmpty()
                 val q=raw.filter{it.optInt("closed")==0}.map{r->JSONObject().put("captured_utc",r.txt("source_time_raw").replace(" ","T")+"Z").put("received_utc",r.txt("received_utc")).put("p1",r.opt("o1")).put("px",r.opt("ox")).put("p2",r.opt("o2"))}
+                val history=d.optJSONObject("observation_history")
                 val first=q.firstOrNull();val last=q.lastOrNull()
+                val lastSeen=history?.txt("last_seen_utc").orEmpty().ifBlank{last?.txt("received_utc").orEmpty()}
                 val origin=listOf("p1","px","p2").map{first?.number(it)}
                 val current=listOf("p1","px","p2").map{last?.number(it)}
                 val orange=providerColor("Betano")
@@ -2047,15 +2050,16 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 }}
                 if(result!=null)item{VirtualReceipt(result,if(result.txt("score_status")=="LIVE")result else null,"CUTREMUR EXTREM · BETANO CZ",orange,result.txt("selection"),result.number("odds"),result.txt("result_status"),compact=true,allowSuperbet=false)}
                 if(first!=null&&last!=null)item{PanelCard{
-                    SectionTitle("Mișcarea cotelor 1X2",q.size.toString()+" capturi")
-                    ExtremeThresholdStrip(origin,current,millis(kickoff)>System.currentTimeMillis()&&millis(last.txt("received_utc"))>0&&System.currentTimeMillis()-millis(last.txt("received_utc")) in 0L..180000L,kickoff,orange)
+                    SectionTitle("Mișcarea cotelor 1X2",q.size.toString()+" capturi sursă")
+                    ExtremeThresholdStrip(origin,current,millis(kickoff)>System.currentTimeMillis()&&millis(lastSeen)>0&&System.currentTimeMillis()-millis(lastSeen) in 0L..180000L,kickoff,orange)
                     OddsStrip(origin,current)
-                    Text("Prima observație: "+dateTime(first.txt("captured_utc"))+" · ultima: "+dateTime(last.txt("captured_utc")),fontSize=10.sp,color=Soft)
+                    Text("Prima cotă sursă: "+dateTime(first.txt("captured_utc"))+" · ultima: "+dateTime(last.txt("captured_utc")),fontSize=10.sp,color=Soft)
+                    if(history!=null){Text("Ultima reconfirmare: "+dateTime(lastSeen),fontSize=11.sp,color=if(System.currentTimeMillis()-millis(lastSeen) in 0L..180000L)Green else Gold);Text(history.optInt("total_accepted").toString()+" verificări acceptate · "+history.optInt("reconfirmations")+" puncte periodice păstrate",fontSize=10.sp,color=Soft)}
                     Text(if(d.txt("source")=="TIPBOT")"TipBot · cote Betano CZ observate, nu feed direct România" else "TotalCorner · cote istorice",fontSize=10.sp,color=Soft)
                 }}
-                item{PanelCard{SectionTitle("Grafic cote 1X2",q.size.toString()+" capturi");QuoteSpark(q)}}
-                item{PanelCard(Modifier.sportsTap{showHistory=!showHistory}){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Istoric complet · "+raw.size+" capturi",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(if(showHistory)"⌃" else "⌄",color=orange)}}}
-                if(showHistory)items(raw.asReversed()){r->PanelCard{Text(dateTime(r.txt("source_time_raw").replace(" ","T")+"Z"),fontSize=11.sp,color=Soft);if(r.optInt("closed")==1)Chip("SUSPENDAT",Gold)else OddsStrip(origin,listOf("o1","ox","o2").map{r.number(it)},compact=true)}}
+                item(key="betano-pro:"+selected){BetanoProChart(d,initialReplay)}
+                item{PanelCard(Modifier.sportsTap{showHistory=!showHistory}){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("Istoric sursă · "+raw.size+" capturi",fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(if(showHistory)"⌃" else "⌄",color=orange)}}}
+                if(showHistory)items(raw.asReversed()){r->PanelCard{Text("Timestamp sursă · "+dateTime(r.txt("source_time_raw").replace(" ","T")+"Z"),fontSize=11.sp,color=Soft);Text("Recepție · "+dateTime(r.txt("received_utc")),fontSize=10.sp,color=Soft);if(r.optInt("closed")==1)Chip("SUSPENDAT",Gold)else OddsStrip(origin,listOf("o1","ox","o2").map{r.number(it)},compact=true)}}
 
             }
         }else{

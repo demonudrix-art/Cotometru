@@ -530,6 +530,18 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     }
     InteractiveHistory(adapted,null,false,"OddsPlot · "+operator)
 }
+@Composable internal fun BetanoProChart(payload:JSONObject,initialReplay:Boolean=false){
+    val adapted=remember(payload){
+        val points=payload.optJSONArray("snapshots")?:JSONArray().apply{
+            payload.optJSONArray("rows")?.objects().orEmpty().filter{it.optInt("closed")==0}.forEach{r->
+                val t=r.str("received_utc").ifBlank{r.str("source_time_raw").replace(" ","T")+"Z"}
+                if(millis(t)!=null)put(JSONObject().put("captured_utc",t).put("p1",r.opt("o1")).put("px",r.opt("ox")).put("p2",r.opt("o2")))
+            }
+        }
+        JSONObject().put("snapshots",points).put("match",payload.optJSONObject("fixture")).put("baseline",points.optJSONObject(0)).put("observation_history",payload.optJSONObject("observation_history"))
+    }
+    InteractiveHistory(adapted,null,initialReplay,if(payload.str("source")=="TIPBOT")"Betano CZ" else "Betano")
+}
 @Composable private fun InteractiveHistory(d:JSONObject,news:JSONObject?,initialReplay:Boolean=false,sourceLabel:String="Superbet"){
     val points=remember(d){matchQuotes(d)}
     if(points.size<2){Text("Istoric insuficient.",color=Muted);return}
@@ -570,7 +582,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     }
     Column(Modifier.fillMaxWidth().clip(Shape).background(Brush.verticalGradient(listOf(Color(0xFF243746),Panel,Color(0xFF14212D)))).padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         Text("Grafic Pro · "+sourceLabel,fontWeight=FontWeight.Bold,fontSize=18.sp)
-        Text("Capturi reale · "+points.size+" puncte",fontSize=11.sp,color=Muted)
+        Text(if(sourceLabel=="Betano CZ")"Observații reale · "+points.size+" puncte · axă recepție" else "Capturi reale · "+points.size+" puncte",fontSize=11.sp,color=Muted)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             listOf(1,6,24,0).forEach{h->FilterChip(selected=range==h,onClick={range=h;zoom=1f;cursor=1f;center=1f;replay=false},label={Text(if(h==0)"Tot" else "${h}h",fontSize=10.sp)},modifier=Modifier.weight(1f))}
         }
@@ -578,7 +590,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
             labels.forEachIndexed{k,label->FilterChip(selected=mask and (1 shl k)!=0,onClick={val m=mask xor (1 shl k);if(m!=0)mask=m},label={Text(label,color=colors[k],fontWeight=FontWeight.Bold)},modifier=Modifier.weight(1f))}
             FilterChip(selected=changeMode,onClick={changeMode=!changeMode},label={Text("%",fontSize=12.sp)},modifier=Modifier.weight(1f))
         }
-        Text(timeLabel(picked.t)+" · captură efectivă",color=Muted,fontSize=11.sp)
+        Text(timeLabel(picked.t)+if(sourceLabel=="Betano CZ")" · recepție observată" else " · captură efectivă",color=Muted,fontSize=11.sp)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
             picked.values.forEachIndexed{k,v->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF111E2A)).padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally){
