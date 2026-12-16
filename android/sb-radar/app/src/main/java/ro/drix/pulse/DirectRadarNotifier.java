@@ -112,8 +112,10 @@ final class DirectRadarNotifier {
    }
   }
  }
- static List<SmartRadar.State> states(Context c,boolean ranks){
-  List<SmartRadar.State> out=new ArrayList<>();if(!fresh(c))return out;
+ static List<SmartRadar.State> states(Context c,boolean ranks){return states(c,ranks,false);}
+ static List<SmartRadar.State> states(Context c,boolean ranks,boolean retainWidgetTickets){
+  List<SmartRadar.State> out=new ArrayList<>();boolean cacheFresh=fresh(c);
+  if(!cacheFresh&&(ranks||!retainWidgetTickets))return out;
   try{
    JSONObject root=new JSONObject(p(c).getString("root","{}"));JSONArray sources=root.optJSONArray("sources");if(sources==null)return out;
    long now=System.currentTimeMillis(),at=cachedAt(c);
@@ -130,7 +132,7 @@ final class DirectRadarNotifier {
      JSONObject r=a.optJSONObject(i);if(!valid(r,src))continue;
      long ko=r.optLong("kickoff_ms");
      if(ranks&&(ko<=now||now-r.optLong("observed_ms")>360000||r.optLong("observed_ms")>now+5000||detected.contains(key(r))))continue;
-     if(!ranks&&(!hitOK(r,src)||!"PENDING".equals(text(r,"settlement"))||ko<now-14400000))continue;
+     if(!ranks&&(!hitOK(r,src)||!"PENDING".equals(text(r,"settlement"))||(!retainWidgetTickets&&ko<now-14400000)))continue;
      SmartRadar.State x=new SmartRadar.State();x.id=src+":"+text(r,"event_id");x.directKickoff=ko;x.section=section(src,!ranks);x.fixture=text(r,"home")+" – "+text(r,"away");x.observed=ranks?r.optLong("observed_ms"):at;
      x.mode=ko>now?"SCHEDULED":"STALE";x.stamp=SmartRadar.kickoffLabel(ko);
      x.title=ranks?"TOP "+r.optInt("rank")+" · "+name(src):"EXTREM · "+name(src);
@@ -145,8 +147,16 @@ final class DirectRadarNotifier {
      x.contextLine="REST · identitate verificată";
      if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Virtual · "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · 50 lei";
       JSONObject l=r.optJSONObject("live");JSONArray score=l==null?null:l.optJSONArray("score");long t=l==null?0:l.optLong("observed_ms");
-      if(l!=null&&score!=null&&score.length()==2&&SmartRadar.recent(t,120000L)&&t>=ko&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&"Superbet matched live".equals(text(l,"source"))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"))){
+      boolean validLive=l!=null&&score!=null&&score.length()==2&&t>=ko&&t<=now+10000L&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&"Superbet matched live".equals(text(l,"source"))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"));
+      if(cacheFresh&&validLive&&SmartRadar.recent(t,120000L)){
        x.mode="LIVE";x.observed=t;x.value=score.optInt(0)+" – "+score.optInt(1);x.valueLabel="Scor";x.title="EXTREM · "+name(src)+" · LIVE";int min=l.optInt("minute",-1);x.stamp="HT".equals(text(l,"period"))?"PAUZĂ":min>=0?min+"′":"LIVE";x.progress="HT".equals(text(l,"period"))?50:Math.max(0,Math.min(100,min*100/90));x.bar="HT".equals(text(l,"period"))||min>=0;x.contextLine="Scor Superbet asociat · cote "+name(src);
+      }else if(retainWidgetTickets&&(!cacheFresh||ko<=now)){
+       x.mode="STALE";x.title="EXTREM · "+name(src)+" · DATE VECHI";x.bar=false;x.stats=false;
+       x.value=validLive?score.optInt(0)+" – "+score.optInt(1):"—";
+       x.valueLabel=validLive?"Ultimul scor":"Scor neconfirmat";x.stamp=validLive?SmartRadar.clock(t):SmartRadar.clock(at);
+       x.contextLine="Decontare neconfirmată · ultima sincronizare "+SmartRadar.clock(at);
+       // Never present expired odds or an old score as live.
+       if(!cacheFresh){x.homeOdds="";x.awayOdds="";x.homeMetric="";x.awayMetric="";}
       }
      }
      else {
