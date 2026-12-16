@@ -324,7 +324,7 @@ public final class AdminConsoleActivity extends Activity {
         JSONArray parts=pulse.optJSONArray("components");
         int green=0,amber=0,red=0;
         StringBuilder details=new StringBuilder();
-        String[][] labels={{"cloudflare","Cloudflare"},{"feed","Cote Superbet"},{"history","Live istoric"},{"scanner","Scanner 57′"},{"chrome","Chrome Slaves"},{"notifications","FCM"},{"database","D1"},{"android","APK"},{"pipeline","Pipeline"}};
+        String[][] labels={{"cloudflare","Cloudflare"},{"feed","Cote Superbet"},{"history","Live istoric"},{"scanner","Scanner 57′"},{"chrome","Chrome Slaves"},{"notifications","FCM"},{"database","D1"},{"android","APK"},{"pipeline","Pipeline"},{"direct_feeds","Direct Feeds"}};
         for(String[] pair:labels){
             JSONObject x=null;
             if(parts!=null)for(int i=0;i<parts.length();i++){
@@ -338,6 +338,23 @@ public final class AdminConsoleActivity extends Activity {
             else amber++;
             details.append(icon).append("  ").append(pair[1]).append(" — ");
             details.append(x==null?"Fără date":x.optString("detail","Fără date")).append("\n");
+            if(x!=null&&"direct_feeds".equals(pair[0])){
+                JSONObject metrics=x.optJSONObject("metrics");
+                JSONArray sources=metrics==null?null:metrics.optJSONArray("sources");
+                if(sources!=null)for(int j=0;j<sources.length();j++){
+                    JSONObject feed=sources.optJSONObject(j);
+                    if(feed==null)continue;
+                    String key=feed.optString("source","");
+                    String brand="BWIN".equals(key)?"Bwin MX":"ELITBET".equals(key)?"ElitBet":"NESINE".equals(key)?"Nesine":key;
+                    String access=feed.optString("access_status","UNKNOWN");
+                    long receipt=feed.optLong("last_receipt_ms",0L);
+                    boolean fresh=receipt>0L&&Math.abs(System.currentTimeMillis()-receipt)<=900000L;
+                    String state="ACCESS_BLOCKED".equals(access)?"Acces refuzat":fresh&&"OPEN".equals(access)&&feed.optInt("collector_enabled",0)==1&&feed.optInt("observed_count",0)>0?"Recepție recentă":"Recepție neconfirmată";
+                    details.append("    ").append(brand).append(" · ").append(state)
+                        .append(" · ").append(feed.optInt("saved_count",0)).append(" salvate")
+                        .append(" · detector ").append(feed.optInt("enabled",0)==1?"activ":"inactiv").append("\n");
+                }
+            }
         }
         int age=pulse.optInt("age_sec",-1);
         boolean stale=pulse.optBoolean("stale",true);
