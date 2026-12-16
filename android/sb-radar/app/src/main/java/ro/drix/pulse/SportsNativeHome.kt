@@ -101,8 +101,8 @@ private fun signed(v:Double?,digits:Int=1)=v?.let{(if(it>0)"+" else "")+number(i
 private fun clock(v:String)=runCatching{DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.of("Europe/Bucharest")).format(Instant.parse(v))}.getOrDefault("—")
 private fun stateColor(s:String)=when(s){"ok"->Green;"warn","stale"->Gold;"down"->Red;else->Soft}
 private fun stateText(s:String)=when(s){"ok"->"OK";"warn"->"ATENȚIE";"stale"->"EXPIRAT";"down"->"EROARE";"paused"->"PAUZĂ";else->"NECONFIRMAT"}
-private suspend fun read(path:String,token:String=""):JSONObject=withContext(Dispatchers.IO){
-    val c=URL(BASE_URL+path).openConnection() as HttpURLConnection
+private suspend fun read(path:String,token:String="",baseUrl:String=BASE_URL):JSONObject=withContext(Dispatchers.IO){
+    val c=URL(baseUrl+path).openConnection() as HttpURLConnection
     try {
         c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=10000;c.readTimeout=10000
         c.setRequestProperty("Accept","application/json")
@@ -166,6 +166,8 @@ object SportsNativeHome {
         }){
             when(page){
                 "top3","extrem"->SportsSection(activity,token,page,{back()},navigate)
+                "direct-nesine"->SportsSection(activity,token,"top3",{back()},navigate,"Nesine")
+                "direct-elitbet"->SportsSection(activity,token,"top3",{back()},navigate,"ElitBet")
                 else->MonitorPage(activity,token,navigate,classic){go(it)}
             }
         }
@@ -179,8 +181,6 @@ object SportsNativeHome {
     var revision by remember{mutableIntStateOf(0)}
     var pulseOpen by remember{mutableStateOf(false)}
     var paperOpen by remember{mutableStateOf(false)}
-    var providerPeek by remember{mutableStateOf<JSONObject?>(null)}
-    LaunchedEffect(token,revision){if(token.isNotBlank())activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){try{providerPeek=betanoRead("/mobile/v1/compare",token)}catch(e:CancellationException){throw e}catch(e:Exception){providerPeek=null};kotlinx.coroutines.delay(30000)}}}
     var radarLive by remember{mutableStateOf(RadarSurface.enabled(activity))}
     var nowBarState by remember{mutableStateOf(RadarSurface.diagnostic(activity))}
     LaunchedEffect(Unit){
@@ -207,7 +207,7 @@ object SportsNativeHome {
     }
     val perf=overview?.optJSONObject("performance")
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
-    fun open(p:String){if(p in listOf("top3","extrem"))selectPage(p) else if(p!="monitor")navigate(p)}
+    fun open(p:String){if(p in listOf("top3","extrem","direct-nesine","direct-elitbet"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
         if(token.isBlank()){overview=null;health=null;error="Sesiune indisponibilă. Revino la monitorul clasic.";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
@@ -254,11 +254,12 @@ object SportsNativeHome {
                     }
                     AnimatedVisibility(pulseOpen){Column(verticalArrangement=Arrangement.spacedBy(7.dp)){if(hItems.isEmpty())Text("Telemetrie indisponibilă.",color=Soft,fontSize=12.sp)
                         hItems.chunked(2).forEach{items->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){items.forEach{item->Column(Modifier.weight(1f).clip(R).background(Panel).padding(8.dp)){Text(item.txt("label"),fontSize=11.sp,fontWeight=FontWeight.Bold);Text(stateText(item.txt("status")),color=stateColor(item.txt("status")),fontSize=10.sp);Text(item.txt("detail"),color=Soft,fontSize=10.sp)}};if(items.size==1)Spacer(Modifier.weight(1f))}}}}
-                    NavCard("top3","Top 3 · Mișcări de cote","Superbet · Betano · OddsPlot >80%",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
-                    ProviderPeek(providerPeek,{id->navigate("event:"+id+":live")},{id->activity.startActivity(Intent(activity,BetanoRadarActivity::class.java).putExtra("section","top3").putExtra("event_id",id))})
-                    NavCard("extrem","Cutremur Extrem","Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
-                    NavCard("external","Cutremur Extrem Extern","OddsPlot · operatori · arhivă",Color(0xFF174B67),Color(0xFF233552),Color(0xFF80D6FF)){activity.startActivity(Intent(activity,ExternalExtremeActivity::class.java))}
-                    NavCard("extrem","Cutremur Extrem · Betano","Radar · Simulări · Arhivă",Color(0xFF87400E),Color(0xFF482A22),Color(0xFFFF6B00)){activity.startActivity(Intent(activity,BetanoRadarActivity::class.java).putExtra("section","extrem"))}
+                    NavCard("top3","Top 3 · Mișcări de cote","Superbet · Nesine · ElitBet",Color(0xFF244F78),Color(0xFF27345E),Color(0xFFB4D6FF)){open("top3")}
+                    NavCard("extrem","Cutremur Extrem","Superbet · Radar · Simulări · Arhivă",Color(0xFF743E56),Color(0xFF352A48),Red){open("extrem")}
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        DirectHomeCard("Nesine","Turcia",Modifier.weight(1f)){open("direct-nesine")}
+                        DirectHomeCard("ElitBet","Bulgaria",Modifier.weight(1f)){open("direct-elitbet")}
+                    }
                     Column(Modifier.fillMaxWidth().clip(R).background(Panel).padding(horizontal=12.dp,vertical=5.dp)){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){Text("Radar Live · Now Bar",fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text("Sesiune 2h · stare contextuală",fontSize=10.sp,color=Soft)}
@@ -934,10 +935,12 @@ private fun eventLink(r:JSONObject,view:String="live")="event:"+(if(r.optBoolean
 }
 
 
-private fun providerColor(name:String)=when(name){"Superbet"->Color(0xFFFF3449);"Betano"->Color(0xFFFF6B00);else->Color(0xFF426BA7)}
-private fun providerBackground(name:String)=when(name){"Superbet"->Color(0xFF6D1827);"Betano"->Color(0xFF87400E);else->Color(0xFF142D55)}
+private fun providerColor(name:String)=when(name){"Superbet"->Color(0xFFFF3449);"Nesine"->Color(0xFFFFD000);"ElitBet"->Color(0xFFA0C040);"Betano"->Color(0xFFFF6B00);else->Color(0xFF426BA7)}
+private fun providerBackground(name:String)=when(name){"Superbet"->Color(0xFF6D1827);"Nesine"->Color(0xFF494018);"ElitBet"->Color(0xFF30411D);"Betano"->Color(0xFF87400E);else->Color(0xFF142D55)}
 
 private val providerIcons=mapOf<String,String>(
+    "Nesine" to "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",
+    "ElitBet" to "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",
     "Superbet" to "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAACIlBMVEX/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/BQX/CQn/CAj/BAT/AQH/ISH/YGD/lJT/srL/vr7/vb3/rq7/jo7/WFj/Gxv/Dg7/dXX/3Nz//f3/////+/v/1NT/Zmb/Cwv/lZX/9/f/fn7/YWH/+fn/7+//Rkb/vLz/8/P/sLD/iYn/09P//v7/np7/AgL/4uL/iIj/JCT/yMj/z8//EhL/KCj/6en/b2//VFT/ra3/rKz/ExP/2tr/39//e3v/Q0P/Jyf/Bgb/AwP/o6P/5+f/0dH/s7P/T0//Fhb/ODj/zs7/Bwf/RET//Pz/9vb/c3P/Fxf/YmL/8fH/4eH/KSn/V1f/enr/paX/5OT/XV3/SEj/nJz/hob/EBD/RUX/7Oz/dnb/cHD/Nzf/4OD/UVH/+vr/w8P/MDD/LCz/QkL/oqL/SUn/Hh7/1tb/7u7/6+v/x8f/FBT/aWn/UFD/cnL/2dn+dnb/NTX/ior/ycn/9PT/+Pj/5ub/wsL/IiL/Njb+eHj9/v795+f+j4//MzP/DAz/IyP+kJD/Kyv939/9///97e3+ubn+fX3+Tk7+RET9+/v98fH96ur+paX98PD/PT3+k5P91tb99/f/GRn+Rkb+m5v+s7P+vr64J54HAAAAH3RSTlMAMaHo/emkNUnZ3E4y2DegqOft7qzb3zvd4FMBqe86qQup+wAAAAFiS0dEMzfVfF4AAAAHdElNRQflAxgLIxmOxxVxAAAB7ElEQVQ4y2NgYGBkYmaRxwJYWNnYGYCAg1MeJ+DiZmDg4UUWUVBUUkZRwcfAD+eoqKqpa2hqaevo6iFUCDAIwpj6BoZGxmBgYmqmBBMVYoC5z9zCxBgOLK3gFjHAGNY2xkjA1g5dgbk9SNzB0Und2QXEcnVDU6DqDhL2UJCX9/QCsbx90BT4+oGE/UHMAMfAoCD1YDQFeiEgBaFh4RHBkSryKlFu6G5Qjoa6PyY2zik+AREQcF8khiL8YJNknYyhQD7FKxWhJC1dBUOBfEZmUEgWTFF2DqYCYFTpJebm5ReAFLgUoikoci0udi0pBcVZWTlIRQWagkqQYHkVOMyqQexKNAU1tSDRutz6hsYmkDssm9EUtLSC3Vbb1p4GZnR0ojuyKw05Nsu7McIhuScGId+bix7UGX39UfUTJsZMmmwzacrUsGlu0/syUBTMmDlr9pzkufMSU1ISVRUj58yfNXMGsoIFCxctWrR4ydJlcyIi5ixbumQxkLtwAZKC5bMWgcGKlatWrVwBYc9aDlEATrRRVavXLEIBa1ZXRUEUMEM9sXbd+g0w2Q3r162FxrcwAxvMP24bN/Vt3rJ165bNfZs2wn0pwsAuihSdKgqKigoqSAJi4gwM3BLyOIGkFDB3S/PJCGOXlhWRk2YAAC5i4YVlhyOYAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDIxLTAzLTI0VDExOjM1OjI1KzAxOjAwLxyC0gAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyMS0wMy0yNFQxMTozNToyNSswMTowMF5BOm4AAABXelRYdFJhdyBwcm9maWxlIHR5cGUgaXB0YwAAeJzj8gwIcVYoKMpPy8xJ5VIAAyMLLmMLEyMTS5MUAxMgRIA0w2QDI7NUIMvY1MjEzMQcxAfLgEigSi4A6hcRdPJCNZUAAAAASUVORK5CYII=",
     "Betano" to "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAADMUlEQVRYw+3XS4gcVRQG4K+cmkzeyUSdaEI0xkSjKIKguBhEXbkXRUHBjaABEUQQXfgEcSUuXIga0IUPslNRjKKCDiJESfAVCYFEcdS8fIxJxiQzXW5OadFzb3VJstMDRTd1q/r/zz3/+c9t/utR5BaqcUXbeseo/gaa+Of7QAIBvhDX4fSTAD+GafyGH/ED/mySaSNwCV7GBSe5Az0cxXf4GC9gZzGhB2XLy2uxGiOnoNQLcQYuw/nYVI2bLCZUp7VoYy2WnmLNlbgaVzVvpGIEGzCUWT8WV6qE8zHcQmKkmViOwCJszADM4hW8kVgfw70DdLMPu7IEQoCjOCfzA4ewBVtrNcc7w7gTq1rAjwfxHfWNnAbODRKp2I0vEvcvxh1Y3AL+Jp7GkZp8mRHghowAZ6OVDvVlvyTAL8qA/4JX8RT2NH2gzCh1Xab9fscnkU2T8DW4ISHaI/gcm/E6pvodMUVgaexASoDfYnufXlbhrhAgzETG2wP0LUyil7LjFIEVWJ/Z/m3Y3/D4YdyMK/FTENyG9+P7aCQ0FVezbIoJVZnogJWNbJrxBz6I7S+qcaL2x3E/vsFeHMAC3BI7Mw9fY3M17sO6fDkRFtHDixIE9uDnKM/ysNYv8Wxse70rK3F3tOSKuLcRl+MevN2ckv0EhnBhRoBjeBJnxoTcgU040SC/Hg/gpvD/ZmLrcDs+it1MElgQD6YseHVccBAv4vvIpsQVeATXtlhx7S9ZAmPxUFv0wlDeDfD5uB4Px7QrOoznuV0QAjwbawYQ2I3nwhOW4DbcF9NzUEzGe8k2LML/l7X8wDReih4/qyG20Q7gh/FOHE6SBMoQYNsh5VO8Ftk+iBtDNzqU7b0o3WyOwLxolxyBg3g+hPhQ2G/ZAbyeH4+FWc11wqj/8pYRPBPsh/AMLu14Yj4cVvwEvhpkxWuirjnxTOPxjmI7ip2hly3YnzuWlw0BnhfulopluLXljFgfweshtDUEtxczOfAmgWb9ZxLPLW6UoorP6QDcF0CfxbUrTk29NuB+AlVMsUcHPH8iXGwqwA/EfPg11ma7gM75ZxQiHOogrKpuo38L9H/k4i/Zk+ROW9ybQwAAAABJRU5ErkJggg==",
     "OddsPlot" to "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"
@@ -951,7 +954,7 @@ private val providerIcons=mapOf<String,String>(
 
 @Composable private fun ProviderTabs(selected:String,change:(String)->Unit){
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-        listOf("Superbet","Betano","OddsPlot >80%").forEach{v->
+        listOf("Superbet","Nesine","ElitBet").forEach{v->
             val chosen=v==selected
             Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(chosen)providerBackground(v) else Color(0xFF172331)).border(1.dp,providerColor(v).copy(alpha=if(chosen).9f else .3f),RoundedCornerShape(12.dp)).sportsTap{change(v)}.padding(vertical=13.dp,horizontal=3.dp),contentAlignment=Alignment.Center){
                 Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(4.dp)){ProviderIcon(v);Text(v,fontSize=11.sp,fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,color=if(chosen)Color.White else providerColor(v),maxLines=1)}
@@ -1427,13 +1430,13 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
     }
 }
 
-@Composable private fun SportsSection(activity:MainActivity,token:String,page:String,back:()->Unit,navigate:(String)->Unit){
+@Composable private fun SportsSection(activity:MainActivity,token:String,page:String,back:()->Unit,navigate:(String)->Unit,initialSource:String="Superbet"){
     var payload by remember(page){mutableStateOf<JSONObject?>(null)}
     var error by remember(page){mutableStateOf("")}
     var revision by remember(page){mutableIntStateOf(0)}
     var hours by remember{mutableStateOf("6")}
     var rankMode by remember(page){mutableStateOf("Extrem actual")}
-    var topSource by remember(page){mutableStateOf("Superbet")}
+    var topSource by remember(page,initialSource){mutableStateOf(initialSource)}
     var betanoPayload by remember(page){mutableStateOf<JSONObject?>(null)}
     var betanoFilter by remember(page){mutableStateOf("Active")}
     var betanoError by remember(page){mutableStateOf("")}
@@ -1481,11 +1484,13 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
     }
     LazyColumn(Modifier.fillMaxSize().background(SportsVisual.backdrop(if(page=="extrem")Color(0xFF432635) else Color(0xFF253E60))),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         item{SectionBar(if(page=="top3")"TOP 3" else "EXTREM",back,{revision++},tint)}
-        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){when(topSource){"Superbet"->"Superbet · toate ofertele eligibile";"Betano"->"Betano · 1X2 · sursă identificată";else->"OddsPlot · liste originale, fără alerte Extrem"}} else "Detectorul original · −50% / +100%",fontSize=11.sp,color=Soft)}}
+        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=25.sp,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){when(topSource){"Superbet"->"Superbet · toate ofertele eligibile";"Nesine"->"Nesine · observații REST · validare în curs";"ElitBet"->"ElitBet · observații REST · validare în curs";else->"Sursă indisponibilă"}} else "Detectorul original · −50% / +100%",fontSize=11.sp,color=Soft)}}
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
         if(error.isNotBlank())item{Text(error,fontSize=12.sp,color=Gold)}
         if(page=="top3")item{ProviderTabs(topSource){topSource=it;showAllRanks=false}}
-        if(page=="top3"&&topSource=="OddsPlot >80%"){
+        if(page=="top3"&&topSource in listOf("Nesine","ElitBet")){
+            item(key="direct:"+topSource){DirectFeedPanel(activity,token,topSource,revision)}
+        }else if(page=="top3"&&topSource=="OddsPlot >80%"){
             val lists=movers?.optJSONArray("lists")?.objs().orEmpty()
             val archiveLists=movers?.optJSONArray("archive_lists")?.objs().orEmpty()
             val coverage=movers?.optJSONArray("coverage")?.objs().orEmpty()
@@ -2102,6 +2107,146 @@ private fun externalSportsRow(r:JSONObject,now:Long):JSONObject{
                 if(points.isNotEmpty())item{CompactMatchPager(points.take(3),"Detecții Betano"){r->OriginalSportCard(r){navigate(it)}}}
                 if(points.size>3)items(points.drop(3),key={identity(it)}){r->OriginalSportCard(r){navigate(it)}}
                 if(overview?.txt("source")=="TIPBOT")item{Text("Betano CZ · rezultate numai după confirmare · 40 lei virtuali · fără miză reală",fontSize=11.sp,color=Soft)}else if(overview?.optBoolean("alerts_enabled")!=true)item{Text("Alerte și simulări neactivate · feed de producție neconfirmat",fontSize=11.sp,color=Soft)}
+            }
+        }
+    }
+}
+
+
+private const val DIRECT_BASE="https://sb-radar-system-pulse-v1.drix-beast-xray.workers.dev"
+private fun directTime(ms:Long)=if(ms>0)dateTime(Instant.ofEpochMilli(ms).toString()) else "—"
+private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite()&&it>1.0}
+
+@Composable private fun DirectHomeCard(provider:String,country:String,modifier:Modifier,onClick:()->Unit){
+    Column(modifier.clip(R).background(providerBackground(provider)).border(1.dp,providerColor(provider).copy(alpha=.35f),R).sportsTap{onClick()}.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){ProviderIcon(provider);Text(provider,fontWeight=FontWeight.Bold,fontSize=16.sp,color=White)}
+        Text(country+" · 1X2",fontSize=11.sp,color=Soft)
+        Text("Observații directe  ›",fontSize=10.sp,color=providerColor(provider))
+    }
+}
+@Composable private fun DirectFeedPanel(activity:MainActivity,token:String,provider:String,revision:Int){
+    val source=provider.uppercase(Locale.ROOT)
+    val color=providerColor(provider)
+    var data by remember(provider){mutableStateOf<JSONObject?>(null)}
+    var error by remember(provider){mutableStateOf("")}
+    var expanded by remember(provider){mutableStateOf(false)}
+    var selected by remember(provider){mutableStateOf("")}
+    LaunchedEffect(token,provider,revision){
+        if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
+        activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
+            while(true){
+                try{val r=read("/v1/direct/overview",token,DIRECT_BASE);data=r.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};error=if(data==null)"Sursă indisponibilă" else ""}
+                catch(e:CancellationException){throw e}catch(_:Exception){error="Date directe indisponibile · verifică conexiunea"}
+                kotlinx.coroutines.delay(60000)
+            }
+        }
+    }
+    val rows=data?.optJSONArray("rows")?.objs().orEmpty()
+    val shown=if(expanded)rows else rows.take(3)
+    Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+        PanelCard{
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){ProviderIcon(provider);Text(provider,fontSize=22.sp,fontWeight=FontWeight.Bold,color=White)}
+            Text("COLECTARE OBSERVAȚIONALĂ · REST",fontSize=10.sp,fontWeight=FontWeight.SemiBold,color=color)
+            val receipt=data?.optLong("last_receipt_ms",0L)?:0L
+            val age=System.currentTimeMillis()-receipt
+            val live=error.isBlank()&&data?.optInt("collector_enabled")==1&&receipt>0&&age in 0L..900000L
+            Text(if(live)"● Recepție recentă" else if(data==null)"Stare neconfirmată" else "Date vechi sau neconfirmate",fontSize=12.sp,color=if(live)Green else Gold)
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                DnaStat("Înregistrate",data?.optInt("saved_count")?.toString()?:"—",Modifier.weight(1f),color)
+                DnaStat("Ultimul lot",data?.optInt("observed_count")?.toString()?:"—",Modifier.weight(1f),color)
+            }
+            Text("Ultima recepție · "+directTime(receipt),fontSize=11.sp,color=Soft)
+            Text(if(provider=="Nesine")"Fereastră 48h · clasament observațional, nu detecție confirmată." else "Ultimul lot rotativ · fusul orar al sursei nu este confirmat.",fontSize=11.sp,color=Soft)
+            Text("PUSH și alerte Extrem: nevalidate",fontSize=11.sp,color=Gold)
+            if(error.isNotBlank())Text(error,fontSize=11.sp,color=Gold)
+            if(data==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth(),color=color)
+        }
+        Text(if(provider=="Nesine")"Top 3 observațional" else "Ultimele cote observate",fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
+        if(rows.isEmpty()&&data!=null)PanelCard{Text("Nicio cotă disponibilă în ultima captură",fontSize=12.sp,color=Soft)}
+        shown.forEach{r->
+            val id=r.txt("event_id")+"|"+r.txt("market_id")+"|"+r.txt("kickoff_raw")
+            key(id){
+                DirectQuoteCard(r,provider,token,selected==id){selected=if(selected==id)"" else id}
+            }
+        }
+        if(rows.size>3)SmallAction(if(expanded)"Restrânge lista" else "Toate observațiile · "+rows.size,Modifier.fillMaxWidth()){expanded=!expanded}
+    }
+}
+@Composable private fun DirectQuoteCard(r:JSONObject,provider:String,token:String,open:Boolean,toggle:()->Unit){
+    val accent=providerColor(provider)
+    val q=r.optJSONArray("odds")
+    val first=r.optJSONArray("first_odds")
+    PanelCard{
+        Row(Modifier.fillMaxWidth().sportsTap{toggle()},verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                Text(r.txt("league").ifBlank{"Fotbal"},fontSize=10.sp,color=Soft)
+                Text(r.txt("home"),fontSize=20.sp,fontWeight=FontWeight.Bold,color=White)
+                Text(r.txt("away"),fontSize=20.sp,fontWeight=FontWeight.Bold,color=White)
+                val kick=r.optLong("kickoff_ms",0L)
+                Text(if(kick>0)directTime(kick)+" · RO" else r.txt("kickoff_raw").replace("T"," ")+" · fus neconfirmat",fontSize=10.sp,color=Soft)
+            }
+            Text(if(open)"⌃" else "⌄",fontSize=24.sp,color=accent)
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            listOf("1","X","2").forEachIndexed{i,label->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(providerBackground(provider).copy(alpha=.75f)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                    Text(label,fontSize=10.sp,color=Soft)
+                    Text(number(directQuote(q,i),2),fontSize=19.sp,fontWeight=FontWeight.Bold,color=accent)
+                    Text("Prima "+number(directQuote(first,i),2),fontSize=10.sp,color=Soft)
+                }
+            }
+        }
+        val progress=r.optDouble("progress_observed").takeIf{it.isFinite()}
+        if(progress!=null){
+            Text("Progres observat "+number(progress,1)+"%",fontSize=11.sp,color=Soft)
+            LinearProgressIndicator(progress={((progress/100).coerceIn(0.0,1.0)).toFloat()},modifier=Modifier.fillMaxWidth().height(4.dp),color=accent,trackColor=providerBackground(provider))
+        }
+        Text("Ultima schimbare · "+directTime(r.optLong("last_change_ms",0L))+" · STAGING",fontSize=10.sp,color=Soft)
+        AnimatedVisibility(open){DirectQuoteHistory(r,provider,token)}
+    }
+}
+@Composable private fun DirectQuoteHistory(r:JSONObject,provider:String,token:String){
+    var points by remember{mutableStateOf<List<JSONObject>>(emptyList())}
+    var error by remember{mutableStateOf("")}
+    var loaded by remember{mutableStateOf(false)}
+    LaunchedEffect(token,r.txt("source"),r.txt("event_id"),r.txt("market_id"),r.txt("kickoff_raw"),r.optLong("last_change_ms")){
+        loaded=false
+        try{
+            val p="/v1/direct/history?source="+Uri.encode(r.txt("source"))+"&event_id="+Uri.encode(r.txt("event_id"))+"&market_id="+Uri.encode(r.txt("market_id"))+"&kickoff_raw="+Uri.encode(r.txt("kickoff_raw"))
+            points=read(p,token,DIRECT_BASE).optJSONArray("rows")?.objs().orEmpty()
+            error=""
+        }catch(e:CancellationException){throw e}catch(_:Exception){error="Istoric indisponibil"}
+        finally{loaded=true}
+    }
+    Column(Modifier.fillMaxWidth().padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+        Text("Istoric 1X2 · prima cotă observată",fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=White)
+        if(!loaded)LinearProgressIndicator(Modifier.fillMaxWidth())
+        if(error.isNotBlank())Text(error,fontSize=11.sp,color=Gold)
+        if(loaded&&points.size<2&&error.isBlank())Text("O singură observație sau istoric insuficient.",fontSize=11.sp,color=Soft)
+        if(points.size>=2){
+            val colors=listOf(providerColor(provider),Color(0xFFBCC7D5),Color(0xFF60A5FA))
+            val values=points.flatMap{p->(0..2).mapNotNull{directQuote(p.optJSONArray("odds"),it)}}
+            if(values.isNotEmpty()){
+                val lo=values.minOrNull()?:1.0;val hi=values.maxOrNull()?:2.0
+                val range=(hi-lo).coerceAtLeast(.1)
+                val start=points.first().optLong("received_ms");val end=points.last().optLong("received_ms")
+                val span=(end-start).coerceAtLeast(1L).toDouble()
+                Canvas(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF101A27)).padding(8.dp)){
+                    for(j in 0..3){val y=size.height*j/3f;drawLine(Color.White.copy(alpha=.12f),Offset(0f,y),Offset(size.width,y),1.dp.toPx())}
+                    for(i in 0..2){
+                        var prev:Offset?=null
+                        points.forEach{p->
+                            val v=directQuote(p.optJSONArray("odds"),i)
+                            if(v!=null){val at=Offset((((p.optLong("received_ms")-start)/span).coerceIn(0.0,1.0)*size.width).toFloat(),(size.height*(1f-((v-lo)/range).coerceIn(0.0,1.0).toFloat())))
+                                prev?.let{drawLine(colors[i],it,at,2.dp.toPx(),cap=StrokeCap.Round)}
+                                drawCircle(colors[i],2.dp.toPx(),at);prev=at
+                            }else prev=null
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(directTime(start),fontSize=9.sp,color=Soft);Text(directTime(end),fontSize=9.sp,color=Soft)}
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){listOf("1","X","2").forEachIndexed{i,label->Text("● "+label,color=colors[i],fontSize=11.sp)}}
+                Text(points.size.toString()+" capturi cu schimbări · "+number(lo,2)+"–"+number(hi,2),fontSize=10.sp,color=Soft)
             }
         }
     }
