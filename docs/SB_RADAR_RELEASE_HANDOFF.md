@@ -106,3 +106,9 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 - Build 422, version 3.0.0-rc112-sneak-cards; CI run 49779658160 successful. Unsigned artifact 16989811169; signer artifact 16991085093.
 - Signed APK SB-Radar-RC112-build422-SIGNED.apk; 8,960,012 bytes; SHA-256 e9c235502837f4bd46098d56597d6a64a813563ba711c8a544b543f8b682d330.
 - Original certificate SHA-256 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; RSA 4096, v2/v3 verified; all 186 non-META-INF entries match CI unsigned APK. Temporary private signing material removed. RC111 retained for rollback. RC112 latest verified signed release; physical-device visual inspection pending.
+
+
+## RC113 — premium visual system, 2026-12-16
+- Owner approved RC112 Sneak Peek screenshot at 12:57 RO. Preserve its exact source; RC113 source comparison verified byte-identical Sneak Peek implementation.
+- RC113 / build 423 / 3.0.0-rc113-premium-system; branch feature/sb-radar-rc113-premium-system, commit b1577aba57306fb47d638ada4ca3367d2b69ed14, Actions run https://github.com/demonudrix-art/Cotometru/actions/runs/49781592503. Build in progress at last check; RC112 remains latest signed installable release until CI and signing verified.
+- Full source-level visual audit and design rules: docs/SB_RADAR_PREMIUM_VISUAL_AUDIT.md on RC113 branch. Uniform provider radar entries, warning-first health display, compact direct ranking list without duplicate top cards, shared direct/SB match hero, odds chart axis and labels, local scoped Wallet/Profile WebView CSS, compact bottom navigation and restrained motion, widget operator accent. No backend or detector changes. Wallet/Profile remain WebView; compatibility and notification visuals not fully device-certified. Device screenshots and accessibility/keyboard/reduced-motion tests pending.
