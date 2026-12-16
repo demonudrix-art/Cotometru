@@ -17,7 +17,7 @@ let changed=0;
 for(let i=0;i<rows.length;i+=40){const batch=rows.slice(i,i+40).map(r=>{
 const kickoff=String(r.kickoffMs??r.kickoffRaw??'');
 const quote=r.rawOutcomes? r.rawOutcomes.map(x=>[x.code,x.price]).sort((a,b)=>a[0]-b[0]):[r.p1,r.px,r.p2];
-const fingerprint=JSON.stringify([r.home,r.away,quote,r.status,r.source==='BWIN'?null:r.blocker,r.selectionIds||null,r.source==='BWIN'?r.teamIds||null:null]);
+const fingerprint=JSON.stringify(r.source==='BWIN'?[r.home,r.away,quote,r.status,null,r.selectionIds||null,r.teamIds||null]:[r.home,r.away,quote,r.status,r.blocker,r.selectionIds||null]);
 return env.DB.prepare("INSERT INTO direct_collection_current_v1 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(source,event_id,market_id,kickoff_raw) DO UPDATE SET fingerprint=excluded.fingerprint,payload_json=excluded.payload_json,received_ms=excluded.received_ms,home=excluded.home,away=excluded.away WHERE excluded.received_ms>direct_collection_current_v1.received_ms AND excluded.fingerprint<>direct_collection_current_v1.fingerprint").bind(r.source,r.eventId,r.marketId,kickoff,r.home,r.away,fingerprint,JSON.stringify(r),r.receivedMs);
 });if(batch.length){const res=await env.DB.batch(batch);changed+=res.reduce((n,x)=>n+(x.meta?.changes||0),0);}}
 return changed;
