@@ -118,3 +118,8 @@ Update the version, branch, build SHA, workflow run, artifact IDs, signed filena
 - Build 423, version 3.0.0-rc113-premium-system; CI run 49781592503 successful. Unsigned artifact 16991556533; signer artifact 16991761352.
 - Signed APK SB-Radar-RC113-build423-SIGNED.apk; 8,960,012 bytes; SHA-256 79b6504e84f1880a7e7943434d28b767b37ee393e969a568fe6d3626e0c178ea.
 - Original certificate SHA-256 774f43d3e970ed973fe8bceb82c7459928831a127c1255b1a15c212f401430c1; RSA 4096, v2/v3 verified; all 186 non-META-INF entries match CI unsigned APK. Temporary private signing material removed. RC112 retained for rollback. RC113 latest verified signed release; physical-device visual inspection pending.
+
+
+## ElitBet PUSH shadow deployment — 2026-12-16
+- Actual public OddsTech SignalR transport verified via browser: negotiation HTTP 200, SSE connected, handshake and both prematch subscriptions acknowledged. 14-second second test: 3 updateEvents and 2 updateOdds frames; 0 errors. Numeric field schema verified in public client, but matched 1X2 selections and provider revision/sequence proof not yet demonstrated.
+- New isolated Worker sb-radar-elitbet-sse-shadow-v1 deployed (deployment 6c30408e2cfe47cc929cb980da0892b7), cron * * * * *, bounded 35-second captures. D1 direct_elitbet_push_health_v1 and direct_elitbet_push_samples_v1. At 11:39:15 UTC health NOT_STARTED, zero samples. Preserve backoff and separation from production. Existing REST remains source for operational detector and all Android surfaces. No new APK. Code and diagnostics: branch feature/direct-push-validation-v1, commit 50437c2e187983a79b6510a5b11cfc92d89c7f9b, docs/DIRECT_PUSH_VALIDATION.md. No claim of continuous capture or production PUSH validation.
