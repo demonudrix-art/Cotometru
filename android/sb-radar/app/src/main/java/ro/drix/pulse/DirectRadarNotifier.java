@@ -68,10 +68,12 @@ final class DirectRadarNotifier {
  private static boolean sync(Context c){
   try{
    String token=MainActivity.token(c);if(token==null||token.isEmpty())return false;
-   JSONObject root=new JSONObject(MainActivity.readHttp(BASE,token,null));
+   long started=android.os.SystemClock.elapsedRealtime();
+   JSONObject root=new JSONObject(MainActivity.readHttp(BASE,token,null));HomeRankCache.annotate(root,started);
    long at=root.optLong("now_ms");if(!root.optBoolean("ok")||!SmartRadar.recent(at,120000L))return false;
    JSONArray sources=root.optJSONArray("sources");if(sources==null)return false;
    p(c).edit().putString("root",root.toString()).putLong("at",at).apply();
+   HomeRankCache.accept(c,HomeRankCache.DIRECT,root);
    notifyPushObservations(c,root.optJSONArray("native_push_observations"));notifyHits(c,sources);SportsMatchWidget.refresh(c);flushReceipts(c,token);heartbeat(c,token,sources,at);return true;
   }catch(Exception e){android.util.Log.w("SB_DirectRadar","REST pipeline temporarily unavailable");return false;}
  }
@@ -162,10 +164,10 @@ final class DirectRadarNotifier {
  }
  static List<SmartRadar.State> states(Context c,boolean ranks){return states(c,ranks,false);}
  static List<SmartRadar.State> states(Context c,boolean ranks,boolean retainWidgetTickets){
-  List<SmartRadar.State> out=new ArrayList<>();boolean cacheFresh=fresh(c);
+  List<SmartRadar.State> out=new ArrayList<>();boolean cacheFresh=ranks?HomeRankCache.available(c,HomeRankCache.DIRECT):fresh(c);
   if(!cacheFresh&&(ranks||!retainWidgetTickets))return out;
   try{
-   JSONObject root=new JSONObject(p(c).getString("root","{}"));JSONArray sources=root.optJSONArray("sources");if(sources==null)return out;
+   JSONObject root=ranks?HomeRankCache.snapshot(c,HomeRankCache.DIRECT):new JSONObject(p(c).getString("root","{}"));if(root==null)return out;JSONArray sources=root.optJSONArray("sources");if(sources==null)return out;
    long now=System.currentTimeMillis(),at=cachedAt(c);
    Set<String> detected=new HashSet<>();
    for(int j=0;j<sources.length();j++){
@@ -175,18 +177,19 @@ final class DirectRadarNotifier {
    }
    for(int j=0;j<sources.length();j++){
     JSONObject s=sources.optJSONObject(j);String src=text(s,"source");if(!sourceOK(src))continue;
-    JSONArray a=s.optJSONArray(ranks?"top3":"detections");if(a==null||ranks&&!s.optBoolean("native_rank_verified"))continue;
+    JSONArray a=ranks?HomeRankCache.nativeRows(root,src,now):s.optJSONArray("detections");if(a==null)continue;
     for(int i=0;i<a.length();i++){
      JSONObject r=a.optJSONObject(i);if(ranks?!rankOK(r,src):!valid(r,src))continue;
      long ko=r.optLong("kickoff_ms");
-     if(ranks&&(ko<=now||now-r.optLong("observed_ms")>360000||r.optLong("observed_ms")>now+5000||detected.contains(key(r))))continue;
+
      if(!ranks&&(!hitOK(r,src)||!"PENDING".equals(text(r,"settlement"))||(!retainWidgetTickets&&ko<now-14400000)))continue;
      SmartRadar.State x=new SmartRadar.State();x.id=src+":"+text(r,"event_id");x.directKickoff=ko;x.section=section(src,!ranks);x.fixture=text(r,"home")+" – "+text(r,"away");x.observed=ranks?r.optLong("observed_ms"):at;
      x.mode=ko>now?"SCHEDULED":"STALE";x.stamp=SmartRadar.kickoffLabel(ko);
      x.title=ranks?"TOP "+r.optInt("rank")+" · "+name(src):"EXTREM · "+name(src);
-     x.value=ranks?String.format(Locale.ROOT,"%.1f%%",r.optDouble("progress",0)):ko>now?SmartRadar.clock(ko):"—";
+     double progress=ranks?HomeRankCache.progress(r):r.optDouble("progress",0);
+     x.value=ranks?String.format(Locale.forLanguageTag("ro-RO"),"%.1f%%",progress):ko>now?SmartRadar.clock(ko):"—";
      x.valueLabel=ranks?"Progres":ko>now?"Start":"Rezultat neconfirmat";
-     x.progress=(int)Math.round(Math.max(0,Math.min(100,r.optDouble("progress",0))));x.bar=ranks;
+     x.progress=(int)Math.round(Math.max(0,Math.min(100,progress)));x.bar=ranks;
      JSONArray q=r.optJSONArray("odds"),o=r.optJSONArray("first_odds");
      if(q!=null&&o!=null&&q.length()==3&&o.length()==3){
       double q1=q.optDouble(0),q2=q.optDouble(2),o1=o.optDouble(0),o2=o.optDouble(2);

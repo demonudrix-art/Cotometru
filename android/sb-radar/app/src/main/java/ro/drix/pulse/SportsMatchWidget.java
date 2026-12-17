@@ -76,7 +76,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    String time=s.stamp.replaceFirst(".*?([0-9]{2}:[0-9]{2}).*","$1");
    if(!time.matches("[0-9]{2}:[0-9]{2}"))time="—";
    else if(s.stamp.startsWith("Azi "))time="Azi "+time;else if(s.stamp.startsWith("Mâine "))time="Mâi "+time;else if(s.stamp.matches("^[0-9]{2}\\.[0-9]{2} .*"))time=s.stamp.substring(0,5)+" "+time;
-   v.setTextViewText(R.id.adaptive_rank_source,(p==1?"NES":p==2?"ELT":"SB")+" "+n+(s.stamp.contains("COMUN TOP 3")?" ↔":"")+"\n"+s.progress+"% · "+time);
+   v.setTextViewText(R.id.adaptive_rank_source,(p==1?"NES":p==2?"ELT":"SB")+" "+n+(s.stamp.contains("COMUN TOP 3")?" ↔":"")+"\n"+s.value+" · "+time);
    v.setTextColor(R.id.adaptive_rank_source,color);
    String[] names=teams(s.fixture);
    v.setTextViewText(R.id.adaptive_rank_home,names[0]);v.setTextViewText(R.id.adaptive_rank_away,names[1]);
@@ -91,13 +91,13 @@ public class SportsMatchWidget extends AppWidgetProvider{
    else v.setOnClickPendingIntent(R.id.adaptive_rank_row,s.section.startsWith("direct-")?DirectRadarNotifier.openState(c,s):RadarSurface.open(c,s.section,s.id));
    return v;
  }
- private static String stableKey(SmartRadar.State s){return s.section+"|"+s.id+"|"+s.directKickoff;}
+ private static String stableKey(SmartRadar.State s){return (rank(s)?"rank|":"ticket|")+s.section+"|"+s.id+"|"+s.directKickoff;}
  private static void render(Context c,AppWidgetManager m,int id){
    List<SmartRadar.State> states=new ArrayList<>(SmartRadar.widgetStates(c));
-   states.sort(Comparator.comparingInt(SportsMatchWidget::priority).thenComparingInt(SportsMatchWidget::rankOrder).thenComparingInt(SportsMatchWidget::provider));
+   states.sort(Comparator.comparingInt(SportsMatchWidget::priority).thenComparingInt(SportsMatchWidget::provider).thenComparingInt(SportsMatchWidget::rankOrder));
    int ranks=0,active=0;Set<String> activeKeys=new HashSet<>();
    for(SmartRadar.State s:states){if(rank(s))ranks++;else if(!"IDLE".equals(s.mode)){active++;activeKeys.add(stableKey(s));}}
-   boolean fresh=RadarSurface.fresh(c)&&DirectRadarNotifier.fresh(c);
+   boolean fresh=RadarSurface.fresh(c)&&HomeRankCache.available(c,HomeRankCache.DIRECT);
    RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.sports_widget_adaptive);
    String label="SB RADAR · "+(active>0?active+" active · ":"")+ranks+" în Top 3"+(!fresh?" · DATE VECHI":"");
    v.setTextViewText(R.id.adaptive_header,label);

@@ -245,16 +245,16 @@ final class SmartRadar {
    List<State> external=DirectRadarNotifier.states(c,false,true);states.addAll(external);
    // Widget shows live observations first, then scheduled observations and only upcoming ranking entries.
    states.sort(Comparator.comparingInt((State s)->"LIVE".equals(s.mode)?0:"SCHEDULED".equals(s.mode)?1:2));
-   Set<String> existing=new HashSet<>();for(State x:states)existing.add(x.id);
+   // Active tickets are separate from the canonical Top 3; do not silently suppress ranks.
    if(RadarSurface.fresh(c)){
      JSONArray ranks=RadarSurface.rows(c);int added=0;
      for(int i=0;i<ranks.length()&&added<3;i++){
        JSONObject row=ranks.optJSONObject(i);
        if(row==null||time(text(row,"kickoff"))<=now())continue;
-       State x=topState(c,i);if(!x.id.isEmpty()&&existing.add(x.id)){states.add(x);added++;}
+       State x=topState(c,i);if(!x.id.isEmpty()){states.add(x);added++;}
      }
    }
-   for(State x:DirectRadarNotifier.states(c,true))if(existing.add(x.id))states.add(x);
+   states.addAll(DirectRadarNotifier.states(c,true));
    if(states.isEmpty()){
      State idle=new State();idle.mode="IDLE";idle.title="SB RADAR · MONITORIZARE";idle.fixture="Niciun meci activ";idle.value="—";idle.valueLabel="";idle.stamp="";idle.detail=fresh?"Monitorizare internă activă":"Sincronizare în așteptare";states.add(idle);
    }
@@ -307,10 +307,10 @@ final class SmartRadar {
  }
  static State topState(Context c){return topState(c,0);}
  static State topState(Context c,int index){
-   State s=new State();JSONObject top=RadarSurface.rows(c).optJSONObject(index);s.observed=RadarSurface.prefs(c).getLong("rankAt",0);
+   State s=new State();JSONObject top=RadarSurface.rows(c).optJSONObject(index);s.observed=RadarSurface.rankAt(c);
    s.title=RadarSurface.fresh(c)?"SB RADAR · PRIMA POZIȚIE":"SB RADAR · DATE VECHI";
    s.stamp=clock(s.observed)+" · 6h";s.detail=RadarSurface.pulse(c);
-   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP "+(index+1)+" · SUPERBET":"SB RADAR · DATE VECHI";s.valueLabel="Praguri Extrem";if(fresh&&top.has("aDelta")&&top.has("bDelta")){s.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("aDelta"));s.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("bDelta"));}long ko=time(text(top,"kickoff"));if(ko>now())s.stamp=kickoffLabel(ko);if(fresh&&top.has("aOdds")&&top.has("bOdds")&&top.has("xOdds")&&top.has("extreme")){s.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("aOdds"));s.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("bOdds"));s.detail=(top.optBoolean("reversal")?"Favorit inversat":"Favorit neschimbat")+" · X "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("xOdds"))+" · "+clock(time(text(top,"confirmedUtc")));}else{s.detail=fresh?"Cote actuale neconfirmate":"Ultima actualizare "+clock(s.observed);}}
+   if(top!=null){s.fixture=fixture(top);s.id=text(top,"id");boolean fresh=RadarSurface.fresh(c);s.value=fresh?RadarSurface.percent(top):"—";s.progress=Math.max(0,Math.min(100,(int)top.optDouble("extreme",0)));s.bar=fresh&&top.has("extreme");s.title=fresh?"TOP "+top.optInt("_display_rank",index+1)+" · SUPERBET":"SB RADAR · DATE VECHI";s.valueLabel="Praguri Extrem";if(fresh&&top.has("aDelta")&&top.has("bDelta")){s.homeMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("aDelta"));s.awayMetric=String.format(Locale.forLanguageTag("ro-RO"),"%+.1f%%",top.optDouble("bDelta"));}long ko=time(text(top,"kickoff"));if(ko>now())s.stamp=kickoffLabel(ko);if(fresh&&top.has("aOdds")&&top.has("bOdds")&&top.has("xOdds")&&top.has("extreme")){s.homeOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("aOdds"));s.awayOdds=String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("bOdds"));s.detail=(top.optBoolean("reversal")?"Favorit inversat":"Favorit neschimbat")+" · X "+String.format(Locale.forLanguageTag("ro-RO"),"%.2f",top.optDouble("xOdds"))+" · "+clock(time(text(top,"confirmedUtc")));}else{s.detail=fresh?"Cote actuale neconfirmate":"Ultima actualizare "+clock(s.observed);}}
    return s;
  }
 }

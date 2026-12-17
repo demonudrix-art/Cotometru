@@ -205,7 +205,17 @@ object SportsNativeHome {
     var revision by remember{mutableIntStateOf(0)}
     var firstLoad by remember{mutableStateOf(true)}
      var directRoot by remember{mutableStateOf<JSONObject?>(null)}
-    var sbRanks by remember{mutableStateOf<JSONObject?>(null)}
+    var sbRanks by remember{mutableStateOf<JSONObject?>(HomeRankCache.snapshot(activity,HomeRankCache.SB))}
+    var directRanks by remember{mutableStateOf<JSONObject?>(HomeRankCache.snapshot(activity,HomeRankCache.DIRECT))}
+    DisposableEffect(activity){
+        val prefs=HomeRankCache.prefs(activity)
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener{_,key->
+            if(key==HomeRankCache.SB)sbRanks=HomeRankCache.snapshot(activity,HomeRankCache.SB)
+            if(key==HomeRankCache.DIRECT)directRanks=HomeRankCache.snapshot(activity,HomeRankCache.DIRECT)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
     var directError by remember{mutableStateOf(false)}
     var directPulse by remember{mutableStateOf<JSONObject?>(null)}
     LaunchedEffect(Unit){RadarSurface.setEnabled(activity,false)}
@@ -225,8 +235,8 @@ object SportsNativeHome {
                 // Each panel loads independently; a slow provider must not delay another.
                 coroutineScope {
                     launch {try{overview=read("/api/mobile/cutremur-overview",token)}catch(e:CancellationException){throw e}catch(_:Exception){overview=null}}
-                    launch {try{sbRanks=read("/api/mobile/cutremur-ranking?hours=6&mode=current",token)}catch(e:CancellationException){throw e}catch(_:Exception){sbRanks=null}}
-                     launch {try{directRoot=read("/v1/direct/pipeline",token,DIRECT_BASE);directError=false}catch(e:CancellationException){throw e}catch(_:Exception){directError=true}}
+                    launch {try{val r=read(HomeRankCache.SB_PATH,token);withContext(Dispatchers.IO){HomeRankCache.publish(activity,HomeRankCache.SB,r)}}catch(e:CancellationException){throw e}catch(_:Exception){};sbRanks=HomeRankCache.snapshot(activity,HomeRankCache.SB)}
+                     launch {try{val r=read("/v1/direct/pipeline",token,DIRECT_BASE);directRoot=r;directError=false;withContext(Dispatchers.IO){HomeRankCache.publish(activity,HomeRankCache.DIRECT,r)}}catch(e:CancellationException){throw e}catch(_:Exception){directError=true};directRanks=HomeRankCache.snapshot(activity,HomeRankCache.DIRECT)}
                     launch {try{directPulse=read("/v1/pulse",token,DIRECT_BASE)}catch(e:CancellationException){throw e}catch(_:Exception){directPulse=null}}
                 }
                 val unavailable=(if(overview==null)1 else 0)+(if(sbRanks==null)1 else 0)
@@ -284,8 +294,8 @@ object SportsNativeHome {
                         }
                     }
                     Text("Mișcări de cote · ultimele 6 ore",fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=Soft,modifier=Modifier.padding(start=3.dp,top=3.dp))
-                    HomeTopBlock("Superbet",sbRanks?.optJSONArray("rows")?.objs().orEmpty(),sbRanks,token,{open("top3")},{navigate(eventLink(it))})
-                    listOf("Nesine","ElitBet").forEach{provider->val source=directRoot?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)};HomeTopBlock(provider,if(source?.optBoolean("native_rank_verified")==true)source.optJSONArray("top3")?.objs().orEmpty().filter{DirectRadarNotifier.rankOK(it,provider.uppercase(Locale.ROOT))} else emptyList(),if(directError||source?.optBoolean("native_rank_verified")!=true)null else directRoot,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
+                    HomeTopBlock("Superbet",HomeRankCache.sbRows(sbRanks,System.currentTimeMillis()).objs(),sbRanks,token,{open("top3")},{navigate(eventLink(it))})
+                    listOf("Nesine","ElitBet").forEach{provider->HomeTopBlock(provider,HomeRankCache.nativeRows(directRanks,provider.uppercase(Locale.ROOT),System.currentTimeMillis()).objs(),directRanks,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
                     Text("Diagnostic și acoperire operatori  ›",fontSize=10.sp,color=Soft,modifier=Modifier.fillMaxWidth().sportsTap{navigate("system")}.padding(vertical=10.dp,horizontal=3.dp))
                     }
                 }
@@ -329,7 +339,7 @@ private fun transportBadge(root:JSONObject?,provider:String,now:Long):TransportB
             val name=if(sb)r.txt("fixture").replace("·"," – ")else r.txt("home")+" – "+r.txt("away")
             val receipt=root.optLong("_local_received_elapsed_ms");val net=root.optLong("_local_fetch_parse_ms",-1)
             val proof=displayProbeModifier(provider.uppercase(Locale.ROOT),event,ko,quote,odds,receipt,net,token,true)
-            val progress=r.number("threshold_progress")?:r.number("progress_observed")?:r.number("progress")
+            val progress=HomeRankCache.progress(r).takeIf{it.isFinite()}
             key(provider,event,ko){
                 val motion=SportsMotion.enabled(LocalContext.current)
                 var previous by remember{mutableStateOf(odds)}
@@ -337,7 +347,7 @@ private fun transportBadge(root:JSONObject?,provider:String,now:Long):TransportB
                 LaunchedEffect(odds,quote){if(odds!=previous){previous=odds;if(motion){flash.snapTo(1f);flash.animateTo(0f,tween(850))}}}
                 HorizontalDivider(color=Color.White.copy(alpha=.06f))
                 Column(proof.fillMaxWidth().heightIn(min=56.dp).clip(RoundedCornerShape(9.dp)).background(accent.copy(alpha=.075f*flash.value)).sportsTap{match(r)}.padding(horizontal=3.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){Text("#"+(i+1),fontSize=10.sp,color=accent,modifier=Modifier.width(22.dp));Text(name,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=White,modifier=Modifier.weight(1f));Text(progress?.let{number(it,1)+"%"}?:"—",color=accent,fontSize=14.sp,fontWeight=FontWeight.Bold)}
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("#"+r.optInt(if(sb)"_display_rank" else "rank",i+1),fontSize=10.sp,color=accent,modifier=Modifier.width(22.dp));Text(name,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=White,modifier=Modifier.weight(1f));Text(progress?.let{number(it,1)+"%"}?:"—",color=accent,fontSize=14.sp,fontWeight=FontWeight.Bold)}
                     if(!sb&&r.txt("ranking_version")=="INVERSION_V4_NATIVE")r.number("inversion_amplitude_pp")?.let{amplitude->Text("Vârf 6h · "+number(amplitude,2)+" pp · "+directTime(r.optLong("peak_ms")),fontSize=9.sp,color=Soft)}
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){(0..2).forEach{k->
                         val v=odds[k]?.takeIf{it.isFinite()&&it>1&&it<=1000};val b=first[k]?.takeIf{it.isFinite()&&it>1&&it<=1000}

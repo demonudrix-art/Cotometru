@@ -75,44 +75,31 @@ final class RadarSurface{
  static void poll(Context c){
    if(!enabled(c)&&prefs(c).getBoolean("enabled",false))setEnabled(c,false);
    if(!enabled(c)&&!hasWidget(c))return;
-   long now=System.currentTimeMillis();
-   synchronized(RadarSurface.class){if(now-lastAttempt<120000L)return;lastAttempt=now;}
-   String token=MainActivity.token(c);
-   if(token.isEmpty())return;
+   long now=android.os.SystemClock.elapsedRealtime();
+   synchronized(RadarSurface.class){if(now-lastAttempt<30000L)return;lastAttempt=now;}
+   String token=MainActivity.token(c);if(token.isEmpty())return;
    try{
-     JSONObject d=new JSONObject(MainActivity.readHttp(MainActivity.BASE+"/api/mobile/cutremur-ranking?hours=6",token,null));
-     JSONArray rows=d.optJSONArray("rows");
-     long serverTime=time(d.optString("now"));
-     if(!d.optBoolean("ok")||rows==null||serverTime<=0||Math.abs(now-serverTime)>300000L)throw new IllegalStateException("Data unavailable");
-     JSONArray clean=new JSONArray();
-     for(int i=0;i<Math.min(3,rows.length());i++){
-       JSONObject r=rows.optJSONObject(i);if(r==null)continue;
-       String id=r.optString("sb_event_id");double progress=r.optDouble("progress",Double.NaN);
-       if(!id.matches("[0-9]{1,16}")||!Double.isFinite(progress)||r.optString("fixture").isEmpty())continue;
-       double a=r.optDouble("o1"),x=r.optDouble("ox"),b=r.optDouble("o2"),ca=r.optDouble("current1"),cx=r.optDouble("currentx"),cb=r.optDouble("current2");
-       boolean valid=Double.isFinite(a)&&Double.isFinite(x)&&Double.isFinite(b)&&Double.isFinite(ca)&&Double.isFinite(cx)&&Double.isFinite(cb)&&Math.min(a,Math.min(x,b))>1&&Math.min(ca,Math.min(cx,cb))>1&&a!=b;
-       long confirmed=time(r.optString("observed_utc")),ko=time(r.optString("kickoff_utc"));
-       boolean confirmedNow=confirmed>0&&now-confirmed>=-10000&&now-confirmed<180000&&ko>now;
-       JSONObject item=new JSONObject().put("id",id).put("fixture",r.optString("fixture")).put("progress",progress)
-         .put("news",r.optInt("news_count",0)).put("quoteTime",r.optString("current_utc")).put("kickoff",r.optString("kickoff_utc"));
-       double amplitude=r.optDouble("inversion_amplitude_pp",Double.NaN);if(Double.isFinite(amplitude))item.put("amplitude",amplitude);
-       if(valid&&confirmedNow){item.put("aOdds",ca).put("xOdds",cx).put("bOdds",cb).put("confirmedUtc",r.optString("observed_utc"));item.put("aDelta",100*(ca/a-1)).put("bDelta",100*(cb/b-1));double drop=100*(1-(a>b?ca/a:cb/b)),rise=100*((a>b?cb/b:ca/a)-1);boolean reversal=a>b?ca<cb:cb<ca;item.put("extreme",Math.max(0,Math.min(100,Math.min(drop*2,rise)))).put("drop",drop).put("rise",rise).put("reversal",reversal);}
-       clean.put(item);
-     }
-     JSONObject feeds=d.optJSONObject("feeds");JSONObject sb=feeds==null?null:feeds.optJSONObject("SUPERBET");
-     String feed=sb==null?"Necunoscut":sb.optString("status","Necunoscut");
-     String sse=sb==null?"Necunoscut":sb.optString("sse_status","Necunoscut");
-     prefs(c).edit().putString("rows",clean.toString()).putLong("rankAt",serverTime).putString("rest",feed).putString("sse",sse)
-       .putBoolean("error",false).apply();
+     long start=android.os.SystemClock.elapsedRealtime();
+     JSONObject d=new JSONObject(MainActivity.readHttp(MainActivity.BASE+HomeRankCache.SB_PATH,token,null));
+     HomeRankCache.annotate(d,start);
+     if(!HomeRankCache.accept(c,HomeRankCache.SB,d))return;
+     JSONObject feeds=d.optJSONObject("feeds");JSONObject feed=feeds==null?null:feeds.optJSONObject("SUPERBET");
+     prefs(c).edit().putLong("rankAt",time(d.optString("now"))).putString("rest",feed==null?"Necunoscut":feed.optString("status","Necunoscut")).putString("sse",feed==null?"Necunoscut":feed.optString("sse_status","Necunoscut")).putBoolean("error",false).apply();
      SportsMatchWidget.refresh(c);publish(c);
-   }catch(Exception e){
-     prefs(c).edit().putBoolean("error",true).apply();SportsMatchWidget.refresh(c);
-     publish(c);
-   }
+   }catch(Exception ex){SportsMatchWidget.refresh(c);publish(c);}
  }
- static JSONArray rows(Context c){try{return new JSONArray(prefs(c).getString("rows","[]"));}catch(Exception e){return new JSONArray();}}
+ static JSONArray rows(Context c){
+   JSONArray input=HomeRankCache.sbRows(HomeRankCache.snapshot(c,HomeRankCache.SB),System.currentTimeMillis()),out=new JSONArray();
+   for(int i=0;i<input.length();i++){JSONObject r=input.optJSONObject(i);if(r==null)continue;
+    try{double a=r.optDouble("o1"),b=r.optDouble("o2"),ca=r.optDouble("current1"),cx=r.optDouble("currentx"),cb=r.optDouble("current2"),progress=HomeRankCache.progress(r);
+     JSONObject item=new JSONObject().put("id",r.optString("sb_event_id")).put("fixture",r.optString("fixture")).put("progress",progress).put("extreme",progress).put("_display_rank",r.optInt("_display_rank",i+1)).put("quoteTime",r.optString("current_utc")).put("kickoff",r.optString("kickoff_utc")).put("aOdds",ca).put("xOdds",cx).put("bOdds",cb).put("confirmedUtc",r.optString("observed_utc")).put("aDelta",100*(ca/a-1)).put("bDelta",100*(cb/b-1)).put("reversal",a>b?ca<cb:a<b&&cb<ca);
+     out.put(item);
+    }catch(JSONException ignored){}
+   }return out;
+ }
+ static long rankAt(Context c){JSONObject r=HomeRankCache.snapshot(c,HomeRankCache.SB);return r==null?0:time(r.optString("now"));}
  static String percent(JSONObject r){double n=r.optDouble("extreme",Double.NaN);return Double.isFinite(n)?String.format(Locale.forLanguageTag("ro-RO"),"%.1f%%",n):"—";}
- static boolean fresh(Context c){long t=prefs(c).getLong("rankAt",0),age=System.currentTimeMillis()-t;return t>0&&age>=-10000&&age<240000L&&!prefs(c).getBoolean("error",false);}
+ static boolean fresh(Context c){return HomeRankCache.available(c,HomeRankCache.SB);}
  static String pulse(Context c){
    SharedPreferences p=prefs(c);
    return "SSE "+p.getString("sse","—")+" · REST "+p.getString("rest","—");
