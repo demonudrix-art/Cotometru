@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -104,6 +105,7 @@ private fun clock(v:String)=runCatching{DateTimeFormatter.ofPattern("HH:mm:ss").
 private fun stateColor(s:String)=when(s){"ok"->Green;"warn","stale"->Gold;"down"->Red;else->Soft}
 private fun stateText(s:String)=when(s){"ok"->"OK";"warn"->"ATENȚIE";"stale"->"EXPIRAT";"down"->"EROARE";"paused"->"PAUZĂ";else->"NECONFIRMAT"}
 private suspend fun read(path:String,token:String="",baseUrl:String=BASE_URL):JSONObject=withContext(Dispatchers.IO){
+    val started=android.os.SystemClock.elapsedRealtime()
     val c=URL(baseUrl+path).openConnection() as HttpURLConnection
     try {
         c.instanceFollowRedirects=false;c.requestMethod="GET";c.connectTimeout=10000;c.readTimeout=10000
@@ -112,7 +114,13 @@ private suspend fun read(path:String,token:String="",baseUrl:String=BASE_URL):JS
         check(c.responseCode==200){"HTTP "+c.responseCode}
         val bytes=c.inputStream.use{it.readBytes()}
         check(bytes.size<=8_000_000){"Răspuns prea mare"}
-        JSONObject(bytes.toString(Charsets.UTF_8)).also{check(!it.has("error")){"Date indisponibile"}}
+        JSONObject(bytes.toString(Charsets.UTF_8)).also{
+            check(!it.has("error")){"Date indisponibile"}
+            if(path.startsWith("/api/mobile/cutremur-ranking?")||path=="/v1/direct/pipeline"){
+                val received=android.os.SystemClock.elapsedRealtime()
+                it.put("_local_received_elapsed_ms",received).put("_local_fetch_parse_ms",received-started)
+            }
+        }
     }finally{c.disconnect()}
 }
 
@@ -1163,7 +1171,31 @@ private val providerIcons=mapOf<String,String>(
         }}
     }
 }
-@Composable private fun RankPager(rows:List<JSONObject>,navigate:(String)->Unit,operator:String="Superbet"){
+
+// Best effort instrumentation only: report recording of draw commands, not physical pixels.
+// Uses monotonic client time; the server verifies the quote's exact archived identity.
+@Composable private fun displayProbeModifier(source:String,event:String,ko:Long,quoteMs:Long,odds:List<Double?>,receipt:Long,network:Long,token:String,visible:Boolean):Modifier{
+    val scope=rememberCoroutineScope()
+    val key=source+"|"+event+"|"+ko+"|"+quoteMs
+    val sent=remember(key){java.util.concurrent.atomic.AtomicBoolean(false)}
+    val prices=odds.mapNotNull{it}
+    val eligible=visible&&token.isNotBlank()&&event.matches(Regex("[0-9]{1,16}"))&&ko>quoteMs&&quoteMs>0&&receipt>0&&network in 0L..30000L&&prices.size==3&&prices.all{it.isFinite()&&it>1&&it<=1000}
+    if(!eligible)return Modifier
+    return Modifier.drawWithContent{
+        drawContent()
+        val delayMs=android.os.SystemClock.elapsedRealtime()-receipt
+        if(delayMs in 0L..300000L&&sent.compareAndSet(false,true)){
+            scope.launch(Dispatchers.IO){
+                try{
+                    val body=JSONObject().put("kind","display_probe").put("source",source).put("event_id",event).put("kickoff_ms",ko).put("quote_ms",quoteMs).put("odds",JSONArray(prices)).put("network_ms",network).put("receive_to_draw_ms",delayMs).put("app_version",BuildConfig.VERSION_NAME)
+                    MainActivity.readHttp(DIRECT_BASE+"/v1/direct/receipt",token,body.toString())
+                }catch(e:CancellationException){throw e}catch(_:Exception){}
+            }
+        }
+    }
+}
+
+@Composable private fun RankPager(rows:List<JSONObject>,navigate:(String)->Unit,operator:String="Superbet",token:String="",receipt:Long=0L,network:Long=-1L){
     val pager=rememberPagerState(pageCount={rows.size})
     val scope=rememberCoroutineScope()
     LaunchedEffect(rows.size){if(pager.currentPage>=rows.size)pager.scrollToPage((rows.size-1).coerceAtLeast(0))}
@@ -1172,7 +1204,11 @@ private val providerIcons=mapOf<String,String>(
             Text("TOP "+rows.size+" · Glisează între meciuri",fontSize=11.sp,color=Soft,modifier=Modifier.weight(1f))
             Text((pager.currentPage+1).toString()+" / "+rows.size,fontSize=11.sp,color=DnaBlue,fontWeight=FontWeight.Bold)
         }
-        HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth(),pageSpacing=10.dp,contentPadding=PaddingValues(end=if(rows.size>1)12.dp else 0.dp),verticalAlignment=Alignment.Top,key={i->rows[i].txt("sb_event_id").ifBlank{i.toString()}}){i->RankCard(rows[i],i,navigate,operator)}
+        HorizontalPager(state=pager,modifier=Modifier.fillMaxWidth(),pageSpacing=10.dp,contentPadding=PaddingValues(end=if(rows.size>1)12.dp else 0.dp),verticalAlignment=Alignment.Top,key={i->rows[i].txt("sb_event_id").ifBlank{i.toString()}}){i->
+            val r=rows[i]
+            val probe=displayProbeModifier("SUPERBET",r.txt("sb_event_id").ifBlank{r.txt("event_id")},millis(r.txt("kickoff_utc")),millis(r.txt("current_utc")),listOf("current1","currentx","current2").map{r.number(it)},receipt,network,token,operator=="Superbet"&&r.txt("ranking_metric")=="CURRENT_EXTREME_PROGRESS"&&pager.currentPage==i)
+            Box(probe.fillMaxWidth()){RankCard(r,i,navigate,operator)}
+        }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){rows.indices.forEach{i->Box(Modifier.padding(2.dp).clip(RoundedCornerShape(12.dp)).sportsTap{scope.launch{pager.animateScrollToPage(i)}}.padding(9.dp)){Box(Modifier.size(if(i==pager.currentPage)20.dp else 7.dp,6.dp).clip(RoundedCornerShape(6.dp)).background(if(i==pager.currentPage)DnaBlue else Soft.copy(alpha=.35f)))}}}
     }
 }
@@ -1715,7 +1751,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
             }
             val rows=payload?.takeIf{it.txt("mode")==rankModeKey}?.optJSONArray("rows")?.objs().orEmpty()
             if(rows.isEmpty()&&!loading)item{PanelCard{Text("Nicio observație eligibilă sau date indisponibile",color=Soft,fontSize=12.sp)}}
-            if(rows.isNotEmpty())item(key="rank-pager:"+rankModeKey){RankPager(rows.take(3),navigate)}
+            if(rows.isNotEmpty())item(key="rank-pager:"+rankModeKey){RankPager(rows.take(3),navigate,token=token,receipt=payload?.optLong("_local_received_elapsed_ms")?:0L,network=payload?.optLong("_local_fetch_parse_ms")?:-1L)}
             if(rows.size>3)item{SmallAction(if(showAllRanks)"Ascunde restul" else "Alte "+(rows.size-3)+" meciuri",Modifier.fillMaxWidth()){showAllRanks=!showAllRanks}}
             if(showAllRanks)itemsIndexed(rows.drop(3),key={i,r->"rank:"+rankModeKey+":"+r.txt("sb_event_id").ifBlank{(i+3).toString()}}){index,r->
                 val i=index+3
@@ -2399,6 +2435,8 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
 @Composable private fun DirectPipelinePanel(activity:MainActivity,token:String,provider:String,revision:Int,extrem:Boolean,focus:String,openMatch:(String)->Unit){
     val source=provider.uppercase(Locale.ROOT);val accent=providerColor(provider)
     var data by remember(provider,extrem){mutableStateOf<JSONObject?>(null)}
+    var receipt by remember(provider,extrem){mutableLongStateOf(0L)}
+    var network by remember(provider,extrem){mutableLongStateOf(-1L)}
     var error by remember(provider,extrem){mutableStateOf("")}
     var expanded by remember(provider,extrem){mutableStateOf(false)}
     var technicalOpen by remember(provider,extrem){mutableStateOf(false)}
@@ -2408,7 +2446,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
-                try{val root=read("/v1/direct/pipeline",token,DIRECT_BASE);data=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};error=if(data==null)"Sursă indisponibilă" else ""}
+                try{val root=read("/v1/direct/pipeline",token,DIRECT_BASE);data=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};receipt=root.optLong("_local_received_elapsed_ms");network=root.optLong("_local_fetch_parse_ms",-1L);error=if(data==null)"Sursă indisponibilă" else ""}
                 catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}
                 kotlinx.coroutines.delay(30000)
             }
@@ -2449,7 +2487,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             if(filter=="Active")DirectExtremeRadar(active,provider){openMatch(route(it))}
             Text(if(filter=="Active")"Detecții active · bilete virtuale" else "Arhivă · rezultate verificate",fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
         }else Text("Top 3 · identitate verificată",fontSize=17.sp,fontWeight=FontWeight.Bold,color=White)
-        if(!extrem&&top.isNotEmpty())DirectTopPager(top,provider,token,openMatch)
+        if(!extrem&&top.isNotEmpty())DirectTopPager(top,provider,token,openMatch,if(error.isBlank())receipt else 0L,network)
         if((if(extrem)shown.isEmpty() else top.isEmpty())&&data!=null)PanelCard{Text(if(extrem)"Nicio detecție în acest filtru" else "Nicio observație verificată și recentă",fontSize=12.sp,color=Soft)}
         shown.forEach{r->
             val id=r.txt("event_id")
@@ -2479,7 +2517,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
         }
     }
 }
-@Composable private fun DirectTopPager(rows:List<JSONObject>,provider:String,token:String,openMatch:(String)->Unit){
+@Composable private fun DirectTopPager(rows:List<JSONObject>,provider:String,token:String,openMatch:(String)->Unit,receipt:Long,network:Long){
     if(rows.isEmpty())return
     val accent=providerColor(provider)
     val pager=rememberPagerState(pageCount={rows.size})
@@ -2494,7 +2532,10 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             val r=rows[i]
             val q=r.optJSONArray("odds")
             val first=r.optJSONArray("first_odds")
+            val probe=displayProbeModifier(provider.uppercase(Locale.ROOT),r.txt("event_id"),r.optLong("kickoff_ms"),r.optLong("last_change_ms"),(0..2).map{directQuote(q,it)},receipt,network,token,pager.currentPage==i)
+            Box(probe.fillMaxWidth()){
             UnifiedTopMatch(provider,i+1,r.txt("home"),r.txt("away"),r.txt("league"),directTime(r.optLong("kickoff_ms"))+" · RO",(0..2).map{directQuote(first,it)},(0..2).map{directQuote(q,it)},r.number("progress_observed")?:r.number("progress"),"Progres către Cutremur",directTime(r.optLong("observed_ms")),directTime(r.optLong("last_change_ms")),(if(r.optBoolean("inverted"))"Inversare observată · " else "Inversare neconfirmată · ")+directVerifiedLabel(r),{openMatch(directMatchRoute(provider,r))})
+            }
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
             rows.indices.forEach{i->Box(Modifier.padding(2.dp).clip(RoundedCornerShape(12.dp)).sportsTap{scope.launch{pager.animateScrollToPage(i)}}.padding(9.dp)){Box(Modifier.size(if(i==pager.currentPage)20.dp else 7.dp,6.dp).clip(RoundedCornerShape(6.dp)).background(if(i==pager.currentPage)accent else Soft.copy(alpha=.35f)))}}
