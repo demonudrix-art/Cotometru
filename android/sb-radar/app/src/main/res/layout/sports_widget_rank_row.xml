@@ -1,8 +1,8 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/adaptive_rank_row"
- android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="34dp"
+ android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp"
  android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="7dp"
  android:paddingVertical="2dp" android:background="@drawable/widget_glass_panel">
- <TextView android:id="@+id/adaptive_rank_source" android:layout_width="65dp" android:layout_height="wrap_content"
+ <TextView android:id="@+id/adaptive_rank_source" android:layout_width="82dp" android:layout_height="wrap_content"
   android:textSize="11sp" android:textStyle="bold" android:includeFontPadding="false" android:maxLines="2"/>
  <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
   <TextView android:id="@+id/adaptive_rank_home" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -14,7 +14,7 @@
   <TextView android:id="@+id/adaptive_rank_home_odds" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:textSize="12sp" android:textColor="#FFFFFFFF" android:includeFontPadding="false"/>
   <TextView android:id="@+id/adaptive_rank_away_odds" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:textSize="12sp" android:textColor="#FFFFFFFF" android:includeFontPadding="false"/>
  </LinearLayout>
- <LinearLayout android:layout_width="57dp" android:layout_height="wrap_content" android:orientation="vertical">
+ <LinearLayout android:layout_width="49dp" android:layout_height="wrap_content" android:orientation="vertical">
   <TextView android:id="@+id/adaptive_rank_home_metric" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:textSize="11sp" android:textStyle="bold" android:includeFontPadding="false"/>
   <TextView android:id="@+id/adaptive_rank_away_metric" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end" android:textSize="11sp" android:textStyle="bold" android:includeFontPadding="false"/>
  </LinearLayout>
