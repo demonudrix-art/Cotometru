@@ -2673,7 +2673,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
             else{
                 val final=r.optJSONObject("result")?.optJSONArray("score")
                 val serverLive=r.optJSONObject("live");val serverScore=serverLive?.optJSONArray("score");val serverSeen=serverLive?.optLong("observed_ms")?:0L
-                val live=localScores.filter{it.txt("event_id")==r.txt("sb_event_id")&&millis(it.txt("kickoff_utc"))==kickoff&&SmartRadar.live(it)}.maxByOrNull{millis(it.txt("live_utc"))}
+                val live=localScores.filter{r.txt("identity_contract")!="PROVIDER_NATIVE_V1"&&r.optLong("sb_event_id")>0&&it.txt("event_id")==r.txt("sb_event_id")&&millis(it.txt("kickoff_utc"))==kickoff&&SmartRadar.live(it)}.maxByOrNull{millis(it.txt("live_utc"))}
                 val finalValid=final!=null&&final.length()==2&&final.optInt(0,-1)>=0&&final.optInt(1,-1)>=0
                 val serverValid=serverScore!=null&&serverScore.length()==2&&serverScore.optInt(0,-1)>=0&&serverScore.optInt(1,-1)>=0&&System.currentTimeMillis()-serverSeen in 0L..120000L
                 val terminal=r.txt("settlement") in listOf("WIN","LOSS","VOID")
@@ -2681,14 +2681,14 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                 val scoreHome=when{finalValid->final?.optInt(0).toString();terminal->null;serverValid->serverScore?.optInt(0).toString();localValid->live?.optInt("home_score").toString();else->null}
                 val scoreAway=when{finalValid->final?.optInt(1).toString();terminal->null;serverValid->serverScore?.optInt(1).toString();localValid->live?.optInt("away_score").toString();else->null}
                 val phase=when{finalValid->"FINAL";r.txt("settlement")=="VOID"->"ANULAT";terminal->"DECONTAT";serverValid->if(serverLive?.txt("period")=="HT")"PAUZĂ" else "LIVE "+serverLive?.txt("minute").orEmpty()+"′";localValid->if(live?.txt("period")=="HT")"PAUZĂ" else "LIVE "+live?.txt("minute").orEmpty()+"′";kickoff>System.currentTimeMillis()->"PROGRAMAT";else->"NECONFIRMAT"}
-                SportsMatchHero(r.txt("league"),directTime(kickoff),r.txt("home"),r.txt("away"),scoreHome,scoreAway,phase,!terminal&&(serverValid||localValid),if(finalValid)"Scor final verificat" else if(!terminal&&(serverValid||localValid))"Scor Superbet asociat · cote "+provider else "Cote "+provider+" · "+directVerifiedLabel(r),providerBackground(provider).copy(alpha=.72f),SportsVisual.panelEnd){
+                SportsMatchHero(r.txt("league"),directTime(kickoff),r.txt("home"),r.txt("away"),scoreHome,scoreAway,phase,!terminal&&(serverValid||localValid),if(finalValid)"Scor final verificat" else if(!terminal&&(serverValid||localValid))if(r.txt("identity_contract")=="PROVIDER_NATIVE_V1")"Scor nativ · cote "+provider else "Scor Superbet asociat · cote "+provider else "Cote "+provider+" · "+directVerifiedLabel(r),providerBackground(provider).copy(alpha=.72f),SportsVisual.panelEnd){
                     if(r.optLong("detected_ms")>0){HorizontalDivider(color=Color.White.copy(alpha=.10f));Text("Cutremur Extrem · "+directTime(r.optLong("detected_ms")),fontSize=12.sp,color=providerColor(provider));Text("Cotă la detecție "+number(r.number("odds_at_detection"),2),fontSize=12.sp,color=White);Text(statusLabel(r.txt("settlement")),fontSize=12.sp,color=when(r.txt("settlement")){"WIN"->Green;"LOSS"->Red;else->Gold})}
                 }
                 val review=r.optJSONObject("settlement_review")
                 if(review!=null&&r.txt("settlement")=="PENDING"&&kickoff<System.currentTimeMillis())Text("Decontare în verificare · "+review.txt("detail"),fontSize=11.sp,color=Gold)
                 if(!r.optBoolean("observation_fresh")&&r.optLong("detected_ms")<=0)Text("Ultima cotă verificată · "+directTime(r.optLong("observed_ms"))+" · date istorice",fontSize=11.sp,color=Gold)
                 DirectQuoteCard(directHistoryRow(r),provider,token,true,{},showTeams=false)
-                if(r.optLong("sb_event_id")>0)Text("Identitate asociată verificată · cote "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft)
+                if(r.txt("identity_contract")=="PROVIDER_NATIVE_V1")Text("Identitate nativă verificată · "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft) else if(r.optLong("sb_event_id")>0)Text("Identitate asociată verificată · cote "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft)
             }
         }
     }

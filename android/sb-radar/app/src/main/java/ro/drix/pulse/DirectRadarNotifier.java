@@ -22,9 +22,18 @@ final class DirectRadarNotifier {
  private static String name(String s){return "NESINE".equals(s)?"Nesine":"ElitBet";}
  private static String section(String s,boolean hit){return "direct-"+(hit?"extrem-":"")+s.toLowerCase(Locale.ROOT);}
  private static String key(JSONObject r){return text(r,"source")+"|"+text(r,"event_id")+"|"+r.optLong("kickoff_ms");}
- private static boolean valid(JSONObject r,String source){return r!=null&&sourceOK(source)&&source.equals(text(r,"source"))&&text(r,"event_id").matches("[0-9]{1,16}")&&r.optLong("kickoff_ms")>0&&r.optLong("sb_event_id")>0&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&"REST_SNAPSHOT".equals(text(r,"transport"));}
+ private static boolean nativeIdentity(JSONObject r,String source){
+  if(r==null||!sourceOK(source)||!source.equals(text(r,"source"))||!"PROVIDER_NATIVE_V1".equals(text(r,"identity_contract"))||!text(r,"event_id").matches("[0-9]{1,16}")||!text(r,"market_id").matches("[0-9]{1,16}")||r.optLong("kickoff_ms")<=0||text(r,"home").isEmpty()||text(r,"away").isEmpty())return false;
+  String raw=text(r,"kickoff_raw"),proof=text(r,"time_proof");
+  try{
+   if("NESINE".equals(source))return "PROVIDER_EPOCH".equals(proof)&&raw.matches("[0-9]{13}")&&Long.parseLong(raw)==r.optLong("kickoff_ms");
+   return "PROVIDER_EXPLICIT_OFFSET".equals(proof)&&java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli()==r.optLong("kickoff_ms");
+  }catch(Exception e){return false;}
+ }
+ private static boolean identityOK(JSONObject r,String source){return r!=null&&("PROVIDER_NATIVE_V1".equals(text(r,"identity_contract"))?nativeIdentity(r,source):r.optLong("sb_event_id")>0);}
+ private static boolean valid(JSONObject r,String source){return r!=null&&sourceOK(source)&&source.equals(text(r,"source"))&&text(r,"event_id").matches("[0-9]{1,16}")&&r.optLong("kickoff_ms")>0&&identityOK(r,source)&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&"REST_SNAPSHOT".equals(text(r,"transport"));}
  private static boolean rankOK(JSONObject r,String source){
-  if(r==null||!sourceOK(source)||!source.equals(text(r,"source"))||!text(r,"event_id").matches("[0-9]{1,16}")||r.optLong("kickoff_ms")<=0||r.optLong("sb_event_id")<=0||text(r,"home").isEmpty()||text(r,"away").isEmpty())return false;
+  if(r==null||!sourceOK(source)||!source.equals(text(r,"source"))||!text(r,"event_id").matches("[0-9]{1,16}")||r.optLong("kickoff_ms")<=0||!identityOK(r,source)||text(r,"home").isEmpty()||text(r,"away").isEmpty())return false;
   String transport=text(r,"transport");
   boolean rest="REST_SNAPSHOT".equals(transport),push="PUSH_PROVISIONAL".equals(text(r,"price_status"))&&("NESINE".equals(source)&&"WS_STATEFUL".equals(transport)||"ELITBET".equals(source)&&"SSE_STATEFUL".equals(transport));
   if(!rest&&!push)return false;
@@ -146,7 +155,7 @@ final class DirectRadarNotifier {
     String body=hit?fixture+" · "+String.format(Locale.ROOT,"−%.1f%% / +%.1f%%",r.optDouble("drop"),r.optDouble("rise"))+" · 50 lei virtuali"+(age>360000?" · detecție anterioară ("+SmartRadar.kickoffLabel(r.optLong("detected_ms"))+")":"")+(r.has("currently_extreme")&&!r.optBoolean("currently_extreme")?" · stare curentă neconfirmată":""):fixture+finalScore+" · "+("WIN".equals(status)?"Câștig virtual":"LOSS".equals(status)?"Pierdere virtuală":"Simulare anulată");
     int nid=0x5D000000|((key+"|"+(hit?"HIT":"SETTLEMENT")).hashCode()&0xffffff);
     Notification n=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle((hit?"CUTREMUR EXTREM · ":"DECONTARE VIRTUALĂ · ")+name(src)).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(open(c,src,true,text(r,"event_id"),r.optLong("kickoff_ms"))).setAutoCancel(true).setOnlyAlertOnce(hit).setVisibility(Notification.VISIBILITY_PRIVATE).build();
-    try{nm.notify(nid,n);JSONObject receipt=new JSONObject().put("kind","posted").put("source",src).put("event_id",text(r,"event_id")).put("kickoff_ms",r.optLong("kickoff_ms")).put("stage",hit?"HIT":"SETTLEMENT").put("posted_ms",System.currentTimeMillis());pref.edit().putBoolean(hit?seen:settled,true).putString("ack_"+(hit?seen:settled),receipt.toString()).commit();}catch(SecurityException|JSONException ignored){}
+    try{nm.notify(nid,n);JSONObject receipt=new JSONObject().put("kind",nativeIdentity(r,src)?"native_posted":"posted").put("source",src).put("event_id",text(r,"event_id")).put("kickoff_ms",r.optLong("kickoff_ms")).put("stage",hit?"HIT":"SETTLEMENT").put("posted_ms",System.currentTimeMillis());if(nativeIdentity(r,src))receipt.put("market_id",text(r,"market_id")).put("kickoff_raw",text(r,"kickoff_raw"));pref.edit().putBoolean(hit?seen:settled,true).putString("ack_"+(hit?seen:settled),receipt.toString()).commit();}catch(SecurityException|JSONException ignored){}
    }
   }
  }
@@ -185,9 +194,9 @@ final class DirectRadarNotifier {
      x.contextLine=ranks&&"PUSH_PROVISIONAL".equals(text(r,"price_status"))?("NESINE".equals(src)?"WS + REST · cotă observată":"SSE + REST · cotă observată"):"REST · identitate verificată";
      if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Bilet simulat · "+("HOME".equals(text(r,"side"))?"1":"2")+" @ "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · "+r.optInt("stake_lei")+" lei";
       JSONObject l=r.optJSONObject("live");JSONArray score=l==null?null:l.optJSONArray("score");long t=l==null?0:l.optLong("observed_ms");
-      boolean validLive=l!=null&&score!=null&&score.length()==2&&t>=ko&&t<=now+10000L&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&"Superbet matched live".equals(text(l,"source"))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"));
+      boolean validLive=l!=null&&score!=null&&score.length()==2&&t>=ko&&t<=now+10000L&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&("Superbet matched live".equals(text(l,"source"))&&!nativeIdentity(r,src)||"PROVIDER_NATIVE".equals(text(l,"source"))&&nativeIdentity(r,src))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"));
       if(cacheFresh&&validLive&&SmartRadar.recent(t,120000L)){
-       x.mode="LIVE";x.observed=t;x.value=score.optInt(0)+" – "+score.optInt(1);x.valueLabel="Scor";x.title="EXTREM · "+name(src)+" · LIVE";int min=l.optInt("minute",-1);x.stamp="HT".equals(text(l,"period"))?"PAUZĂ":min>=0?min+"′":"LIVE";x.progress="HT".equals(text(l,"period"))?50:Math.max(0,Math.min(100,min*100/90));x.bar="HT".equals(text(l,"period"))||min>=0;x.contextLine="Scor Superbet asociat · cote "+name(src);
+       x.mode="LIVE";x.observed=t;x.value=score.optInt(0)+" – "+score.optInt(1);x.valueLabel="Scor";x.title="EXTREM · "+name(src)+" · LIVE";int min=l.optInt("minute",-1);x.stamp="HT".equals(text(l,"period"))?"PAUZĂ":min>=0?min+"′":"LIVE";x.progress="HT".equals(text(l,"period"))?50:Math.max(0,Math.min(100,min*100/90));x.bar="HT".equals(text(l,"period"))||min>=0;x.contextLine=nativeIdentity(r,src)?"Scor nativ · cote "+name(src):"Scor Superbet asociat · cote "+name(src);
       }else if(retainWidgetTickets&&(!cacheFresh||ko<=now)){
        x.mode="STALE";x.title="EXTREM · "+name(src)+" · DATE VECHI";x.bar=false;x.stats=false;
        x.value=validLive?score.optInt(0)+" – "+score.optInt(1):"—";
