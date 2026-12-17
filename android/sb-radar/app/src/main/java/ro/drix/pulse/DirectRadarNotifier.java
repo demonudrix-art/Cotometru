@@ -23,6 +23,17 @@ final class DirectRadarNotifier {
  private static String section(String s,boolean hit){return "direct-"+(hit?"extrem-":"")+s.toLowerCase(Locale.ROOT);}
  private static String key(JSONObject r){return text(r,"source")+"|"+text(r,"event_id")+"|"+r.optLong("kickoff_ms");}
  private static boolean valid(JSONObject r,String source){return r!=null&&sourceOK(source)&&source.equals(text(r,"source"))&&text(r,"event_id").matches("[0-9]{1,16}")&&r.optLong("kickoff_ms")>0&&r.optLong("sb_event_id")>0&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&"REST_SNAPSHOT".equals(text(r,"transport"));}
+ private static boolean rankOK(JSONObject r,String source){
+  if(r==null||!sourceOK(source)||!source.equals(text(r,"source"))||!text(r,"event_id").matches("[0-9]{1,16}")||r.optLong("kickoff_ms")<=0||r.optLong("sb_event_id")<=0||text(r,"home").isEmpty()||text(r,"away").isEmpty())return false;
+  String transport=text(r,"transport");
+  boolean rest="REST_SNAPSHOT".equals(transport),push="PUSH_PROVISIONAL".equals(text(r,"price_status"))&&("NESINE".equals(source)&&"WS_STATEFUL".equals(transport)||"ELITBET".equals(source)&&"SSE_STATEFUL".equals(transport));
+  if(!rest&&!push)return false;
+  if(push&&(r.optBoolean("alert_eligible")||r.optLong("push_received_ms")!=r.optLong("observed_ms")||r.optLong("rest_observed_ms")<=0||r.optLong("rest_observed_ms")>r.optLong("observed_ms")))return false;
+  JSONArray q=r.optJSONArray("odds"),o=r.optJSONArray("first_odds");
+  if(q==null||o==null||q.length()!=3||o.length()!=3||r.optLong("observed_ms")<=0||r.optLong("observed_ms")>=r.optLong("kickoff_ms"))return false;
+  for(int i=0;i<3;i++){double x=q.optDouble(i),y=o.optDouble(i);if(!Double.isFinite(x)||!Double.isFinite(y)||x<=1||y<=1||x>1000||y>1000)return false;}
+  double progress=r.optDouble("progress");return Double.isFinite(progress)&&progress>=0&&progress<=100&&r.optInt("rank")>=1&&r.optInt("rank")<=3;
+ }
  private static boolean hitOK(JSONObject r,String source){return valid(r,source)&&r.optBoolean("inverted")&&r.optDouble("drop")>=50.0&&r.optDouble("rise")>=100.0&&r.optInt("stake_lei")==50&&r.optLong("detected_ms")>0&&r.optLong("detected_ms")<r.optLong("kickoff_ms")&&r.optDouble("odds_at_detection")>1&&Arrays.asList("HOME","AWAY").contains(text(r,"side"));}
  static String route(String s,Uri u){if(s!=null&&s.startsWith("direct-")&&u!=null){String e=u.getQueryParameter("direct_event_id"),ko=u.getQueryParameter("direct_kickoff_ms");if(e!=null&&e.matches("[0-9]{1,16}")){if(ko!=null&&ko.matches("[0-9]{13}"))return "direct-match:"+name(s.endsWith("nesine")?"NESINE":"ELITBET")+":"+e+":"+ko;return s+":"+e;}}return s;}
  static PendingIntent open(Context c,String source,boolean hit,String event,long kickoff){
@@ -129,7 +140,7 @@ final class DirectRadarNotifier {
     JSONObject s=sources.optJSONObject(j);String src=text(s,"source");if(!sourceOK(src))continue;
     JSONArray a=s.optJSONArray(ranks?"top3":"detections");if(a==null)continue;
     for(int i=0;i<a.length();i++){
-     JSONObject r=a.optJSONObject(i);if(!valid(r,src))continue;
+     JSONObject r=a.optJSONObject(i);if(ranks?!rankOK(r,src):!valid(r,src))continue;
      long ko=r.optLong("kickoff_ms");
      if(ranks&&(ko<=now||now-r.optLong("observed_ms")>360000||r.optLong("observed_ms")>now+5000||detected.contains(key(r))))continue;
      if(!ranks&&(!hitOK(r,src)||!"PENDING".equals(text(r,"settlement"))||(!retainWidgetTickets&&ko<now-14400000)))continue;
@@ -144,7 +155,7 @@ final class DirectRadarNotifier {
       double q1=q.optDouble(0),q2=q.optDouble(2),o1=o.optDouble(0),o2=o.optDouble(2);
       if(q1>1&&q2>1&&o1>1&&o2>1){x.homeOdds=String.format(Locale.ROOT,"%.2f",q1);x.awayOdds=String.format(Locale.ROOT,"%.2f",q2);x.homeMetric=String.format(Locale.ROOT,"%+.1f%%",100*(q1/o1-1));x.awayMetric=String.format(Locale.ROOT,"%+.1f%%",100*(q2/o2-1));}
      }
-     x.contextLine="REST · identitate verificată";
+     x.contextLine=ranks&&"PUSH_PROVISIONAL".equals(text(r,"price_status"))?("NESINE".equals(src)?"WS + REST · cotă observată":"SSE + REST · cotă observată"):"REST · identitate verificată";
      if(!ranks){x.radarHit=r.optLong("detected_ms");x.radarDrop=r.optDouble("drop");x.radarRise=r.optDouble("rise");x.ticketLine="Bilet simulat · "+("HOME".equals(text(r,"side"))?"1":"2")+" @ "+String.format(Locale.ROOT,"%.2f",r.optDouble("odds_at_detection"))+" · "+r.optInt("stake_lei")+" lei";
       JSONObject l=r.optJSONObject("live");JSONArray score=l==null?null:l.optJSONArray("score");long t=l==null?0:l.optLong("observed_ms");
       boolean validLive=l!=null&&score!=null&&score.length()==2&&t>=ko&&t<=now+10000L&&score.optInt(0,-1)>=0&&score.optInt(1,-1)>=0&&"Superbet matched live".equals(text(l,"source"))&&Arrays.asList("R1","R2","HT","1H","2H").contains(text(l,"period"));
