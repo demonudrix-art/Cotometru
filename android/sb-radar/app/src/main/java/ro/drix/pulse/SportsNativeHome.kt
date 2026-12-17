@@ -1584,7 +1584,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
     }
     LazyColumn(Modifier.fillMaxSize().background(SportsVisual.backdrop(if(page=="extrem"||topSource!="Superbet")providerBackground(topSource) else Color(0xFF253E60))),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
         item{SectionBar(if(page=="top3")"TOP 3" else "EXTREM",back,{revision++},tint)}
-        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=SportsVisual.pageTitle,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){when(topSource){"Superbet"->"Superbet · toate ofertele eligibile";"Nesine"->"Nesine · 1X2 · REST verificat";"ElitBet"->"ElitBet · 1X2 · REST verificat";else->"Sursă indisponibilă"}} else topSource+" · −50% / +100% / inversare",fontSize=11.sp,color=Soft)}}
+        item{Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(if(page=="top3")"Mișcări de cote" else "Cutremur Extrem",fontSize=SportsVisual.pageTitle,fontWeight=FontWeight.Bold,color=White);Text(if(page=="top3"){when(topSource){"Superbet"->"Superbet · toate ofertele eligibile";"Nesine"->"Nesine · 1X2 · WS prioritar / REST";"ElitBet"->"ElitBet · 1X2 · SSE prioritar / REST";else->"Sursă indisponibilă"}} else topSource+" · −50% / +100% / inversare",fontSize=11.sp,color=Soft)}}
         if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp),color=tint)}
         if(error.isNotBlank())item{Text(error,fontSize=12.sp,color=Gold)}
         if(page=="top3")item{ProviderTabs(topSource){topSource=it;showAllRanks=false}}
@@ -2304,7 +2304,7 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
         }
         Text("Ultima recepție · "+directTime(r.optLong("observed_ms",0L)),fontSize=10.sp,color=Soft)
         r.optJSONObject("push_reconciled")?.let{proof->Text("PUSH "+directTime(proof.optLong("received_ms"))+" · confirmat REST "+directTime(proof.optLong("confirmed_ms")),fontSize=10.sp,color=Soft)}
-        Text("Ultima schimbare · "+directTime(r.optLong("last_change_ms",0L))+(if(r.txt("transport")=="REST_SNAPSHOT")" · "+directVerifiedLabel(r) else " · STAGING"),fontSize=10.sp,color=Soft)
+        Text("Ultima schimbare · "+directTime(r.optLong("last_change_ms",0L))+(if(r.txt("transport")=="REST_SNAPSHOT"||r.optString("price_status")=="PUSH_PROVISIONAL")" · "+directVerifiedLabel(r) else " · STAGING"),fontSize=10.sp,color=Soft)
         AnimatedVisibility(open){DirectQuoteHistory(r,provider,token)}
     }
 }
@@ -2352,13 +2352,15 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(directTime(start),fontSize=9.sp,color=Soft);Text(directTime(end),fontSize=9.sp,color=Soft)}
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){listOf("1","X","2").forEachIndexed{i,label->Text("● "+label,color=colors[i],fontSize=11.sp)}}
                 Text(points.size.toString()+" observații · "+number(lo,2)+"–"+number(hi,2),fontSize=10.sp,color=Soft)
+                val pushCount=points.count{it.optString("transport").startsWith("WS_")||it.optString("transport").startsWith("SSE_")}
+                if(pushCount>0)Text("PUSH: "+pushCount+" · REST: "+(points.size-pushCount)+" · observații PUSH pot fi provizorii",fontSize=10.sp,color=Soft)
             }
         }
     }
 }
 
 
-private fun directVerifiedLabel(r:JSONObject):String=when(r.optJSONObject("push_reconciled")?.optString("transport")){"WEBSOCKET_REST_CONFIRMED"->"WS + REST";"SSE_REST_CONFIRMED"->"SSE + REST";else->"REST"}
+private fun directVerifiedLabel(r:JSONObject):String=when{r.optString("price_status")=="PUSH_PROVISIONAL"&&r.optString("transport").startsWith("WS_")->"WS · provizoriu";r.optString("price_status")=="PUSH_PROVISIONAL"&&r.optString("transport").startsWith("SSE_")->"SSE · provizoriu";else->when(r.optJSONObject("push_reconciled")?.optString("transport")){"WEBSOCKET_REST_CONFIRMED"->"WS + REST";"SSE_REST_CONFIRMED"->"SSE + REST";else->"REST"}}
 private fun directSourceLabel(r:JSONObject?):String=if(r?.optString("push_promotion_mode")=="REST_CORROBORATED_ONLY") when(r?.optString("push_transport")){"WEBSOCKET"->"WS + REST";"SSE"->"SSE + REST";else->"REST"} else "REST"
 private fun directProvider(s:String)=when(s){"NESINE"->"Nesine";"ELITBET"->"ElitBet";else->"Superbet"}
 private fun directHistoryRow(r:JSONObject):JSONObject {
@@ -2468,7 +2470,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             val r=rows[i]
             val q=r.optJSONArray("odds")
             val first=r.optJSONArray("first_odds")
-            UnifiedTopMatch(provider,i+1,r.txt("home"),r.txt("away"),r.txt("league"),directTime(r.optLong("kickoff_ms"))+" · RO",(0..2).map{directQuote(first,it)},(0..2).map{directQuote(q,it)},r.number("progress_observed")?:r.number("progress"),"Progres către Cutremur",directTime(r.optLong("observed_ms")),directTime(r.optLong("last_change_ms")),if(r.optBoolean("inverted"))"Inversare observată · REST" else "Inversare neconfirmată · REST",{openMatch(directMatchRoute(provider,r))})
+            UnifiedTopMatch(provider,i+1,r.txt("home"),r.txt("away"),r.txt("league"),directTime(r.optLong("kickoff_ms"))+" · RO",(0..2).map{directQuote(first,it)},(0..2).map{directQuote(q,it)},r.number("progress_observed")?:r.number("progress"),"Progres către Cutremur",directTime(r.optLong("observed_ms")),directTime(r.optLong("last_change_ms")),(if(r.optBoolean("inverted"))"Inversare observată · " else "Inversare neconfirmată · ")+directVerifiedLabel(r),{openMatch(directMatchRoute(provider,r))})
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
             rows.indices.forEach{i->Box(Modifier.padding(2.dp).clip(RoundedCornerShape(12.dp)).sportsTap{scope.launch{pager.animateScrollToPage(i)}}.padding(9.dp)){Box(Modifier.size(if(i==pager.currentPage)20.dp else 7.dp,6.dp).clip(RoundedCornerShape(6.dp)).background(if(i==pager.currentPage)accent else Soft.copy(alpha=.35f)))}}
