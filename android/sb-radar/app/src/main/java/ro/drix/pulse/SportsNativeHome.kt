@@ -2659,6 +2659,56 @@ private data class IntelligencePair(val source:String,val target:String,val same
         }
     }
 }
+@Composable private fun IntelligenceTiming(timing:JSONObject?){
+    var window by remember{mutableStateOf(5)}
+    var expanded by remember{mutableStateOf("")}
+    val groups=timing?.optJSONArray("groups")?.objs().orEmpty()
+    val ok=timing?.txt("status")=="OK"
+    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text("Apropierea în timp a capturilor PUSH",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
+        Text(if(ok)"${timing?.optInt("direct_points")?:0} capturi WS/SSE externe · ${timing?.optInt("sb_points")?:0} capturi SSE Superbet" else "Date de recepție încă indisponibile",fontSize=11.sp,color=Soft)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            listOf(1,5,15,30,60).forEach{sec->IntelligenceTab("${sec}s",window==sec,Modifier.weight(1f)){window=sec;expanded=""}}
+        }
+        groups.forEach{p->
+            val a=p.txt("source");val b=p.txt("target");val id=a+"|"+b
+            val n=p.optInt("paired_count")
+            val within=p.optJSONArray("windows")?.objs()?.firstOrNull{it.optInt("seconds")==window}?.optInt("count")?:0
+            val details=expanded==id
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF101D2A)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                Row(Modifier.fillMaxWidth().heightIn(min=44.dp).sportsTap{expanded=if(details)"" else id},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    ProviderIcon(directProvider(a));Text(directProvider(a),color=providerColor(directProvider(a)),fontSize=12.sp,fontWeight=FontWeight.Bold)
+                    Text("↔",fontSize=15.sp,color=Soft);ProviderIcon(directProvider(b));Text(directProvider(b),color=providerColor(directProvider(b)),fontSize=12.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                    Text("$within / $n",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White);Text(if(details)"⌃" else "⌄",fontSize=14.sp,color=Soft)
+                }
+                Row(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF233443))){
+                    if(n>0){if(within>0)Box(Modifier.weight(within.toFloat()).fillMaxHeight().background(Color(0xFF529FCE)));if(n>within)Box(Modifier.weight((n-within).toFloat()).fillMaxHeight().background(Color(0xFF8293A5)))}
+                }
+                Text(if(n>0)"$within capturi pereche la cel mult ${window}s · mediană "+number(p.number("median_abs_ms")?.div(1000),2)+" s" else "Nicio captură pereche în 60s",fontSize=10.sp,color=Soft)
+                AnimatedVisibility(details){
+                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        val examples=p.optJSONArray("examples")?.objs().orEmpty().filter{it.optLong("abs_ms",Long.MAX_VALUE)<=window.toLong()*1000L}
+                        if(examples.isEmpty())Text("Nu sunt exemple salvate în această fereastră.",fontSize=11.sp,color=Soft)
+                        examples.forEach{x->
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color(0xFF162431)).padding(7.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                Text(x.txt("fixture"),fontSize=11.sp,color=White,fontWeight=FontWeight.Medium)
+                                Text("Decalaj recepție: "+number(x.number("abs_ms")?.div(1000),3)+" s",fontSize=11.sp,color=Soft)
+                                listOf(a to "source_odds",b to "target_odds").forEach{(provider,field)->
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                                        Text(directProvider(provider),fontSize=10.sp,color=providerColor(directProvider(provider)),modifier=Modifier.weight(1.4f))
+                                        val q=x.optJSONArray(field)
+                                        (0..2).forEach{i->Text(number(directQuote(q,i),2),fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=White,modifier=Modifier.weight(1f),textAlign=androidx.compose.ui.text.style.TextAlign.Center)}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text("Capturi ale aceluiași meci asociate unu-la-unu în maximum 60s. Nu demonstrează aceeași mișcare de cotă sau ordinea reală a operatorilor.",fontSize=10.sp,color=Soft)
+    }
+}
 @Composable private fun SneakResearchLab(report:JSONObject?,err:Boolean){
     var open by remember{mutableStateOf(false)}
     var selection by remember{mutableStateOf("1")}
@@ -2666,6 +2716,7 @@ private data class IntelligencePair(val source:String,val target:String,val same
     var cohort by remember{mutableStateOf("ALL")}
     var expanded by remember{mutableStateOf("")}
     var technical by remember{mutableStateOf(false)}
+    var timingMode by remember{mutableStateOf(false)}
     val age=System.currentTimeMillis()-(report?.optLong("updated_ms")?:0L)
     val fresh=!err&&report!=null&&report.txt("status")=="OK"&&age in 0L..180000L
     val inventory=report?.optInt("inventory")?:0
@@ -2694,6 +2745,13 @@ private data class IntelligencePair(val source:String,val target:String,val same
                     }
                 }
                 if(!fresh)Text(if(report==null)"Raport indisponibil" else "Date posibil întârziate",fontSize=11.sp,color=Gold)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    IntelligenceTab("Direcție · minute",!timingMode,Modifier.weight(1f)){timingMode=false}
+                    IntelligenceTab("Recepție · secunde",timingMode,Modifier.weight(1f)){timingMode=true}
+                }
+                if(timingMode){
+                    IntelligenceTiming(report?.optJSONObject("timing"))
+                }else{
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                     listOf("1","X","2").forEach{v->IntelligenceTab("Cota "+v,selection==v,Modifier.weight(1f)){selection=v;expanded=""}}
                 }
@@ -2742,10 +2800,23 @@ private data class IntelligencePair(val source:String,val target:String,val same
                                 Text("Aceeași direcție: ${p.same} · Opusă: ${p.opposite} · Stabilă: ${p.flat}",fontSize=11.sp,color=White)
                                 Text("Simultan: ${p.simultaneous} · Date insuficiente: ${p.uncertain}",fontSize=11.sp,color=Soft)
                                 Text("Fereastră: $horizon min · selecție $selection · prag 2 pp",fontSize=10.sp,color=Soft)
+                                val examples=selected.filter{it.txt("source")==p.source&&it.txt("target")==p.target}.flatMap{it.optJSONArray("examples")?.objs().orEmpty()}.distinctBy{it.txt("fixture")}.take(5)
+                                if(examples.isNotEmpty()){
+                                    Text("Meciuri din istoric",fontSize=11.sp,fontWeight=FontWeight.Bold,color=White)
+                                    examples.forEach{x->
+                                        val score=x.optJSONArray("final_score")
+                                        val result=when{ x.optInt("same")>0->"Aceeași direcție";x.optInt("opposite")>0->"Direcție opusă";x.optInt("flat")>0->"Fără mișcare";x.optInt("simultaneous")>0->"Simultan";else->"Date insuficiente"}
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                            Text(x.txt("fixture")+(if(score!=null&&score.length()==2)" · "+score.optInt(0)+":"+score.optInt(1) else ""),fontSize=10.sp,color=White,modifier=Modifier.weight(1f))
+                                            Text(result,fontSize=10.sp,color=when{ x.optInt("same")>0->Green;x.optInt("opposite")>0->Red;else->Soft})
+                                        }
+                                    }
+                                }
                                 Text("Direcția se referă la variația probabilității normalizate 1X2. Eșantionul la minut nu permite estimarea exactă a decalajului în secunde.",fontSize=10.sp,color=Soft)
                             }
                         }
                     }
+                }
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min=44.dp).sportsTap{technical=!technical},verticalAlignment=Alignment.CenterVertically){
                     Text("Metodologie și calitatea datelor",modifier=Modifier.weight(1f),fontSize=12.sp,color=Soft)
