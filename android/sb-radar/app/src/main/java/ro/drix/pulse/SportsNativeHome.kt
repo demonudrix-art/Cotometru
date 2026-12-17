@@ -2640,11 +2640,32 @@ private fun peekClock(ms:Long)=if(ms>0)clock(Instant.ofEpochMilli(ms).toString()
 }
 
 
+private data class IntelligencePair(val source:String,val target:String,val same:Int,val opposite:Int,val flat:Int,val simultaneous:Int,val uncertain:Int){
+    val eligible:Int get()=same+opposite+flat
+    val total:Int get()=eligible+simultaneous+uncertain
+}
+@Composable private fun IntelligenceTab(label:String,active:Boolean,modifier:Modifier=Modifier,onClick:()->Unit){
+    Box(modifier.heightIn(min=44.dp).clip(RoundedCornerShape(10.dp)).background(if(active)Color(0xFF25485B) else Color(0xFF162431)).border(1.dp,if(active)Green.copy(alpha=.65f) else Color.Transparent,RoundedCornerShape(10.dp)).sportsTap{onClick()}.padding(horizontal=4.dp,vertical=8.dp),contentAlignment=Alignment.Center){
+        Text(label,fontSize=11.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Medium,color=if(active)Green else Soft,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+@Composable private fun IntelligenceBar(same:Int,opposite:Int,flat:Int){
+    val total=same+opposite+flat
+    Row(Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF233443))){
+        if(total>0){
+            if(same>0)Box(Modifier.weight(same.toFloat()).fillMaxHeight().background(Green))
+            if(opposite>0)Box(Modifier.weight(opposite.toFloat()).fillMaxHeight().background(Red))
+            if(flat>0)Box(Modifier.weight(flat.toFloat()).fillMaxHeight().background(Color(0xFF8293A5)))
+        }
+    }
+}
 @Composable private fun SneakResearchLab(report:JSONObject?,err:Boolean){
     var open by remember{mutableStateOf(false)}
     var selection by remember{mutableStateOf("1")}
     var horizon by remember{mutableStateOf(5)}
     var cohort by remember{mutableStateOf("ALL")}
+    var expanded by remember{mutableStateOf("")}
+    var technical by remember{mutableStateOf(false)}
     val age=System.currentTimeMillis()-(report?.optLong("updated_ms")?:0L)
     val fresh=!err&&report!=null&&report.txt("status")=="OK"&&age in 0L..180000L
     val inventory=report?.optInt("inventory")?:0
@@ -2652,50 +2673,92 @@ private fun peekClock(ms:Long)=if(ms>0)clock(Instant.ofEpochMilli(ms).toString()
     val rows=report?.optJSONArray("groups")?.objs().orEmpty()
     val selected=rows.filter{it.txt("selection")==selection&&it.optInt("horizon_min")==horizon&&(cohort=="ALL"||it.txt("cohort")==cohort)}
     val directions=listOf("ELITBET" to "SUPERBET","NESINE" to "SUPERBET","SUPERBET" to "ELITBET","SUPERBET" to "NESINE","ELITBET" to "NESINE","NESINE" to "ELITBET")
+    val pairs=directions.map{(a,b)->val rr=selected.filter{it.txt("source")==a&&it.txt("target")==b};IntelligencePair(a,b,rr.sumOf{it.optInt("same")},rr.sumOf{it.optInt("opposite")},rr.sumOf{it.optInt("flat")},rr.sumOf{it.optInt("simultaneous")},rr.sumOf{it.optInt("uncertain")})}
+    val same=pairs.sumOf{it.same};val opposite=pairs.sumOf{it.opposite};val flat=pairs.sumOf{it.flat};val eligible=pairs.sumOf{it.eligible}
     PanelCard{
-        Row(Modifier.fillMaxWidth().sportsTap{open=!open}.heightIn(min=44.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.fillMaxWidth().sportsTap{open=!open}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("Sneak Peek · Research Lab",fontSize=15.sp,fontWeight=FontWeight.Bold,color=White)
-                Text(if(fresh)"$inventory inventariate · $completed finalizate" else "Colectare neconfirmată · raport retrospectiv",fontSize=11.sp,color=if(fresh)Green else Gold)
+                Text("Sneak Peek · Intelligence",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White)
+                Text(if(fresh)"$inventory meciuri · $completed finalizate" else "Raport retrospectiv · actualizare neconfirmată",fontSize=11.sp,color=if(fresh)Green else Gold)
             }
-            Text(if(open)"⌃" else "⌄",fontSize=17.sp,color=Soft)
+            Text(if(open)"⌃" else "⌄",fontSize=18.sp,color=Soft)
         }
         AnimatedVisibility(open){
-            Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                Text("Date istorice · 1X2 fără marjă · eșantion la 1 minut",fontSize=11.sp,color=Soft)
-                if(!fresh)Text(if(report==null)"În așteptarea raportului de pe server." else "Stare: "+report.txt("status")+" · date posibil întârziate",fontSize=11.sp,color=Gold)
-                if(report!=null&&report.optLong("last_sample_ms")>0)Text("Ultima captură: "+directTime(report.optLong("last_sample_ms"))+" · meciuri comune la ultima rundă: "+report.optInt("current_pairs"),fontSize=11.sp,color=Soft)
-                Text("Meciuri analizate după start și finalizare: "+completed+" · scor verificat: "+(report?.optInt("completed_with_score")?:0),fontSize=11.sp,color=Soft)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    listOf("1","X","2").forEach{v->TextButton(onClick={selection=v},modifier=Modifier.weight(1f)){Text(v,fontWeight=FontWeight.Bold,color=if(selection==v)Green else Soft)}}
-                }
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    listOf(5,15,30).forEach{v->TextButton(onClick={horizon=v},modifier=Modifier.weight(1f)){Text("$v min",fontSize=11.sp,color=if(horizon==v)Green else Soft)}}
-                }
-                Column(verticalArrangement=Arrangement.spacedBy(0.dp)){
-                    listOf("ALL" to "Toate", "COMMON_TOP3" to "Top 3 comun", "ONE_TOP3" to "Un Top 3", "OUTSIDE_TOP3" to "În afara Top 3").forEach{(v,label)->
-                        TextButton(onClick={cohort=v},modifier=Modifier.fillMaxWidth(),contentPadding=PaddingValues(3.dp)){Text((if(cohort==v)"● " else "○ ")+label,fontSize=11.sp,color=if(cohort==v)Green else Soft)}
-                    }
-                }
-                HorizontalDivider(color=Color.White.copy(alpha=.08f))
-                if(selected.isEmpty())Text("Nu există încă observații istorice eligibile pentru filtrul ales.",fontSize=11.sp,color=Soft)
-                else directions.forEach{(a,b)->
-                    val rr=selected.filter{it.txt("source")==a&&it.txt("target")==b}
-                    if(rr.isNotEmpty()){
-                        val same=rr.sumOf{it.optInt("same")};val opposite=rr.sumOf{it.optInt("opposite")};val flat=rr.sumOf{it.optInt("flat")};val simultaneous=rr.sumOf{it.optInt("simultaneous")};val uncertain=rr.sumOf{it.optInt("uncertain")}
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF101D2A)).padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                                ProviderIcon(directProvider(a))
-                                Text(directProvider(a)+" → "+directProvider(b),fontSize=12.sp,color=White,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
-                                ProviderIcon(directProvider(b))
-                            }
-                            Text("Aceeași direcție $same · Opusă $opposite · Fără mișcare $flat",fontSize=11.sp,color=Soft)
-                            Text("Simultan $simultaneous · Date insuficiente $uncertain",fontSize=10.sp,color=Soft)
-                            Text("Comparații eligibile: "+(same+opposite+flat),fontSize=10.sp,color=Soft)
+            Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                    listOf("Meciuri" to inventory,"Finalizate" to completed,"Teste" to eligible).forEach{(label,n)->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF162431)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text(label,fontSize=10.sp,color=Soft)
+                            Text(n.toString(),fontSize=21.sp,fontWeight=FontWeight.Bold,color=White)
                         }
                     }
                 }
-                Text("Prag exploratoriu: 2 puncte procentuale; maximum o observație pe meci, pereche, selecție și interval. Timpul recepției nu dovedește ordinea reală a operatorilor. Nu este semnal de pariere.",fontSize=10.sp,color=Soft)
+                if(!fresh)Text(if(report==null)"Raport indisponibil" else "Date posibil întârziate",fontSize=11.sp,color=Gold)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    listOf("1","X","2").forEach{v->IntelligenceTab("Cota "+v,selection==v,Modifier.weight(1f)){selection=v;expanded=""}}
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    listOf(5,15,30).forEach{v->IntelligenceTab("$v min",horizon==v,Modifier.weight(1f)){horizon=v;expanded=""}}
+                }
+                val cohorts=listOf("ALL" to "Toate","COMMON_TOP3" to "Top 3 comun","ONE_TOP3" to "Un Top 3","OUTSIDE_TOP3" to "În afara Top 3")
+                cohorts.chunked(2).forEach{line->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        line.forEach{(v,label)->IntelligenceTab(label,cohort==v,Modifier.weight(1f)){cohort=v;expanded=""}}
+                    }
+                }
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF162431)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                    Text("Rezultatul comparațiilor",fontSize=12.sp,fontWeight=FontWeight.Bold,color=White)
+                    IntelligenceBar(same,opposite,flat)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text("● $same aceeași",fontSize=11.sp,color=Green)
+                        Text("● $opposite opusă",fontSize=11.sp,color=Red)
+                        Text("● $flat stabilă",fontSize=11.sp,color=Soft)
+                    }
+                    Text(if(eligible==0)"Nu sunt încă teste eligibile." else if(same==0)"Nicio confirmare în aceeași direcție în filtrul ales." else "$same din $eligible teste în aceeași direcție · rezultat retrospectiv",fontSize=11.sp,color=Soft)
+                    Text("Simultan: "+pairs.sumOf{it.simultaneous}+" · Date insuficiente: "+pairs.sumOf{it.uncertain},fontSize=10.sp,color=Soft)
+                }
+                Text("Sursă observată → operator comparat",fontSize=11.sp,color=Soft)
+                pairs.forEach{p->
+                    val id=p.source+"|"+p.target
+                    val details=expanded==id
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF101D2A)).padding(10.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Row(Modifier.fillMaxWidth().heightIn(min=42.dp).sportsTap{expanded=if(details)"" else id},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                            ProviderIcon(directProvider(p.source))
+                            Text(directProvider(p.source),fontSize=12.sp,fontWeight=FontWeight.Bold,color=providerColor(directProvider(p.source)))
+                            Text("→",fontSize=15.sp,color=Soft)
+                            ProviderIcon(directProvider(p.target))
+                            Text(directProvider(p.target),fontSize=12.sp,fontWeight=FontWeight.Bold,color=providerColor(directProvider(p.target)),modifier=Modifier.weight(1f),maxLines=1)
+                            Text(p.eligible.toString(),fontSize=13.sp,fontWeight=FontWeight.Bold,color=White)
+                            Text(if(details)"⌃" else "⌄",fontSize=14.sp,color=Soft)
+                        }
+                        IntelligenceBar(p.same,p.opposite,p.flat)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                            Text(if(p.eligible>0)"${p.same} / ${p.eligible} aceeași direcție" else "Date insuficiente",fontSize=10.sp,color=if(p.same>0)Green else Soft)
+                            Text(if(p.eligible>0)"${p.flat} stabile" else "${p.total} observații",fontSize=10.sp,color=Soft)
+                        }
+                        AnimatedVisibility(details){
+                            Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                                Text("Aceeași direcție: ${p.same} · Opusă: ${p.opposite} · Stabilă: ${p.flat}",fontSize=11.sp,color=White)
+                                Text("Simultan: ${p.simultaneous} · Date insuficiente: ${p.uncertain}",fontSize=11.sp,color=Soft)
+                                Text("Fereastră: $horizon min · selecție $selection · prag 2 pp",fontSize=10.sp,color=Soft)
+                                Text("Direcția se referă la variația probabilității normalizate 1X2. Eșantionul la minut nu permite estimarea exactă a decalajului în secunde.",fontSize=10.sp,color=Soft)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min=44.dp).sportsTap{technical=!technical},verticalAlignment=Alignment.CenterVertically){
+                    Text("Metodologie și calitatea datelor",modifier=Modifier.weight(1f),fontSize=12.sp,color=Soft)
+                    Text(if(technical)"⌃" else "⌄",color=Soft)
+                }
+                AnimatedVisibility(technical){
+                    Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
+                        Text("Eșantion: "+(report?.optInt("cadence_sec",60)?:60)+" secunde · fereastră "+(report?.optInt("window_days",7)?:7)+" zile · 1X2 fără marjă",fontSize=11.sp,color=Soft)
+                        Text("Ultima captură: "+directTime(report?.optLong("last_sample_ms")?:0L)+" · meciuri comune: "+(report?.optInt("current_pairs")?:0),fontSize=11.sp,color=Soft)
+                        Text("Scor verificat: "+(report?.optInt("completed_with_score")?:0)+" / "+completed,fontSize=11.sp,color=Soft)
+                        Text("Maxim o observație pe meci, pereche, selecție și interval. Timpul recepției nu dovedește ordinea reală a operatorilor. Nu este semnal de pariere.",fontSize=10.sp,color=Soft)
+                    }
+                }
             }
         }
     }
