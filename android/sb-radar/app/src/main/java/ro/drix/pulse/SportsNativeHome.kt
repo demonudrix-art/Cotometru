@@ -2709,6 +2709,62 @@ private data class IntelligencePair(val source:String,val target:String,val same
         Text("Capturi ale aceluiași meci asociate unu-la-unu în maximum 60s. Nu demonstrează aceeași mișcare de cotă sau ordinea reală a operatorilor.",fontSize=10.sp,color=Soft)
     }
 }
+@Composable private fun IntelligenceSimple(report:JSONObject?,fresh:Boolean){
+    val timing=report?.optJSONObject("timing")
+    val groups=timing?.optJSONArray("groups")?.objs().orEmpty()
+    val ready=timing?.txt("status")=="OK"
+    val order=listOf("NESINE" to "SUPERBET","ELITBET" to "SUPERBET","ELITBET" to "NESINE")
+    val paired=groups.sumOf{it.optInt("paired_count")}
+    Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF162431)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+            Text("Ce am descoperit până acum?",fontSize=14.sp,fontWeight=FontWeight.Bold,color=White)
+            Text(if(!fresh)"Raportul nu este actualizat. Concluziile de mai jos sunt istorice." else if(!ready||paired==0)"Încă strângem date pentru comparație." else "Avem capturi apropiate în timp. Nu știm încă dacă un operator anticipează constant mișcările celuilalt.",fontSize=13.sp,color=White)
+            Text("Niciun avantaj predictiv confirmat",fontSize=11.sp,fontWeight=FontWeight.Medium,color=Gold)
+        }
+        order.forEach{(a,b)->
+            val p=groups.firstOrNull{it.txt("source")==a&&it.txt("target")==b}
+            val n=p?.optInt("paired_count")?:0
+            val near=p?.optJSONArray("windows")?.objs()?.firstOrNull{it.optInt("seconds")==5}?.optInt("count")?:0
+            val counts=p?.optJSONObject("first_received")
+            val first=counts?.optInt("source")?:0
+            val second=counts?.optInt("target")?:0
+            val equal=counts?.optInt("equal")?:0
+            val matchCount=counts?.optInt("distinct_matches")?:0
+            val orderValid=counts!=null&&first+second+equal==n&&n>0
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF101D2A)).padding(11.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    ProviderIcon(directProvider(a))
+                    Text(directProvider(a),color=providerColor(directProvider(a)),fontSize=13.sp,fontWeight=FontWeight.Bold)
+                    Text("vs.",color=Soft,fontSize=11.sp)
+                    ProviderIcon(directProvider(b))
+                    Text(directProvider(b),color=providerColor(directProvider(b)),fontSize=13.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                }
+                if(!ready||n==0){
+                    Text("Încă nu avem suficiente date.",fontSize=13.sp,color=Soft)
+                }else{
+                    Text("$near din $n capturi pereche au sosit la cel mult 5 secunde distanță.",fontSize=13.sp,color=White)
+                    val median=p?.number("median_abs_ms")
+                    if(median!=null)Text("Diferența tipică: "+number(median/1000,2)+" secunde.",fontSize=12.sp,color=Soft)
+                    if(orderValid){
+                        Text("Cine a fost recepționat primul?",fontSize=11.sp,color=Soft)
+                        Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF233443))){
+                            if(first>0)Box(Modifier.weight(first.toFloat()).fillMaxHeight().background(providerColor(directProvider(a))))
+                            if(second>0)Box(Modifier.weight(second.toFloat()).fillMaxHeight().background(providerColor(directProvider(b))))
+                            if(equal>0)Box(Modifier.weight(equal.toFloat()).fillMaxHeight().background(Soft))
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                            Text(directProvider(a)+": "+first,fontSize=12.sp,fontWeight=FontWeight.Bold,color=providerColor(directProvider(a)))
+                            Text(directProvider(b)+": "+second,fontSize=12.sp,fontWeight=FontWeight.Bold,color=providerColor(directProvider(b)))
+                        }
+                        if(equal>0)Text("Același timestamp: $equal",fontSize=11.sp,color=Soft)
+                        Text("$matchCount meciuri distincte · observații, nu predicții",fontSize=11.sp,color=Soft)
+                    }
+                }
+            }
+        }
+        Text("Ordinea recepției nu dovedește cine a modificat primul cota. Continuăm să verificăm tiparele pe date istorice.",fontSize=11.sp,color=Soft)
+    }
+}
 @Composable private fun SneakResearchLab(report:JSONObject?,err:Boolean){
     var open by remember{mutableStateOf(false)}
     var selection by remember{mutableStateOf("1")}
@@ -2717,6 +2773,7 @@ private data class IntelligencePair(val source:String,val target:String,val same
     var expanded by remember{mutableStateOf("")}
     var technical by remember{mutableStateOf(false)}
     var timingMode by remember{mutableStateOf(false)}
+    var advanced by remember{mutableStateOf(false)}
     val age=System.currentTimeMillis()-(report?.optLong("updated_ms")?:0L)
     val fresh=!err&&report!=null&&report.txt("status")=="OK"&&age in 0L..180000L
     val inventory=report?.optInt("inventory")?:0
@@ -2729,13 +2786,20 @@ private data class IntelligencePair(val source:String,val target:String,val same
     PanelCard{
         Row(Modifier.fillMaxWidth().sportsTap{open=!open}.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
-                Text("Sneak Peek · Intelligence",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White)
+                Text("Sneak Peek · Analiză inteligentă",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White)
                 Text(if(fresh)"$inventory meciuri · $completed finalizate" else "Raport retrospectiv · actualizare neconfirmată",fontSize=11.sp,color=if(fresh)Green else Gold)
             }
             Text(if(open)"⌃" else "⌄",fontSize=18.sp,color=Soft)
         }
         AnimatedVisibility(open){
             Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
+                IntelligenceSimple(report,fresh)
+                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF20384A)).sportsTap{advanced=!advanced}.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text("Analiză avansată",fontSize=13.sp,fontWeight=FontWeight.Bold,color=White,modifier=Modifier.weight(1f))
+                    Text(if(advanced)"⌃" else "⌄",fontSize=16.sp,color=Soft)
+                }
+                AnimatedVisibility(advanced){
+                Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
                     listOf("Meciuri" to inventory,"Finalizate" to completed,"Teste" to eligible).forEach{(label,n)->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF162431)).padding(9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -2829,6 +2893,8 @@ private data class IntelligencePair(val source:String,val target:String,val same
                         Text("Scor verificat: "+(report?.optInt("completed_with_score")?:0)+" / "+completed,fontSize=11.sp,color=Soft)
                         Text("Maxim o observație pe meci, pereche, selecție și interval. Timpul recepției nu dovedește ordinea reală a operatorilor. Nu este semnal de pariere.",fontSize=10.sp,color=Soft)
                     }
+                }
+                }
                 }
             }
         }
