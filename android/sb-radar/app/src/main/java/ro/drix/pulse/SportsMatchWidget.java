@@ -63,6 +63,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    return s.section.endsWith("nesine")?1:s.section.endsWith("elitbet")?2:0;
  }
  private static boolean rank(SmartRadar.State s){return s.title.startsWith("TOP ");}
+ private static int rankOrder(SmartRadar.State s){if(!rank(s))return 0;try{return Integer.parseInt(s.title.replaceFirst("^TOP ([0-9]+).*$","$1"));}catch(Exception e){return 9;}}
  private static int priority(SmartRadar.State s){
    if(!s.ticketLine.isEmpty())return "LIVE".equals(s.mode)?0:1;
    if(!rank(s)&&!"IDLE".equals(s.mode))return 2;
@@ -75,7 +76,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    String time=s.stamp.replaceFirst(".*?([0-9]{2}:[0-9]{2}).*","$1");
    if(!time.matches("[0-9]{2}:[0-9]{2}"))time="—";
    else if(s.stamp.startsWith("Azi "))time="Azi "+time;else if(s.stamp.startsWith("Mâine "))time="Mâi "+time;else if(s.stamp.matches("^[0-9]{2}\\.[0-9]{2} .*"))time=s.stamp.substring(0,5)+" "+time;
-   v.setTextViewText(R.id.adaptive_rank_source,(p==1?"NES":p==2?"ELT":"SB")+" "+n+(s.stamp.contains("COMUN TOP 3")?" ↔":"")+"\n"+time);
+   v.setTextViewText(R.id.adaptive_rank_source,(p==1?"NES":p==2?"ELT":"SB")+" "+n+(s.stamp.contains("COMUN TOP 3")?" ↔":"")+"\n"+s.progress+"% · "+time);
    v.setTextColor(R.id.adaptive_rank_source,color);
    String[] names=teams(s.fixture);
    v.setTextViewText(R.id.adaptive_rank_home,names[0]);v.setTextViewText(R.id.adaptive_rank_away,names[1]);
@@ -85,7 +86,7 @@ public class SportsMatchWidget extends AppWidgetProvider{
    v.setTextViewText(R.id.adaptive_rank_away_metric,s.awayMetric.isEmpty()?"—":s.awayMetric);
    v.setTextColor(R.id.adaptive_rank_home_metric,s.homeMetric.isEmpty()?0xffd5e6f2:s.homeMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
    v.setTextColor(R.id.adaptive_rank_away_metric,s.awayMetric.isEmpty()?0xffd5e6f2:s.awayMetric.startsWith("-")?0xff8df5cb:0xffffa9b4);
-   v.setContentDescription(R.id.adaptive_rank_row,s.title+" · "+s.fixture+" · "+s.stamp+" · "+s.homeOdds+" "+s.homeMetric+" · "+s.awayOdds+" "+s.awayMetric);
+   v.setContentDescription(R.id.adaptive_rank_row,s.title+" · "+s.fixture+" · progres "+s.progress+" la sută · "+s.stamp+" · "+s.homeOdds+" "+s.homeMetric+" · "+s.awayOdds+" "+s.awayMetric);
    if(collection)v.setOnClickFillInIntent(R.id.adaptive_rank_row,matchIntent(s));
    else v.setOnClickPendingIntent(R.id.adaptive_rank_row,s.section.startsWith("direct-")?DirectRadarNotifier.openState(c,s):RadarSurface.open(c,s.section,s.id));
    return v;
@@ -93,12 +94,12 @@ public class SportsMatchWidget extends AppWidgetProvider{
  private static String stableKey(SmartRadar.State s){return s.section+"|"+s.id+"|"+s.directKickoff;}
  private static void render(Context c,AppWidgetManager m,int id){
    List<SmartRadar.State> states=new ArrayList<>(SmartRadar.widgetStates(c));
-   states.sort(Comparator.comparingInt(SportsMatchWidget::priority).thenComparingInt(SportsMatchWidget::provider));
+   states.sort(Comparator.comparingInt(SportsMatchWidget::priority).thenComparingInt(SportsMatchWidget::rankOrder).thenComparingInt(SportsMatchWidget::provider));
    int ranks=0,active=0;Set<String> activeKeys=new HashSet<>();
    for(SmartRadar.State s:states){if(rank(s))ranks++;else if(!"IDLE".equals(s.mode)){active++;activeKeys.add(stableKey(s));}}
    boolean fresh=RadarSurface.fresh(c)&&DirectRadarNotifier.fresh(c);
    RemoteViews v=new RemoteViews(c.getPackageName(),R.layout.sports_widget_adaptive);
-   String label="SB RADAR · "+ranks+" TOP"+(active>0?" · "+active+" active":"")+(!fresh?" · SINCRONIZARE":"");
+   String label="SB RADAR · "+(active>0?active+" active · ":"")+ranks+" în Top 3"+(!fresh?" · DATE VECHI":"");
    v.setTextViewText(R.id.adaptive_header,label);
    v.setOnClickPendingIntent(R.id.adaptive_header,RadarSurface.open(c,"top3",""));
    if(android.os.Build.VERSION.SDK_INT>=31){
