@@ -143,18 +143,15 @@ object SportsNativeHome {
     val token=MainActivity.token(activity)
     val page by activity.routeRequest.collectAsState()
     var direction by remember{mutableIntStateOf(1)}
-    var pulsParent by remember{mutableStateOf("monitor")}
     var directParent by remember{mutableStateOf("top3")}
     fun go(target:String,back:Boolean=false){
-        if(target==page||!(target in listOf("monitor","top3","extrem","direct-nesine","direct-elitbet","direct-extrem-nesine","direct-extrem-elitbet","intelligence","system")||target.startsWith("direct-match:")||target.startsWith("sb-match:")||target in listOf("inventory-nesine","inventory-elitbet")))return
+        if(target==page||!(target in listOf("monitor","top3","extrem","direct-nesine","direct-elitbet","direct-extrem-nesine","direct-extrem-elitbet","system")||target.startsWith("direct-match:")||target.startsWith("sb-match:")||target in listOf("inventory-nesine","inventory-elitbet")))return
         if((target.startsWith("direct-match:")||target.startsWith("sb-match:"))&&!back&&!page.contains(":"))directParent=page
         direction=if(back)-1 else 1
-        if(target=="puls"&&!back)pulsParent=page
         activity.routeRequest.value=target
     }
     fun back(){
         if(page.startsWith("direct-match:")||page.startsWith("sb-match:"))go(directParent,true)
-        else if(page=="puls"&&pulsParent!="monitor")go(pulsParent,true)
         else if(page!="monitor")go("monitor",true)
         else activity.moveTaskToBack(true)
     }
@@ -181,7 +178,6 @@ object SportsNativeHome {
             when(page.substringBefore(":")){
                 "top3","extrem"->SportsSection(activity,token,page,{back()},{openRoute(it)},directNavigate={go(it)})
                 "sb-match"->{val parts=page.split(":");NativeSports.MatchPage(activity,parts.getOrNull(1).orEmpty(),parts.getOrNull(2).orEmpty(),{back()})}
-                "intelligence"->PersonalIntelligencePage(activity,token,{back()})
                 "system"->PersonalSystemPage(activity,token,{back()})
                 "inventory-nesine"->ProviderInventoryPage(activity,token,"Nesine",{back()})
                 "inventory-elitbet"->ProviderInventoryPage(activity,token,"ElitBet",{back()})
@@ -210,7 +206,7 @@ object SportsNativeHome {
     LaunchedEffect(Unit){RadarSurface.setEnabled(activity,false)}
     // Retired editorial services may remain in older server health payloads.
     // Use the same filtered list for cards, indicators and warning counts.
-    val labels=mapOf("direct_nesine" to "Nesine · date", "direct_elitbet" to "ElitBet · date", "direct_nesine_push" to "Nesine · flux rapid", "direct_elitbet_push" to "ElitBet · flux rapid", "direct_nesine_mobile" to "Nesine · telefon", "direct_elitbet_mobile" to "ElitBet · telefon", "direct_delivery" to "Notificări externe", "direct_frame_audit" to "Audit cote intermediare", "direct_latency" to "Viteza colectării", "direct_market_clear" to "Piețe suspendate", "direct_provider_inventory" to "Inventar local", "direct_feeds" to "Fluxuri externe", "sneak_intelligence" to "Analiză inteligentă")
+    val labels=mapOf("direct_nesine" to "Nesine · date", "direct_elitbet" to "ElitBet · date", "direct_nesine_push" to "Nesine · flux rapid", "direct_elitbet_push" to "ElitBet · flux rapid", "direct_nesine_mobile" to "Nesine · telefon", "direct_elitbet_mobile" to "ElitBet · telefon", "direct_delivery" to "Notificări externe", "direct_frame_audit" to "Audit cote intermediare", "direct_latency" to "Viteza colectării", "direct_market_clear" to "Piețe suspendate", "direct_provider_inventory" to "Inventar local", "direct_feeds" to "Fluxuri externe", "direct_provider_detector" to "Detector local")
     val pulseFresh=directPulse!=null&&!directPulse!!.optBoolean("stale",true)&&millis(directPulse!!.txt("generated_utc"))>0&&System.currentTimeMillis()-millis(directPulse!!.txt("generated_utc")) in -5000L..180000L
     val directHealth=directPulse?.optJSONArray("components")?.objs().orEmpty().filter{it.txt("component") in labels}.map{r->JSONObject(r.toString()).put("key",r.txt("component")).put("label",labels[r.txt("component")]).apply{if(!pulseFresh)put("status","stale")}}
     val hItems=(directHealth+health?.optJSONArray("items")?.objs().orEmpty()).distinctBy{it.txt("key")}.filterNot { item ->
@@ -296,7 +292,6 @@ object SportsNativeHome {
                     HomeTopBlock("Superbet",sbRanks?.optJSONArray("rows")?.objs().orEmpty(),sbRanks,token,{open("top3")},{navigate(eventLink(it))})
                     listOf("Nesine","ElitBet").forEach{provider->val source=directRoot?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)};HomeTopBlock(provider,source?.optJSONArray("top3")?.objs().orEmpty(),if(directError)null else directRoot,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
                     ProviderInventorySummary(if(directError)null else directRoot?.optJSONObject("provider_inventory")){provider->selectPage("inventory-"+provider.lowercase(Locale.ROOT))}
-                    DirectSneakPeek(directRoot,directError,navigate,selectPage)
                 }
     }
 }
@@ -364,18 +359,6 @@ private fun transportBadge(root:JSONObject?,provider:String,now:Long):TransportB
         if(rows.isNotEmpty()&&root!=null)Text("← prima cotă observată",fontSize=9.sp,color=Soft)
     }
 }
-@Composable private fun PersonalIntelligencePage(activity:MainActivity,token:String,back:()->Unit){
-    var root by remember{mutableStateOf<JSONObject?>(null)};var failed by remember{mutableStateOf(false)};var revision by remember{mutableIntStateOf(0)}
-    LaunchedEffect(token,revision){activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){try{root=read("/v1/direct/pipeline",token,DIRECT_BASE);failed=false}catch(e:CancellationException){throw e}catch(_:Exception){failed=true};kotlinx.coroutines.delay(60000)}}}
-    Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(12.dp)){
-        SectionBar("INTELLIGENCE",back,{revision++},Green)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
-            Text("Studiu observațional",fontSize=22.sp,fontWeight=FontWeight.Bold,color=White)
-            Text("Comparații descriptive · fără semnale predictive validate.",fontSize=12.sp,color=Soft)
-            SneakResearchLab(root?.optJSONObject("research"),failed,true)
-        }
-    }
-}
 @Composable private fun PersonalSystemPage(activity:MainActivity,token:String,back:()->Unit){
     var pulse by remember{mutableStateOf<JSONObject?>(null)};var health by remember{mutableStateOf<JSONObject?>(null)};var failed by remember{mutableStateOf(false)};var revision by remember{mutableIntStateOf(0)}
     LaunchedEffect(token,revision){activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){while(true){
@@ -383,7 +366,7 @@ private fun transportBadge(root:JSONObject?,provider:String,now:Long):TransportB
         try{health=read("/api/mobile/cutremur-health",token)}catch(e:CancellationException){throw e}catch(_:Exception){health=null}
         kotlinx.coroutines.delay(60000)
     }}}
-    val labels=mapOf("direct_provider_inventory" to "Inventar independent","direct_feeds" to "Fluxuri directe","direct_nesine_push" to "Nesine · WS","direct_elitbet_push" to "ElitBet · SSE","direct_nesine" to "Nesine · REST","direct_elitbet" to "ElitBet · REST","direct_frame_audit" to "Audit cote","direct_latency" to "Latență","direct_delivery" to "Notificări REST","direct_push_info" to "Notificări PUSH","direct_market_clear" to "Suspendări","direct_nesine_mobile" to "Nesine · Android","direct_elitbet_mobile" to "ElitBet · Android","sneak_intelligence" to "Intelligence")
+    val labels=mapOf("direct_provider_inventory" to "Inventar independent","direct_feeds" to "Fluxuri directe","direct_nesine_push" to "Nesine · WS","direct_elitbet_push" to "ElitBet · SSE","direct_nesine" to "Nesine · REST","direct_elitbet" to "ElitBet · REST","direct_frame_audit" to "Audit cote","direct_latency" to "Latență","direct_delivery" to "Notificări REST","direct_push_info" to "Notificări PUSH","direct_market_clear" to "Suspendări","direct_nesine_mobile" to "Nesine · Android","direct_elitbet_mobile" to "ElitBet · Android","direct_provider_detector" to "Detector local")
     val fresh=pulse!=null&&!pulse!!.optBoolean("stale",true)&&System.currentTimeMillis()-millis(pulse!!.txt("generated_utc")) in -5000L..180000L
     val items=(pulse?.optJSONArray("components")?.objs().orEmpty().filter{it.txt("component") in labels}.map{r->JSONObject(r.toString()).put("key",r.txt("component")).put("label",labels[r.txt("component")]).apply{if(!fresh)put("status","stale")}}+health?.optJSONArray("items")?.objs().orEmpty().filter{r->r.txt("key") in listOf("sse","prematch","db","detector","cutremur","feed_guardian","origin_shield","integrity","notifications")}).distinctBy{it.txt("key")}
     Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(12.dp)){
@@ -404,7 +387,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
 @Composable private fun ProviderInventorySummary(inv:JSONObject?,open:(String)->Unit){
     PanelCard{
         SectionTitle("Inventar independent","REST · 48h")
-        Text("Serii locale separate de identitățile comune și de detecțiile oficiale.",fontSize=10.sp,color=Soft)
+        Text("Cote proprii fiecărui operator · observații REST locale.",fontSize=10.sp,color=Soft)
         listOf("Nesine","ElitBet").forEach{provider->
             val row=inv?.optJSONArray("sources")?.objs()?.singleOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)}
             val fresh=inventorySourceFresh(inv,row)
@@ -413,7 +396,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     Text(provider,fontSize=14.sp,fontWeight=FontWeight.Bold,color=providerColor(provider))
                     if(fresh&&row!=null){
-                        Text(row.optInt("cross_linked").toString()+" asociate cu Superbet · "+row.optInt("time_verified")+" ore verificate",fontSize=10.sp,color=Soft)
+                        Text(row.optInt("time_verified").toString()+" ore de start verificate",fontSize=10.sp,color=Soft)
                         Text(if(row.txt("scope")=="ROTATING_BATCH")"Ultimul lot rotativ" else "Catalog complet · "+row.optInt("enumerated")+"/"+row.optInt("reported"),fontSize=9.sp,color=Soft)
                     }else Text("Inventar neconfirmat sau expirat",fontSize=10.sp,color=Gold)
                 }
@@ -436,7 +419,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
-                try{val root=read("/v1/direct/pipeline?local_inventory=1",token,DIRECT_BASE);inv=root.optJSONObject("provider_inventory");error=if(inv==null)"Inventar indisponibil" else ""}
+                try{val root=read("/v1/direct/inventory",token,DIRECT_BASE);inv=root.optJSONObject("provider_inventory");error=if(inv==null)"Inventar indisponibil" else ""}
                 catch(e:CancellationException){throw e}catch(_:Exception){inv=null;error="Inventar indisponibil · verifică conexiunea"}
                 kotlinx.coroutines.delay(60000)
             }
@@ -452,7 +435,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
     }.distinctBy{it.txt("event_id")+"|"+it.txt("market_id")+"|"+it.txt("kickoff_raw")} else emptyList()
     val shown=all.filter{r->
         val matches=query.isBlank()||(r.txt("home")+" "+r.txt("away")).contains(query.trim(),ignoreCase=true)
-        matches&&when(filter){"Asociate"->r.optLong("sb_event_id",0L)>0L;"Neasociate"->r.optLong("sb_event_id",0L)<=0L;else->true}
+        matches&&when(filter){"Oră validată"->r.txt("time_proof") in listOf("PROVIDER_EPOCH","CROSS_MATCHED_UTC");"Oră provizorie"->r.txt("time_proof")=="PROVIDER_LOCAL_TIME_UNVERIFIED";else->true}
     }.sortedWith(compareBy<JSONObject>{it.optLong("candidate_utc_ms",Long.MAX_VALUE)}.thenBy{it.txt("home")}.thenBy{it.txt("event_id")})
     Column(Modifier.fillMaxSize().background(SportsVisual.backdrop(providerBackground(provider))).padding(horizontal=11.dp,vertical=8.dp)){
         SectionBar("INVENTAR · "+provider,back,{revision++},accent)
@@ -462,7 +445,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
                     Text("Observații REST locale",fontSize=18.sp,fontWeight=FontWeight.Bold,color=White)
                     if(fresh&&summary!=null){
                         Text(summary.optInt("local_valid").toString()+"/"+summary.optInt("in_window")+" serii valide",fontSize=24.sp,fontWeight=FontWeight.Bold,color=Green)
-                        Text(summary.optInt("cross_linked").toString()+" asocieri Superbet · "+summary.optInt("time_verified")+" ore verificate",fontSize=12.sp,color=Soft)
+                        Text(summary.optInt("time_verified").toString()+" ore de start verificate",fontSize=12.sp,color=Soft)
                         Text(if(summary.txt("scope")=="ROTATING_BATCH")"Lot rotativ · nu reprezintă întreaga ofertă ElitBet" else "Catalog complet · "+summary.optInt("enumerated")+"/"+summary.optInt("reported")+" evenimente citite",fontSize=11.sp,color=Soft)
                         Text("Reconfirmat: "+directTime(summary.optLong("observed_ms")),fontSize=10.sp,color=Soft)
                     }else Text(error.ifBlank{if(inv==null)"Se încarcă inventarul…" else "Date neconfirmate sau expirate"},fontSize=12.sp,color=Gold)
@@ -470,7 +453,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
                 }
             }
             if(fresh){
-                item{Segments(listOf("Toate","Asociate","Neasociate"),filter){filter=it}}
+                item{Segments(listOf("Toate","Oră validată","Oră provizorie"),filter){filter=it}}
                 item{OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Caută echipă")})}
                 item{Text(shown.size.toString()+" observații disponibile",fontSize=11.sp,color=Soft)}
                 items(shown,key={it.txt("event_id")+"|"+it.txt("market_id")+"|"+it.txt("kickoff_raw")}){r->ProviderInventoryRow(r,provider)}
@@ -481,11 +464,10 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
 }
 @Composable private fun ProviderInventoryRow(r:JSONObject,provider:String){
     val verified=r.txt("time_proof") in listOf("PROVIDER_EPOCH","CROSS_MATCHED_UTC")
-    val linked=r.optLong("sb_event_id",0L)>0L
     PanelCard{
         Row(verticalAlignment=Alignment.CenterVertically){
             Text(r.txt("home")+" – "+r.txt("away"),fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=White,modifier=Modifier.weight(1f))
-            Text(if(linked)"Asociat" else "Local",fontSize=10.sp,color=if(linked)Green else Soft)
+            Text("REST local",fontSize=10.sp,color=Soft)
         }
         Text(if(verified)directTime(r.optLong("candidate_utc_ms")) else r.txt("kickoff_raw").replace("T"," ")+" · fus orar neconfirmat",fontSize=11.sp,color=if(verified)Soft else Gold)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){(0..2).forEach{k->

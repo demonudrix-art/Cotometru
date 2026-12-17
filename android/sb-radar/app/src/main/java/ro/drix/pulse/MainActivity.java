@@ -50,10 +50,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
  private FrameLayout content;
  private LinearLayout tabs;
  private androidx.compose.ui.platform.ComposeView nativeHome;
- private final TextView[] tabViews=new TextView[4];
- private final String[] routes={"monitor","extrem","intelligence","system"};
- private final String[] labels={"Radar","Extrem","Intelligence","System Pulse"};
- private final ImageView[] tabIcons=new ImageView[4];
+ private final TextView[] tabViews=new TextView[3];
+ private final String[] routes={"monitor","extrem","system"};
+ private final String[] labels={"Radar","Extrem","System Pulse"};
+ private final ImageView[] tabIcons=new ImageView[3];
  private FrameLayout navFrame;
  private View navIndicator;
  private String selected="",pairCode="";
@@ -156,7 +156,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   if(section==null||tabs==null)return;String group=section;
   if(section.startsWith("sb-match:")||section.startsWith("direct-match:"))return;
   if(section.startsWith("direct-extrem")||"extrem".equals(section))group="extrem";
-  else if(section.startsWith("direct-")||"top3".equals(section))group="monitor";
+  else if(section.startsWith("direct-")||section.startsWith("inventory-")||"top3".equals(section))group="monitor";
   if(group.equals(selected))return;selected=group;
   for(int i=0;i<routes.length;i++){boolean on=routes[i].equals(group);int tint=on?0xff7be5b9:0xff9aaabd;tabViews[i].setTextColor(tint);tabIcons[i].setImageDrawable(new NavGlyph(i,tint));tabs.getChildAt(i).setSelected(on);}positionIndicator(true);
  }
@@ -174,7 +174,6 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);p.setColor(tint);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
    if(type==0){c.drawCircle(12,12,9,p);c.drawCircle(12,12,5,p);c.drawLine(12,12,19,5,p);p.setStyle(android.graphics.Paint.Style.FILL);c.drawCircle(12,12,1.6f,p);}
    else if(type==1){android.graphics.Path q=new android.graphics.Path();q.moveTo(2,12);q.lineTo(7,12);q.lineTo(10,4);q.lineTo(14,20);q.lineTo(17,12);q.lineTo(22,12);c.drawPath(q,p);}
-   else if(type==2){c.drawLine(4,20,4,4,p);c.drawLine(4,20,21,20,p);c.drawLine(8,16,8,11,p);c.drawLine(13,16,13,7,p);c.drawLine(18,16,18,4,p);}
    else{android.graphics.Path q=new android.graphics.Path();q.moveTo(12,3);q.lineTo(20,6);q.lineTo(20,12);q.quadTo(20,18,12,22);q.quadTo(4,18,4,12);q.lineTo(4,6);q.close();c.drawPath(q,p);c.drawLine(8,12,11,15,p);c.drawLine(11,15,16,9,p);}
    c.restore();
   }
