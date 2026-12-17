@@ -63,7 +63,7 @@ final class DirectRadarNotifier {
    long at=root.optLong("now_ms");if(!root.optBoolean("ok")||!SmartRadar.recent(at,120000L))return false;
    JSONArray sources=root.optJSONArray("sources");if(sources==null)return false;
    p(c).edit().putString("root",root.toString()).putLong("at",at).apply();
-   notifyHits(c,sources);SportsMatchWidget.refresh(c);flushReceipts(c,token);heartbeat(c,token,sources,at);return true;
+   notifyPushObservations(c,root.optJSONArray("push_observations"));notifyHits(c,sources);SportsMatchWidget.refresh(c);flushReceipts(c,token);heartbeat(c,token,sources,at);return true;
   }catch(Exception e){android.util.Log.w("SB_DirectRadar","REST pipeline temporarily unavailable");return false;}
  }
 
@@ -92,6 +92,33 @@ final class DirectRadarNotifier {
    if(!entry.getKey().startsWith("ack_")||!(entry.getValue() instanceof String))continue;
    if(attempted++>=8)break;
    try{JSONObject data=new JSONObject((String)entry.getValue());if(System.currentTimeMillis()-data.optLong("posted_ms")>604800000L||sendReceipt(token,data))pref.edit().remove(entry.getKey()).apply();}catch(JSONException ignored){}
+  }
+ }
+ private static void notifyPushObservations(Context c,JSONArray rows){
+  if(rows==null)return;
+  NotificationManager nm=c.getSystemService(NotificationManager.class);
+  if(nm==null||!nm.areNotificationsEnabled()||(Build.VERSION.SDK_INT>=33&&c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED))return;
+  SharedPreferences pref=p(c);
+  for(int i=0;i<rows.length();i++){
+   JSONObject r=rows.optJSONObject(i);if(r==null)continue;
+   String src=text(r,"source"),event=text(r,"event_id"),fixture=text(r,"fixture"),evidence=text(r,"evidence");
+   long sb=r.optLong("sb_event_id"),ko=r.optLong("kickoff_ms"),received=r.optLong("received_ms"),expires=r.optLong("expires_ms"),now=System.currentTimeMillis();
+   if(!sourceOK(src)||!event.matches("[0-9]{1,16}")||sb<=0||fixture.isEmpty()||fixture.length()>240||!"PUSH_UNCONFIRMED_OBSERVATION".equals(text(r,"status"))||!r.optBoolean("informational_only")||!r.has("alert_eligible")||r.optBoolean("alert_eligible")||!Arrays.asList("LIVE_JOURNAL","WS_FULL_SNAPSHOT","WS_TIMESTAMP_PREFIX","SSE_FRAME_PREFIX").contains(evidence))continue;
+   if(received<=0||received>now||now>=expires||expires>ko||expires-received>180000L)continue;
+   String key="push_info_"+src+"|"+sb+"|"+ko,channel="sb_direct_push_info_"+src.toLowerCase(Locale.ROOT);
+   if(pref.getBoolean(key,false))continue;
+   if(nm.getNotificationChannel(channel)==null){
+    NotificationChannel ch=new NotificationChannel(channel,"Observații PUSH · "+name(src),NotificationManager.IMPORTANCE_DEFAULT);
+    ch.enableVibration(true);ch.setVibrationPattern(new long[]{0,180,120,180});ch.setSound(null,null);nm.createNotificationChannel(ch);
+   }
+   NotificationChannel actual=nm.getNotificationChannel(channel);if(actual==null||actual.getImportance()==NotificationManager.IMPORTANCE_NONE)continue;
+   String body=fixture+" · 1X2 observat prin PUSH, neconfirmat REST la momentul capturii. Doar informativ.";
+   Notification note=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("EXTREM PUSH · NECONFIRMAT · "+name(src)).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(open(c,src,false,event,ko)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(expires-now).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+   try{
+    nm.notify("sb_direct_push_info_v1:"+src+":"+sb+":"+ko,1,note);
+    JSONObject receipt=new JSONObject().put("kind","push_info_posted").put("source",src).put("event_id",event).put("sb_event_id",sb).put("kickoff_ms",ko).put("received_ms",received).put("posted_ms",System.currentTimeMillis());
+    pref.edit().putBoolean(key,true).putString("ack_"+key,receipt.toString()).commit();
+   }catch(SecurityException|JSONException ignored){}
   }
  }
  private static void notifyHits(Context c,JSONArray sources){
