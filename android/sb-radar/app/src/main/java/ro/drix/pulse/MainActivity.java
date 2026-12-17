@@ -53,7 +53,9 @@ public class MainActivity extends androidx.activity.ComponentActivity {
  private final TextView[] tabViews=new TextView[4];
  private final String[] routes={"monitor","extrem","intelligence","system"};
  private final String[] labels={"Radar","Extrem","Intelligence","System Pulse"};
- private final String[] symbols={"◉","〽","≋","◇"};
+ private final ImageView[] tabIcons=new ImageView[4];
+ private FrameLayout navFrame;
+ private View navIndicator;
  private String selected="",pairCode="";
  private long pairExpires=0;
  private boolean authorized=false,busy=false,claimed=false;
@@ -74,13 +76,20 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff0b1018);
   content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1f));
-  tabs=new LinearLayout(this);tabs.setGravity(Gravity.CENTER);tabs.setPadding(dp(6),dp(4),dp(6),dp(4));tabs.setBackgroundColor(0xff111a26);
+  tabs=new LinearLayout(this);tabs.setGravity(Gravity.CENTER);tabs.setPadding(dp(6),0,dp(6),0);tabs.setBackgroundColor(0xff111a26);
+  navFrame=new FrameLayout(this);navFrame.setBackgroundColor(0xff111a26);
+  navFrame.addView(tabs,new FrameLayout.LayoutParams(-1,-1));
+  navIndicator=new View(this);android.graphics.drawable.GradientDrawable pill=new android.graphics.drawable.GradientDrawable();pill.setColor(0xff7be5b9);pill.setCornerRadius(dp(3));navIndicator.setBackground(pill);
+  FrameLayout.LayoutParams marker=new FrameLayout.LayoutParams(dp(26),dp(3),Gravity.TOP|Gravity.LEFT);navFrame.addView(navIndicator,marker);
   for(int i=0;i<routes.length;i++){
-   final int k=i;TextView v=new TextView(this);v.setText(symbols[i]+"\n"+labels[i]);v.setTextSize(11);v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setContentDescription(labels[i]);v.setClickable(true);v.setFocusable(true);
-   tabs.addView(v,new LinearLayout.LayoutParams(0,dp(58),1f));tabViews[i]=v;
-   v.setOnClickListener(x->{if(authorized){x.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);routeRequest.setValue(routes[k]);}});
+   final int k=i;LinearLayout cell=new LinearLayout(this);cell.setOrientation(LinearLayout.VERTICAL);cell.setGravity(Gravity.CENTER);cell.setContentDescription(labels[i]);cell.setClickable(true);cell.setFocusable(true);
+   ImageView iv=new ImageView(this);iv.setImageDrawable(new NavGlyph(i,0xff9aaabd));cell.addView(iv,new LinearLayout.LayoutParams(dp(23),dp(23)));tabIcons[i]=iv;
+   TextView v=new TextView(this);v.setText(labels[i]);v.setTextSize(10);v.setGravity(Gravity.CENTER);v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);v.setPadding(0,dp(4),0,0);cell.addView(v,new LinearLayout.LayoutParams(-1,-2));tabViews[i]=v;
+   tabs.addView(cell,new LinearLayout.LayoutParams(0,-1,1f));
+   cell.setOnClickListener(z->{if(authorized){z.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);routeRequest.setValue(routes[k]);}});
   }
-  root.addView(tabs,new LinearLayout.LayoutParams(-1,dp(66)));tabs.setVisibility(View.GONE);
+  navFrame.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,orr,obt)->{if(r-l!=orr-ol)positionIndicator(false);});
+  root.addView(navFrame,new LinearLayout.LayoutParams(-1,dp(58)));navFrame.setVisibility(View.GONE);
   setContentView(root);showAccess("Se conectează la SB Radar…",false);checkAccess(true);
  }
  private JSONObject access(String body)throws Exception{return new JSONObject(readHttp(ACCESS,token(this),body));}
@@ -111,7 +120,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   });
  }
  private void showAccess(String message,boolean pair){
-  if(authorized||!alive())return;tabs.setVisibility(View.GONE);content.removeAllViews();
+  if(authorized||!alive())return;navFrame.setVisibility(View.GONE);content.removeAllViews();
   LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);col.setPadding(dp(26),dp(28),dp(26),dp(28));
   TextView title=new TextView(this);title.setText("SB RADAR");title.setTextColor(Color.WHITE);title.setTextSize(30);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setGravity(Gravity.CENTER);col.addView(title);
   TextView status=new TextView(this);status.setText(message);status.setTextColor(0xffbac8d6);status.setTextSize(16);status.setGravity(Gravity.CENTER);status.setPadding(0,dp(16),0,dp(16));col.addView(status);
@@ -125,7 +134,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
  private void openAuthorized(){
   if(authorized||!alive())return;authorized=true;pairCode="";pairExpires=0;content.removeAllViews();
   routeRequest.setValue(intentRoute(getIntent()));nativeHome=SportsNativeHome.create(this,s->routeRequest.setValue(s),()->routeRequest.setValue("monitor"),routeRequest.getValue());
-  content.addView(nativeHome,new FrameLayout.LayoutParams(-1,-1));tabs.setVisibility(View.VISIBLE);reportSportsSection(routeRequest.getValue());
+  content.addView(nativeHome,new FrameLayout.LayoutParams(-1,-1));navFrame.setVisibility(View.VISIBLE);reportSportsSection(routeRequest.getValue());
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);
   startRadar();FirebaseBootstrap.onClaimReady(this);SystemPulse.heartbeat(this,appForeground);
  }
@@ -149,7 +158,29 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   if(section.startsWith("direct-extrem")||"extrem".equals(section))group="extrem";
   else if(section.startsWith("direct-")||"top3".equals(section))group="monitor";
   if(group.equals(selected))return;selected=group;
-  for(int i=0;i<routes.length;i++){boolean on=routes[i].equals(group);tabViews[i].setTextColor(on?0xff7be5b9:0xff9aaabd);tabViews[i].setBackgroundColor(on?0xff233a40:0xff111a26);tabViews[i].setSelected(on);}
+  for(int i=0;i<routes.length;i++){boolean on=routes[i].equals(group);int tint=on?0xff7be5b9:0xff9aaabd;tabViews[i].setTextColor(tint);tabIcons[i].setImageDrawable(new NavGlyph(i,tint));tabs.getChildAt(i).setSelected(on);}positionIndicator(true);
+ }
+ private void positionIndicator(boolean animate){
+  if(navFrame==null||navIndicator==null)return;
+  int i=java.util.Arrays.asList(routes).indexOf(selected);if(i<0)i=0;
+  View child=tabs.getChildAt(i);if(child==null||child.getWidth()==0)return;
+  float x=child.getLeft()+child.getWidth()/2f-dp(13);
+  navIndicator.animate().cancel();if(animate&&appForeground&&SportsMotion.enabled(this))navIndicator.animate().translationX(x).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();else navIndicator.setTranslationX(x);
+ }
+ private final class NavGlyph extends android.graphics.drawable.Drawable{
+  final int type,tint;final android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  NavGlyph(int type,int tint){this.type=type;this.tint=tint;}
+  @Override public void draw(android.graphics.Canvas c){
+   c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);p.setColor(tint);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+   if(type==0){c.drawCircle(12,12,9,p);c.drawCircle(12,12,5,p);c.drawLine(12,12,19,5,p);p.setStyle(android.graphics.Paint.Style.FILL);c.drawCircle(12,12,1.6f,p);}
+   else if(type==1){android.graphics.Path q=new android.graphics.Path();q.moveTo(2,12);q.lineTo(7,12);q.lineTo(10,4);q.lineTo(14,20);q.lineTo(17,12);q.lineTo(22,12);c.drawPath(q,p);}
+   else if(type==2){c.drawLine(4,20,4,4,p);c.drawLine(4,20,21,20,p);c.drawLine(8,16,8,11,p);c.drawLine(13,16,13,7,p);c.drawLine(18,16,18,4,p);}
+   else{android.graphics.Path q=new android.graphics.Path();q.moveTo(12,3);q.lineTo(20,6);q.lineTo(20,12);q.quadTo(20,18,12,22);q.quadTo(4,18,4,12);q.lineTo(4,6);q.close();c.drawPath(q,p);c.drawLine(8,12,11,15,p);c.drawLine(11,15,16,9,p);}
+   c.restore();
+  }
+  @Override public void setAlpha(int a){p.setAlpha(a);}
+  @Override public void setColorFilter(android.graphics.ColorFilter f){p.setColorFilter(f);}
+  @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
  }
  private String intentRoute(Intent intent){
   if(intent==null)return "monitor";Uri u=intent.getData();String section="",id="",view="live";

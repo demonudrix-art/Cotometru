@@ -410,6 +410,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     }
     Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(horizontal=14.dp)){
         SportsMatchBar(close){refresh++}
+        Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically){Text("Superbet · 1X2",fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color(0xFFFF626A))}
         if(error.isNotBlank())Text(error,color=Color(0xFFFFC38A),fontSize=12.sp)
         AnimatedContent(id,transitionSpec={(slideInHorizontally{it/5}+fadeIn()).togetherWith(slideOutHorizontally{-it/7}+fadeOut())},label="match slide",modifier=Modifier.weight(1f)){target->
             val d=detail?.takeIf{it.optJSONObject("match")?.str("event_id")==target}
