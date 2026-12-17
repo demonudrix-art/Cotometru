@@ -82,6 +82,7 @@ private suspend fun request(a: MainActivity, path: String): JSONObject = withCon
 }
 
 object NativeSports {
+    @Composable internal fun MatchPage(activity:MainActivity,id:String,view:String,back:()->Unit){MatchExperience(activity,id,listOf(id),back,{},view)}
     @JvmStatic fun createMatch(activity:MainActivity,id:String,deck:List<String>,close:Runnable,classic:Consumer<String>):ComposeView = createMatch(activity,id,deck,close,classic,"chart")
 
     @JvmStatic fun createMatch(activity:MainActivity,id:String,deck:List<String>,close:Runnable,classic:Consumer<String>,initialView:String):ComposeView =
@@ -205,7 +206,7 @@ private fun SportsScreen(a: MainActivity, initialId: String?, legacy: (String?) 
                 val d=detail?.takeIf{it.optJSONObject("match")?.str("event_id")==target}
                 key(target) {
                     LazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=10.dp)) {
-                        if(d==null) item { Loading(error,{refresh++});TextButton(onClick={legacy(target)}){Text("Deschide fișa completă")} }
+                        if(d==null) item { Loading(error,{refresh++}) }
                         else {
                             item {
                                 MatchHero(d, {step(it)})
@@ -214,7 +215,7 @@ private fun SportsScreen(a: MainActivity, initialId: String?, legacy: (String?) 
                                     TextButton(enabled=deck.indexOf(target)>=0 && deck.indexOf(target)<deck.lastIndex,onClick={step(1)}){Text("Următor ›")}
                                 }
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                    listOf("Rezumat","Cote","Știri").forEachIndexed { index,label ->
+                                    listOf("Rezumat","Cote","Cronologie").forEachIndexed { index,label ->
                                         FilterChip(selected=page==index,onClick={page=index},label={Text(label)},modifier=Modifier.weight(1f))
                                     }
                                 }
@@ -223,10 +224,10 @@ private fun SportsScreen(a: MainActivity, initialId: String?, legacy: (String?) 
                                 when(page) {
                                     0 -> Summary(d)
                                     1 -> HistoryChart(d)
-                                    2 -> Text("Știrile complete sunt disponibile în fișa clasică.",color=Muted)
+                                    2 -> MatchTimeline(d,null)
                                 }
                             }
-                            item { OutlinedButton(onClick={legacy(target)},modifier=Modifier.fillMaxWidth()) { Text("Fișa completă · știri, timeline, replay") } }
+                            
                         }
                     }
                 }
@@ -306,74 +307,14 @@ private fun safeColor(v:String,fallback:Color):Color {
     }
 }
 @Composable private fun Summary(d:JSONObject){
+    val match=d.optJSONObject("match");val base=d.optJSONObject("baseline");val hit=d.optJSONObject("detection")
     Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Text("Obiective sportive",fontSize=18.sp,fontWeight=FontWeight.Bold)
-        val sides=d.optJSONObject("objectives")?.optJSONArray("sides")?.objects().orEmpty()
-        if(sides.isEmpty())Text("Context sportiv necercetat.",color=Muted)
-        sides.forEach{ s ->Text(s.str("club")+" · "+s.str("label"),fontWeight=FontWeight.SemiBold);Text(s.str("summary"),fontSize=13.sp,color=Muted)}
-        Text("Capturi disponibile: "+(d.optJSONArray("snapshots")?.length()?:0),color=Muted,fontSize=12.sp)
+        Text("Prima cotă observată",fontSize=16.sp,fontWeight=FontWeight.Bold)
+        if(base!=null){OddsRow(listOf("p1","px","p2").map{base.optDouble(it)});Text("Captură · "+date(base.str("captured_utc")),fontSize=11.sp,color=Muted)}else Text("Referință indisponibilă",color=Muted,fontSize=12.sp)
+        if(hit!=null&&hit.str("captured_utc").isNotBlank()){Text("Detecție documentată",fontWeight=FontWeight.SemiBold,color=Mint);Text(date(hit.str("captured_utc")),fontSize=12.sp,color=Muted)}
+        Text("Capturi de cote: "+matchQuotes(d).size,fontSize=12.sp,color=Muted)
     }
 }
-
-@Composable private fun EditorialSource(url:String,label:String="Sursa originală"){
-    val context=LocalContext.current
-    if(url.startsWith("https://"))TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}}){Text(label,fontSize=11.sp)}
-}
-@Composable private fun MatchEditorial(d:JSONObject){
-    val header=d.optJSONObject("header")
-    val ed=header?.optJSONObject("editorial")
-    val lineup=ed?.optJSONObject("lineups")
-    val comparison=ed?.optJSONObject("comparison")
-    val rotation=ed?.optJSONObject("rotation")
-    val match=d.optJSONObject("match")
-    val names=match?.str("fixture").orEmpty().split("·")
-    fun club(side:String)=header?.optJSONObject(side)?.str("name")?.takeIf{it.isNotBlank()}?:names.getOrNull(if(side=="home")0 else 1)?.trim().orEmpty().ifBlank{if(side=="home")"Gazde" else "Oaspeți"}
-    HorizontalDivider(color=Color.White.copy(alpha=.1f))
-    Text("Componențe și H2H",fontWeight=FontWeight.Bold,fontSize=18.sp)
-    val evidence=lineup?.str("evidence").orEmpty()
-    val verified=evidence in listOf("XI_REPORTED","XI_CONFIRMED")
-    listOf("home","away").forEach{side->
-        val team=lineup?.optJSONObject(side)
-        val players=team?.optJSONArray("starting_xi")?.strings().orEmpty()
-        Text(club(side),fontWeight=FontWeight.SemiBold)
-        if(verified&&players.size==11&&players.map{it.trim().lowercase()}.distinct().size==11){
-            Text((if(evidence=="XI_CONFIRMED")"XI confirmat" else "XI raportat de sursă")+" · "+team?.str("formation").orEmpty().ifBlank{"sistem nespecificat"},color=Mint,fontSize=12.sp)
-            Text(players.joinToString(" · "),fontSize=13.sp)
-            val checked=team?.str("checked_utc").orEmpty().ifBlank{lineup?.str("checked_utc").orEmpty()}
-            Text(if(checked.isBlank())"Ora verificării XI indisponibilă" else "Verificat: "+date(checked),fontSize=11.sp,color=Muted)
-            listOf("reserves" to "Rezerve","absent" to "Absenți").forEach{(field,label)->
-                val values=team?.optJSONArray(field)?.strings()
-                Text(label+": "+(values?.joinToString(" · ")?.ifBlank{"niciunul raportat"}?:"date indisponibile"),color=Muted,fontSize=12.sp)
-            }
-        }else Text("XI verificat indisponibil.",color=Muted,fontSize=12.sp)
-        val rows=comparison?.optJSONArray(side)?.objects().orEmpty().filter{
-            it.str("date").isNotBlank()&&it.str("opponent").isNotBlank()&&it.str("competition").isNotBlank()&&it.str("source_url").startsWith("https://")&&it.optInt("changed",-1) in 0..11
-        }.take(3)
-        Text("Comparație: "+rows.size+" din 3 partide competitive",fontWeight=FontWeight.SemiBold,fontSize=12.sp)
-        rows.forEach{row->
-            Text(row.str("date")+" · "+row.str("opponent")+" · "+row.str("competition")+" · "+row.optInt("changed")+" schimbări",fontSize=12.sp)
-            EditorialSource(row.str("source_url"),"Foaia de referință")
-        }
-        if(rows.isEmpty()){
-            val last=rotation?.optJSONObject(side)
-            val changed=last?.optInt("changed",-1)?:-1
-            if(changed in 0..11)Text("Ultima partidă competitivă: "+changed+" schimbări · "+last?.str("comparison_date").orEmpty(),fontSize=12.sp,color=Muted)
-        }
-    }
-    lineup?.optJSONArray("source_urls")?.strings().orEmpty().distinct().forEach{EditorialSource(it,"Sursa XI")}
-    rotation?.optJSONArray("source_urls")?.strings().orEmpty().distinct().take(6).forEach{EditorialSource(it,"Sursa comparației")}
-    Text("Întâlniri directe (H2H)",fontWeight=FontWeight.Bold,fontSize=15.sp)
-    val h2h=ed?.optJSONArray("h2h")?.objects().orEmpty().filter{
-        listOf("date","competition","home","away","score").all{k->it.str(k).isNotBlank()}&&it.str("source_url").startsWith("https://")
-    }
-    if(h2h.isEmpty())Text("H2H verificat și structurat indisponibil.",color=Muted,fontSize=12.sp)
-    h2h.forEach{row->
-        Text(row.str("date")+" · "+row.str("competition"),fontSize=11.sp,color=Muted)
-        Text(row.str("home")+" "+row.str("score")+" "+row.str("away"),fontSize=13.sp)
-        EditorialSource(row.str("source_url"))
-    }
-}
-
 @Composable private fun HistoryChart(d:JSONObject){
     val snaps=d.optJSONArray("snapshots")?.objects().orEmpty()
     val valid=snaps.mapNotNull { row ->
@@ -434,11 +375,9 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
 @Composable private fun MatchExperience(a:MainActivity,initial:String,deck:List<String>,close:()->Unit,classic:(String)->Unit,initialView:String){
     var id by remember{mutableStateOf(initial)}
     var detail by remember{mutableStateOf<JSONObject?>(null)}
-    var news by remember{mutableStateOf<JSONObject?>(null)}
     var error by remember{mutableStateOf("")}
-    var newsError by remember{mutableStateOf(false)}
     var refresh by remember{mutableIntStateOf(0)}
-    var tab by remember{mutableIntStateOf(when(initialView){"chart"->1;"news"->2;"replay"->4;else->0})}
+    var tab by remember{mutableIntStateOf(when(initialView){"chart"->1;"timeline"->3;"replay"->4;else->0})}
     var following by remember{mutableStateOf(SportsLive.isFollowing(a,id))}
     val cache=remember{linkedMapOf<String,Pair<Long,JSONObject>>()}
     val haptic=LocalHapticFeedback.current
@@ -446,7 +385,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
         if(next==id)return
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         id=next;detail=cache[next]?.takeIf{System.currentTimeMillis()-it.first<30000}?.second
-        news=null;newsError=false;error="";following=SportsLive.isFollowing(a,next)
+        error="";following=SportsLive.isFollowing(a,next)
     }
     fun step(delta:Int){deck.getOrNull(deck.indexOf(id)+delta)?.let{choose(it)}}
     BackHandler{close()}
@@ -469,14 +408,6 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
             }
         }
     }
-    LaunchedEffect(id,refresh,tab){
-        if(tab!=2)return@LaunchedEffect
-        val target=id
-        try{
-            val d=request(a,"/api/breaking-news?event_id="+target)
-            if(id==target){news=d;newsError=false}
-        }catch(e:CancellationException){throw e}catch(_:Exception){newsError=true}
-    }
     Column(Modifier.fillMaxSize().background(SportsVisual.backdrop()).padding(horizontal=14.dp)){
         SportsMatchBar(close){refresh++}
         if(error.isNotBlank())Text(error,color=Color(0xFFFFC38A),fontSize=12.sp)
@@ -485,7 +416,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
             if(d==null){
                 Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
                     Loading(error,{refresh++})
-                    OutlinedButton(onClick={classic(target)},modifier=Modifier.fillMaxWidth()){Text("Fișa clasică")}
+
                 }
             }else{
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom=14.dp),verticalArrangement=Arrangement.spacedBy(11.dp)){
@@ -495,24 +426,23 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                         Text("${deck.indexOf(target)+1} / ${deck.size}",fontSize=12.sp,color=Muted)
                         TextButton(enabled=deck.indexOf(target)<deck.lastIndex,onClick={step(1)}){Text("Următor ›")}
                     }
-                    val mainTabs=listOf("Rezumat","Cote","Evenimente","Echipe")
-                    val mainTab=when(tab){1,4->"Cote";2,3->"Evenimente";5->"Echipe";else->"Rezumat"}
-                    SportsSegments(mainTabs,mainTab){tab=when(it){"Cote"->1;"Evenimente"->2;"Echipe"->5;else->0}}
+                    val mainTabs=listOf("Rezumat","Cote","Cronologie")
+                    val mainTab=when(tab){1,4->"Cote";3->"Cronologie";else->"Rezumat"}
+                    SportsSegments(mainTabs,mainTab){tab=when(it){"Cote"->1;"Cronologie"->3;else->0}}
                     if(mainTab=="Cote")SportsSegments(listOf("Grafic","Replay"),if(tab==4)"Replay" else "Grafic"){tab=if(it=="Replay")4 else 1}
-                    if(mainTab=="Evenimente")SportsSegments(listOf("Știri","Timeline"),if(tab==3)"Timeline" else "Știri"){tab=if(it=="Timeline")3 else 2}
+
                     AnimatedContent(tab,transitionSpec={(fadeIn()+slideInHorizontally{if(targetState>initialState)it/10 else -it/10}).togetherWith(fadeOut()+slideOutHorizontally{if(targetState>initialState)-it/10 else it/10})},label="match tabs"){selectedTab->
                         Column(Modifier.fillMaxWidth()){
                             when(selectedTab){
                                 0->Column(verticalArrangement=Arrangement.spacedBy(10.dp)){MatchMarket(d);Summary(d)}
-                                1->InteractiveHistory(d,news,false)
-                                2->EditorialNews(news,newsError)
-                                3->MatchTimeline(d,news)
-                                4->key("replay",target){InteractiveHistory(d,news,true)}
-                                else->Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){MatchEditorial(d)}
+                                1->InteractiveHistory(d,null,false)
+                                3->MatchTimeline(d,null)
+                                4->key("replay",target){InteractiveHistory(d,null,true)}
+                                else->Summary(d)
                             }
                         }
                     }
-                    OutlinedButton(onClick={classic(target)},modifier=Modifier.fillMaxWidth()){Text("Fișa clasică · toate detaliile")}
+
                 }
             }
         }
@@ -643,10 +573,6 @@ private fun timelineItems(d:JSONObject,news:JSONObject?):List<Pair<Long,String>>
     fun add(t:String,label:String){millis(t)?.let{result.add(it to label)}}
     add(d.optJSONObject("baseline")?.str("captured_utc").orEmpty(),"Prima captură disponibilă")
     add(d.optJSONObject("detection")?.str("captured_utc").orEmpty(),"Detecție documentată")
-    news?.optJSONArray("items")?.objects().orEmpty().filter{it.str("event_id")==id&&millis(it.str("kickoff_utc"))==ko}.forEach{
-        val time=it.str("first_seen_utc").ifBlank{it.str("published_utc")}
-        add(time,"Știre · "+it.str("title"))
-    }
     add(m?.str("kickoff_utc").orEmpty(),"Ora programată de start")
     return result.sortedBy{it.first}
 }
@@ -654,30 +580,6 @@ private fun timelineItems(d:JSONObject,news:JSONObject?):List<Pair<Long,String>>
     Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(13.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Timeline · evenimente documentate",fontWeight=FontWeight.Bold)
         timelineItems(d,news).forEach{(t,label)->Row{Text("●",color=Mint,modifier=Modifier.padding(end=8.dp));Column{Text(date(Instant.ofEpochMilli(t).toString()),fontSize=11.sp,color=Muted);Text(label,fontSize=13.sp)}}}
-        Text("Blackout și inversări fără timestamp confirmat nu sunt inventate. Pentru istoricul complet folosește fișa clasică.",color=Muted,fontSize=11.sp)
-    }
-}
-@Composable private fun EditorialNews(news:JSONObject?,failed:Boolean){
-    val context=LocalContext.current
-    Column(Modifier.fillMaxWidth().clip(Shape).background(Panel).padding(13.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("Știri asociate",fontWeight=FontWeight.Bold)
-        if(news==null){Text(if(failed)"Știri indisponibile." else "Se încarcă știrile…",color=Muted);return@Column}
-        val items=news.optJSONArray("items")?.objects().orEmpty()
-        if(items.isEmpty())Text("Nicio știre eligibilă în baza curentă.",color=Muted)
-        items.forEach{r->
-            var expanded by remember(r.str("id"),r.str("url")){mutableStateOf(false)}
-            Column(Modifier.fillMaxWidth().clip(Shape).background(Color(0xFF121821)).clickable{expanded=!expanded}.animateContentSize().padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                Text(r.str("title"),fontWeight=FontWeight.SemiBold,fontSize=15.sp,maxLines=if(expanded)Int.MAX_VALUE else 2,overflow=TextOverflow.Ellipsis)
-                Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Text(r.str("club")+" · "+r.str("source")+" · "+date(r.str("published_utc")),Modifier.weight(1f),fontSize=11.sp,color=Muted,maxLines=2,overflow=TextOverflow.Ellipsis)
-                    Text(if(expanded)"⌃" else "⌄",color=Mint)
-                }
-                if(expanded){
-                    Text("Identificată · "+date(r.str("first_seen_utc")),fontSize=11.sp,color=Muted)
-                    val url=r.str("url")
-                    if(url.startsWith("https://"))TextButton(onClick={runCatching{context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)))}}){Text("Sursa originală")}
-                }
-            }
-        }
+        Text("Blackout și inversări fără timestamp confirmat nu sunt inventate.",color=Muted,fontSize=11.sp)
     }
 }

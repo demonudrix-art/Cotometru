@@ -11,11 +11,11 @@
   <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
   </activity>
-  <activity android:name=".WinterSceneActivity" android:exported="false"/>
-  <activity android:name=".CutremurArchiveActivity" android:exported="false"/>
-  <activity android:name=".BetanoRadarActivity" android:exported="false"/>
-  <activity android:name=".ExternalExtremeActivity" android:exported="false" android:configChanges="orientation|screenSize"/>
-  <activity android:name=".AdminConsoleActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar"/>
+
+
+
+
+
   <activity android:name=".AlertScreenActivity" android:exported="false"
     android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true"
     android:theme="@android:style/Theme.Material.NoActionBar"/>
@@ -25,7 +25,7 @@
    <meta-data android:name="android.appwidget.provider" android:resource="@xml/sports_match_widget_info"/>
   </receiver>
   <receiver android:name=".SportsLiveStopReceiver" android:exported="false"/>
-  <receiver android:name=".ChromeDialogApprovalReceiver" android:exported="false"/>
+
   <service android:name=".RadarFirebaseMessagingService" android:exported="false">
    <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
   </service>
