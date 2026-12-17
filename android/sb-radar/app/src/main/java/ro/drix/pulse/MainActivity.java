@@ -90,7 +90,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
   }
   navFrame.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,orr,obt)->{if(r-l!=orr-ol)positionIndicator(false);});
   root.addView(navFrame,new LinearLayout.LayoutParams(-1,dp(58)));navFrame.setVisibility(View.GONE);
-  setContentView(root);showAccess("Se conectează la SB Radar…",false);checkAccess(true);
+  setContentView(root);showStartup();checkAccess(true);
  }
  private JSONObject access(String body)throws Exception{return new JSONObject(readHttp(ACCESS,token(this),body));}
  private String newCode(){byte[] bytes=new byte[8];new SecureRandom().nextBytes(bytes);StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(Locale.ROOT,"%02X",b&255));return s.toString();}
@@ -118,6 +118,15 @@ public class MainActivity extends androidx.activity.ComponentActivity {
     runOnUiThread(()->{if(alive()){busy=false;showAccess("Accesul dispozitivului necesită verificare.",false);}});
    }catch(Exception e){runOnUiThread(()->{if(alive()){busy=false;showAccess("Conexiune sau autorizare indisponibilă. Reîncearcă.",false);}});}
   });
+ }
+ private void showStartup(){
+  if(authorized||!alive())return;navFrame.setVisibility(View.GONE);content.removeAllViews();
+  LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);col.setGravity(Gravity.CENTER);col.setPadding(dp(28),dp(28),dp(28),dp(28));col.setBackgroundColor(0xff0b1018);
+  ImageView icon=new ImageView(this);icon.setImageResource(getApplicationInfo().icon);icon.setContentDescription("SB Radar");col.addView(icon,new LinearLayout.LayoutParams(dp(70),dp(70)));
+  TextView title=new TextView(this);title.setText("SB Radar");title.setTextColor(Color.WHITE);title.setTextSize(28);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);title.setGravity(Gravity.CENTER);title.setPadding(0,dp(16),0,dp(4));col.addView(title);
+  TextView status=new TextView(this);status.setText("Se sincronizează radarul");status.setTextColor(0xffaebac7);status.setTextSize(13);status.setGravity(Gravity.CENTER);col.addView(status);
+  ProgressBar progress=new ProgressBar(this);progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(0xff7be5b9));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(26),dp(26));lp.topMargin=dp(24);col.addView(progress,lp);
+  content.addView(col,new FrameLayout.LayoutParams(-1,-1));
  }
  private void showAccess(String message,boolean pair){
   if(authorized||!alive())return;navFrame.setVisibility(View.GONE);content.removeAllViews();

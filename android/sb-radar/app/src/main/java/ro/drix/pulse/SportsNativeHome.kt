@@ -167,10 +167,10 @@ object SportsNativeHome {
     // Only the incoming route is composed: no duplicate BackHandlers or polling loops.
     key(page){
         val motionEnabled=SportsMotion.enabled(activity)
-        val entrance=remember{Animatable(if(motionEnabled)0f else 1f)}
+        val entrance=remember{Animatable(if(motionEnabled&&page!="monitor")0f else 1f)}
         val sign=remember{direction}
         LaunchedEffect(Unit){
-            if(motionEnabled)entrance.animateTo(1f,animationSpec=tween(SportsVisual.routeDuration,easing=SportsVisual.easing))
+            if(motionEnabled&&page!="monitor")entrance.animateTo(1f,animationSpec=tween(SportsVisual.routeDuration,easing=SportsVisual.easing))
         }
         Box(Modifier.fillMaxSize().graphicsLayer{
             val p=entrance.value
@@ -203,6 +203,7 @@ object SportsNativeHome {
     var error by remember{mutableStateOf("")}
     var loading by remember{mutableStateOf(false)}
     var revision by remember{mutableIntStateOf(0)}
+    var firstLoad by remember{mutableStateOf(true)}
     var pulseOpen by remember{mutableStateOf(false)}
     var paperOpen by remember{mutableStateOf(false)}
     var directRoot by remember{mutableStateOf<JSONObject?>(null)}
@@ -240,7 +241,7 @@ object SportsNativeHome {
     val paper=overview?.optJSONArray("paperTickets")?.objs().orEmpty()
     fun open(p:String){if(p in listOf("top3","extrem","direct-nesine","direct-elitbet","direct-extrem-nesine","direct-extrem-elitbet"))selectPage(p) else if(p!="monitor")navigate(p)}
     LaunchedEffect(token,revision){
-        if(token.isBlank()){overview=null;health=null;error="Autorizare necesară.";return@LaunchedEffect}
+        if(token.isBlank()){overview=null;health=null;error="Autorizare necesară.";firstLoad=false;return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
                 loading=true;error=""
@@ -254,7 +255,7 @@ object SportsNativeHome {
                 }
                 val unavailable=(if(overview==null)1 else 0)+(if(sbRanks==null)1 else 0)
                 if(unavailable>0)error="Date indisponibile parțial ("+unavailable+"). Verifică conexiunea."
-                loading=false
+                loading=false;firstLoad=false
                 kotlinx.coroutines.delay(60000)
             }
         }
@@ -269,22 +270,29 @@ object SportsNativeHome {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)){
                             Text("SB Radar",fontSize=SportsVisual.pageTitle,fontWeight=FontWeight.Bold,color=White)
-                            Text("Monitorizare sportivă",fontSize=12.sp,color=Color(0xFFC1D9D3))
+                            Text("Radar cote · 3 operatori",fontSize=11.sp,color=Soft)
                         }
-                        Column(horizontalAlignment=Alignment.End){Text("$connectedCount/3 conectate",color=if(connectedCount==3)Green else Gold,fontSize=11.sp,fontWeight=FontWeight.Bold);if(warningCount>0)Text("$warningCount avertismente",fontSize=9.sp,color=Gold)}
+                        Column(horizontalAlignment=Alignment.End){Text(if(firstLoad&&directPulse==null)"Sincronizare" else if(!pulseFresh)"Stare neconfirmată" else "$connectedCount/3 conectate",color=if(firstLoad&&directPulse==null)Soft else if(pulseFresh&&connectedCount==3)Green else Gold,fontSize=11.sp,fontWeight=FontWeight.Bold);if(pulseFresh&&warningCount>0)Text("$warningCount avertismente",fontSize=9.sp,color=Gold)}
                         TextButton(onClick={revision++},modifier=Modifier.size(48.dp),contentPadding=PaddingValues(0.dp)){Text("↻",fontSize=22.sp)}
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){providers.forEach{provider->
                         val status=providerStream(provider)
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha=.045f)).sportsTap{navigate("system")}.padding(horizontal=7.dp,vertical=5.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-                            Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if(status.connected)Green else Gold));Spacer(Modifier.width(4.dp));Text(provider,fontSize=10.sp,color=providerColor(provider),fontWeight=FontWeight.Bold,maxLines=1)}
-                            Text(status.label,fontSize=9.sp,color=if(status.connected)Green else Gold,maxLines=1)
+                            Row(verticalAlignment=Alignment.CenterVertically){Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if(firstLoad&&directPulse==null)Soft else if(status.connected)Green else Gold));Spacer(Modifier.width(4.dp));Text(provider,fontSize=10.sp,color=providerColor(provider),fontWeight=FontWeight.Bold,maxLines=1)}
+                            Text(if(firstLoad&&directPulse==null)"Se conectează" else status.label,fontSize=9.sp,color=if(firstLoad&&directPulse==null)Soft else if(status.connected)Green else Gold,maxLines=1)
                             if(status.warning)Text("! "+status.warningLabel,fontSize=9.sp,color=Gold,maxLines=2)
                         }
                     }}
-                    Text("Actualizare: "+clock(overview?.txt("now").orEmpty()),fontSize=10.sp,color=Soft)
-                    if(error.isNotBlank())Text(error,color=Gold,fontSize=12.sp)
-                    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if(firstLoad&&overview==null&&directRoot==null){
+                        PanelCard{
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                CircularProgressIndicator(Modifier.size(24.dp),color=Green,strokeWidth=2.dp)
+                                Column(Modifier.weight(1f)){Text("Sincronizăm radarul",fontSize=16.sp,fontWeight=FontWeight.Bold,color=White);Text("Cote, detecții și starea operatorilor",fontSize=11.sp,color=Soft)}
+                            }
+                        }
+                    }else{
+                    if(error.isNotBlank())Text(error,color=Gold,fontSize=11.sp)
+                    if(loading)LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp),color=Green)
                     PanelCard{
                         SectionTitle("Cutremur Extrem","3 operatori")
                         val sbPending=overview?.number("pending")?.toInt()
@@ -298,9 +306,12 @@ object SportsNativeHome {
                             PremiumRadarEntry(provider,if(fresh)hits.toString() else "—",if(fresh)"Monitorizare activă" else "Date neconfirmate",fresh,providerStream(provider)){open("direct-extrem-"+provider.lowercase(Locale.ROOT))}
                         }
                     }
+                    ElitbetCoverageCard(if(directError)null else directRoot?.optJSONObject("provider_inventory")?.optJSONObject("elitbet_coverage"),{selectPage("inventory-elitbet")})
                     HomeTopBlock("Superbet",sbRanks?.optJSONArray("rows")?.objs().orEmpty(),sbRanks,token,{open("top3")},{navigate(eventLink(it))})
                     listOf("Nesine","ElitBet").forEach{provider->val source=directRoot?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)};HomeTopBlock(provider,if(source?.optBoolean("native_rank_verified")==true)source.optJSONArray("top3")?.objs().orEmpty().filter{DirectRadarNotifier.rankOK(it,provider.uppercase(Locale.ROOT))} else emptyList(),if(directError)null else directRoot,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
                     ProviderInventorySummary(if(directError)null else directRoot?.optJSONObject("provider_inventory")){provider->selectPage("inventory-"+provider.lowercase(Locale.ROOT))}
+                    Text("Ultima actualizare Superbet · "+clock(overview?.txt("now").orEmpty()),fontSize=10.sp,color=Soft)
+                    }
                 }
     }
 }
@@ -394,6 +405,43 @@ private fun inventoryFresh(inv:JSONObject?):Boolean{
     return age in -5000L..120000L
 }
 private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=inventoryFresh(inv)&&row!=null&&System.currentTimeMillis()-row.optLong("observed_ms",0L) in -5000L..360000L
+@Composable private fun ElitbetCoverageCard(c:JSONObject?,open:(()->Unit)?=null){
+    val now=System.currentTimeMillis()
+    val age=now-(c?.optLong("observed_ms",0L)?:0L)
+    val fresh=c?.txt("status")=="OK"&&age in -5000L..120000L
+    val total=c?.optInt("catalog",0)?:0
+    val recent=c?.optInt("fresh_3m",0)?:0
+    val checked=c?.optInt("checked",0)?:0
+    val post=if(c!=null&&!c.isNull("post_clear"))c.optInt("post_clear",-1) else -1
+    val valid=c?.optInt("valid_count",0)?:0
+    val selected=c?.optInt("selected_count",0)?:0
+    val accent=providerColor("ElitBet")
+    PanelCard{
+        Row(Modifier.fillMaxWidth().then(if(open!=null)Modifier.sportsTap{open()} else Modifier),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            ProviderIcon("ElitBet")
+            Text("ElitBet · colectare",fontSize=15.sp,fontWeight=FontWeight.Bold,color=White,modifier=Modifier.weight(1f))
+            Text(if(fresh)"REST" else "Date neconfirmate",fontSize=10.sp,color=if(fresh)Green else Soft)
+            if(open!=null)Text("›",fontSize=20.sp,color=Soft)
+        }
+        if(fresh&&total>0){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.weight(1f)){Text("$valid/min",fontSize=24.sp,fontWeight=FontWeight.Bold,color=accent);Text("validate în ultimul lot",fontSize=10.sp,color=Soft)}
+                Column(Modifier.weight(1f)){Text("$recent/$total",fontSize=24.sp,fontWeight=FontWeight.Bold,color=if(recent==total)Green else White);Text("recepție în ultimele 3 min",fontSize=10.sp,color=Soft)}
+            }
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha=.08f))){
+                Box(Modifier.fillMaxWidth((recent.toFloat()/total).coerceIn(0f,1f)).fillMaxHeight().background(accent))
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                Text("Catalog $checked/$total",fontSize=11.sp,color=Soft)
+                Text(if(post>=0)"După clearMarkets $post/$total" else "clearMarkets neconfirmat",fontSize=11.sp,color=if(post==total)Green else Gold)
+            }
+            val req=c?.optInt("requests",-1)?:-1
+            val elapsed=c?.optLong("elapsed_ms",-1L)?:-1L
+            Text("Lot $valid/$selected"+(if(req>=0)" · $req cereri" else "")+(if(elapsed>=0)" · "+number(elapsed/1000.0,2)+" s" else "")+" · "+directTime(c?.optLong("observed_ms")?:0L),fontSize=10.sp,color=Soft)
+        }else Text("Acoperirea va fi afișată după următoarea recepție verificată.",fontSize=11.sp,color=Soft)
+    }
+}
+
 @Composable private fun ProviderInventorySummary(inv:JSONObject?,open:(String)->Unit){
     PanelCard{
         SectionTitle("Inventar independent","REST · 48h")
@@ -414,7 +462,7 @@ private fun inventorySourceFresh(inv:JSONObject?,row:JSONObject?):Boolean=invent
                 Text("›",fontSize=20.sp,color=Soft)
             }
         }
-        Text("ElitBet: fereastra de 48h poate fi provizorie când fusul orar nu este confirmat.",fontSize=10.sp,color=Soft)
+        Text("Lotul REST este distinct de acoperirea întregului catalog.",fontSize=10.sp,color=Soft)
     }
 }
 @Composable private fun ProviderInventoryPage(activity:MainActivity,token:String,provider:String,back:()->Unit){
@@ -2552,7 +2600,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
-                try{val root=read("/v1/direct/pipeline",token,DIRECT_BASE);data=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};data?.put("native_inventory",root.optJSONObject("provider_inventory")?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source}?:JSONObject());receipt=root.optLong("_local_received_elapsed_ms");network=root.optLong("_local_fetch_parse_ms",-1L);error=if(data==null)"Sursă indisponibilă" else ""}
+                try{val root=read("/v1/direct/pipeline",token,DIRECT_BASE);data=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};data?.put("native_inventory",root.optJSONObject("provider_inventory")?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source}?:JSONObject());data?.put("elitbet_coverage",root.optJSONObject("provider_inventory")?.optJSONObject("elitbet_coverage")?:JSONObject());receipt=root.optLong("_local_received_elapsed_ms");network=root.optLong("_local_fetch_parse_ms",-1L);error=if(data==null)"Sursă indisponibilă" else ""}
                 catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}
                 kotlinx.coroutines.delay(30000)
             }
@@ -2589,6 +2637,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             if(error.isNotBlank())Text(error,fontSize=11.sp,color=Gold)
             if(data==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth(),color=accent)
         }
+        if(provider=="ElitBet")ElitbetCoverageCard(if(error.isBlank())data?.optJSONObject("elitbet_coverage") else null)
         if(extrem){
             Segments(listOf("Active","Arhivă"),filter){filter=it}
             if(filter=="Active")DirectExtremeRadar(active,provider,error.isBlank()&&data?.txt("status")=="REST_VERIFIED_SUBSET"&&System.currentTimeMillis()-(data?.optLong("last_processed_ms")?:0L) in 0L..360000L){openMatch(route(it))}
