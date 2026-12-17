@@ -284,13 +284,13 @@ object SportsNativeHome {
                             HorizontalDivider(color=Color.White.copy(alpha=.08f))
                             val s=directRoot?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)}
                             val last=s?.optLong("last_processed_ms")?:0L
-                            val fresh=!directError&&last>0&&System.currentTimeMillis()-last in 0L..360000L&&s?.txt("status")=="REST_VERIFIED_SUBSET"
-                            val hits=s?.optJSONArray("detections")?.objs().orEmpty().count{it.txt("settlement")=="PENDING"}
+                            val fresh=!directError&&last>0&&System.currentTimeMillis()-last in 0L..360000L&&s?.optBoolean("native_rank_verified")==true
+                            val hits=s?.optJSONArray("detections")?.objs().orEmpty().count{it.txt("settlement")=="PENDING"&&DirectRadarNotifier.nativeIdentity(it,provider.uppercase(Locale.ROOT))}
                             PremiumRadarEntry(provider,if(fresh)hits.toString() else "—",if(fresh)"Monitorizare activă" else "Date neconfirmate",fresh,providerStream(provider)){open("direct-extrem-"+provider.lowercase(Locale.ROOT))}
                         }
                     }
                     HomeTopBlock("Superbet",sbRanks?.optJSONArray("rows")?.objs().orEmpty(),sbRanks,token,{open("top3")},{navigate(eventLink(it))})
-                    listOf("Nesine","ElitBet").forEach{provider->val source=directRoot?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)};HomeTopBlock(provider,source?.optJSONArray("top3")?.objs().orEmpty(),if(directError)null else directRoot,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
+                    listOf("Nesine","ElitBet").forEach{provider->val source=directRoot?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)};HomeTopBlock(provider,if(source?.optBoolean("native_rank_verified")==true)source.optJSONArray("top3")?.objs().orEmpty().filter{DirectRadarNotifier.rankOK(it,provider.uppercase(Locale.ROOT))} else emptyList(),if(directError)null else directRoot,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
                     ProviderInventorySummary(if(directError)null else directRoot?.optJSONObject("provider_inventory")){provider->selectPage("inventory-"+provider.lowercase(Locale.ROOT))}
                 }
     }
@@ -2468,9 +2468,9 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
         loaded=false
         try{
             val p="/v1/direct/history?source="+Uri.encode(r.txt("source"))+"&event_id="+Uri.encode(r.txt("event_id"))+"&market_id="+Uri.encode(r.txt("market_id"))+"&kickoff_raw="+Uri.encode(r.txt("kickoff_raw"))
-            points=read(p,token,DIRECT_BASE).optJSONArray("rows")?.objs().orEmpty()
-            error=""
-        }catch(e:CancellationException){throw e}catch(_:Exception){error="Istoric indisponibil"}
+            val history=read(p,token,DIRECT_BASE)
+            if(!history.optBoolean("ok")){points=emptyList();error="Istoric nativ indisponibil"}else{points=history.optJSONArray("rows")?.objs().orEmpty();error=if(history.txt("history_mode")=="LEGACY_OFFICIAL_ARCHIVE")"Arhivă oficială istorică" else ""}
+        }catch(e:CancellationException){throw e}catch(_:Exception){points=emptyList();error="Istoric indisponibil"}
         finally{loaded=true}
     }
     Column(Modifier.fillMaxWidth().padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -2538,24 +2538,25 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
         if(token.isBlank()){error="Autorizare necesară";return@LaunchedEffect}
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
-                try{val root=read("/v1/direct/pipeline",token,DIRECT_BASE);data=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};receipt=root.optLong("_local_received_elapsed_ms");network=root.optLong("_local_fetch_parse_ms",-1L);error=if(data==null)"Sursă indisponibilă" else ""}
+                try{val root=read("/v1/direct/pipeline",token,DIRECT_BASE);data=root.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source};data?.put("native_inventory",root.optJSONObject("provider_inventory")?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==source}?:JSONObject());receipt=root.optLong("_local_received_elapsed_ms");network=root.optLong("_local_fetch_parse_ms",-1L);error=if(data==null)"Sursă indisponibilă" else ""}
                 catch(e:CancellationException){throw e}catch(_:Exception){error="Date indisponibile · verifică conexiunea"}
                 kotlinx.coroutines.delay(30000)
             }
         }
     }
-    val rows=data?.optJSONArray("rows")?.objs().orEmpty()
-    val top=data?.optJSONArray("top3")?.objs().orEmpty()
+    val rankReady=error.isBlank()&&data?.optBoolean("native_rank_verified")==true
+    val rows=if(rankReady)data?.optJSONArray("rows")?.objs().orEmpty().filter{DirectRadarNotifier.nativeIdentity(it,source)} else emptyList()
+    val top=if(rankReady)data?.optJSONArray("top3")?.objs().orEmpty().filter{DirectRadarNotifier.rankOK(it,source)} else emptyList()
     val hits=data?.optJSONArray("detections")?.objs().orEmpty()
-    val active=hits.filter{it.txt("settlement")=="PENDING"}
+    val active=hits.filter{it.txt("settlement")=="PENDING"&&DirectRadarNotifier.nativeIdentity(it,source)}
     fun route(r:JSONObject)=directMatchRoute(provider,r)
     LaunchedEffect(focus, data){if(focus.isNotBlank()){val candidates=(hits+rows).filter{it.txt("event_id")==focus}.distinctBy{it.optLong("kickoff_ms")};if(candidates.size==1)openMatch(route(candidates.first()))}}
     val shown=if(extrem){if(filter=="Active")active else hits.filter{it.txt("settlement")!="PENDING"}}else emptyList()
     Column(verticalArrangement=Arrangement.spacedBy(9.dp)){
         PanelCard{
             val last=data?.optLong("last_processed_ms",0L)?:0L
-            val fresh=error.isBlank()&&last>0&&System.currentTimeMillis()-last in 0L..360000L&&data?.txt("status")=="REST_VERIFIED_SUBSET"
-            val cov=data?.optJSONObject("coverage")
+            val fresh=rankReady&&last>0&&System.currentTimeMillis()-last in 0L..360000L
+            val cov=data?.optJSONObject("native_inventory")
             Row(Modifier.fillMaxWidth().sportsTap{technicalOpen=!technicalOpen},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 ProviderIcon(provider)
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(2.dp)){
@@ -2568,7 +2569,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             AnimatedVisibility(technicalOpen){Column(verticalArrangement=Arrangement.spacedBy(5.dp)){
                 Text("Ultima procesare: "+directTime(last)+" · "+directSourceLabel(data),fontSize=11.sp,color=Soft)
                 Text(if(data?.optString("push_promotion_mode")=="REST_CORROBORATED_ONLY")"PUSH confirmat numai prin REST · "+(data?.optInt("push_reconciled_count")?:0)+" cote curente" else "Detector REST · subset verificat",fontSize=11.sp,color=Soft)
-                if(cov!=null)Text("Ultimul lot: "+cov.optInt("matched")+"/"+cov.optInt("input")+" identități verificate",fontSize=11.sp,color=Soft)
+                if(cov!=null&&cov.has("local_valid"))Text((if(cov.txt("scope")=="ROTATING_BATCH")"Lot rotativ: " else "Fereastră 48h: ")+cov.optInt("local_valid")+"/"+cov.optInt("in_window")+" identități native",fontSize=11.sp,color=Soft)
                 Text("Praguri: −50% / +100% / inversare",fontSize=11.sp,color=Gold)
             }}
             if(error.isNotBlank())Text(error,fontSize=11.sp,color=Gold)
@@ -2657,7 +2658,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                 try{
                     val root=read("/v1/direct/match?source="+provider.uppercase(Locale.ROOT)+"&event_id="+id+"&kickoff_ms="+kickoff,token,DIRECT_BASE)
                     val match=root.optJSONObject("match")
-                    if(root.optBoolean("ok")&&match!=null&&match.txt("event_id")==id&&match.optLong("kickoff_ms")==kickoff&&match.txt("source")==provider.uppercase(Locale.ROOT)){data=match;error=""}else error="Identitate neconfirmată"
+                    if(root.optBoolean("ok")&&match!=null&&match.txt("event_id")==id&&match.optLong("kickoff_ms")==kickoff&&match.txt("source")==provider.uppercase(Locale.ROOT)&&(DirectRadarNotifier.nativeIdentity(match,provider.uppercase(Locale.ROOT))||root.txt("archive_mode")=="LEGACY_OFFICIAL_ARCHIVE")){data=match;error=""}else{data=null;error="Identitate nativă neconfirmată"}
                 }catch(e:CancellationException){throw e}catch(_:Exception){error="Sincronizare indisponibilă · datele afișate pot fi vechi"}
                 kotlinx.coroutines.delay(30000)
             }
@@ -2688,7 +2689,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                 if(review!=null&&r.txt("settlement")=="PENDING"&&kickoff<System.currentTimeMillis())Text("Decontare în verificare · "+review.txt("detail"),fontSize=11.sp,color=Gold)
                 if(!r.optBoolean("observation_fresh")&&r.optLong("detected_ms")<=0)Text("Ultima cotă verificată · "+directTime(r.optLong("observed_ms"))+" · date istorice",fontSize=11.sp,color=Gold)
                 DirectQuoteCard(directHistoryRow(r),provider,token,true,{},showTeams=false)
-                if(r.txt("identity_contract")=="PROVIDER_NATIVE_V1")Text("Identitate nativă verificată · "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft) else if(r.optLong("sb_event_id")>0)Text("Identitate asociată verificată · cote "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft)
+                if(r.txt("identity_contract")=="PROVIDER_NATIVE_V1")Text("Identitate nativă verificată · "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft) else if(r.txt("archive_mode")=="LEGACY_OFFICIAL_ARCHIVE")Text("Arhivă oficială istorică · asociere veche",fontSize=10.sp,color=Soft)
             }
         }
     }

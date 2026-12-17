@@ -9,7 +9,7 @@ import org.json.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** REST verified-subset notifications and widget, no real betting action. */
+/** Native operator identity notifications and widget; PUSH is informational only. */
 final class DirectRadarNotifier {
  private static final String BASE="https://sb-radar-system-pulse-v1.drix-beast-xray.workers.dev/v1/direct/pipeline";
  private static final AtomicBoolean BUSY=new AtomicBoolean(false);
@@ -22,7 +22,7 @@ final class DirectRadarNotifier {
  private static String name(String s){return "NESINE".equals(s)?"Nesine":"ElitBet";}
  private static String section(String s,boolean hit){return "direct-"+(hit?"extrem-":"")+s.toLowerCase(Locale.ROOT);}
  private static String key(JSONObject r){return text(r,"source")+"|"+text(r,"event_id")+"|"+r.optLong("kickoff_ms");}
- private static boolean nativeIdentity(JSONObject r,String source){
+ static boolean nativeIdentity(JSONObject r,String source){
   if(r==null||!sourceOK(source)||!source.equals(text(r,"source"))||!"PROVIDER_NATIVE_V1".equals(text(r,"identity_contract"))||!text(r,"event_id").matches("[0-9]{1,16}")||!text(r,"market_id").matches("[0-9]{1,16}")||r.optLong("kickoff_ms")<=0||text(r,"home").isEmpty()||text(r,"away").isEmpty())return false;
   String raw=text(r,"kickoff_raw"),proof=text(r,"time_proof");
   try{
@@ -30,9 +30,9 @@ final class DirectRadarNotifier {
    return "PROVIDER_EXPLICIT_OFFSET".equals(proof)&&java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli()==r.optLong("kickoff_ms");
   }catch(Exception e){return false;}
  }
- private static boolean identityOK(JSONObject r,String source){return r!=null&&("PROVIDER_NATIVE_V1".equals(text(r,"identity_contract"))?nativeIdentity(r,source):r.optLong("sb_event_id")>0);}
+ private static boolean identityOK(JSONObject r,String source){return nativeIdentity(r,source);}
  private static boolean valid(JSONObject r,String source){return r!=null&&sourceOK(source)&&source.equals(text(r,"source"))&&text(r,"event_id").matches("[0-9]{1,16}")&&r.optLong("kickoff_ms")>0&&identityOK(r,source)&&!text(r,"home").isEmpty()&&!text(r,"away").isEmpty()&&"REST_SNAPSHOT".equals(text(r,"transport"));}
- private static boolean rankOK(JSONObject r,String source){
+ static boolean rankOK(JSONObject r,String source){
   if(r==null||!sourceOK(source)||!source.equals(text(r,"source"))||!text(r,"event_id").matches("[0-9]{1,16}")||r.optLong("kickoff_ms")<=0||!identityOK(r,source)||text(r,"home").isEmpty()||text(r,"away").isEmpty())return false;
   String transport=text(r,"transport");
   boolean rest="REST_SNAPSHOT".equals(transport),push="PUSH_PROVISIONAL".equals(text(r,"price_status"))&&("NESINE".equals(source)&&"WS_STATEFUL".equals(transport)||"ELITBET".equals(source)&&"SSE_STATEFUL".equals(transport));
@@ -72,7 +72,7 @@ final class DirectRadarNotifier {
    long at=root.optLong("now_ms");if(!root.optBoolean("ok")||!SmartRadar.recent(at,120000L))return false;
    JSONArray sources=root.optJSONArray("sources");if(sources==null)return false;
    p(c).edit().putString("root",root.toString()).putLong("at",at).apply();
-   notifyPushObservations(c,root.optJSONArray("push_observations"));notifyHits(c,sources);SportsMatchWidget.refresh(c);flushReceipts(c,token);heartbeat(c,token,sources,at);return true;
+   notifyPushObservations(c,root.optJSONArray("native_push_observations"));notifyHits(c,sources);SportsMatchWidget.refresh(c);flushReceipts(c,token);heartbeat(c,token,sources,at);return true;
   }catch(Exception e){android.util.Log.w("SB_DirectRadar","REST pipeline temporarily unavailable");return false;}
  }
 
@@ -111,10 +111,11 @@ final class DirectRadarNotifier {
   for(int i=0;i<rows.length();i++){
    JSONObject r=rows.optJSONObject(i);if(r==null)continue;
    String src=text(r,"source"),event=text(r,"event_id"),fixture=text(r,"fixture"),evidence=text(r,"evidence");
-   long sb=r.optLong("sb_event_id"),ko=r.optLong("kickoff_ms"),received=r.optLong("received_ms"),expires=r.optLong("expires_ms"),now=System.currentTimeMillis();
-   if(!sourceOK(src)||!event.matches("[0-9]{1,16}")||sb<=0||fixture.isEmpty()||fixture.length()>240||!"PUSH_UNCONFIRMED_OBSERVATION".equals(text(r,"status"))||!r.optBoolean("informational_only")||!r.has("alert_eligible")||r.optBoolean("alert_eligible")||!Arrays.asList("LIVE_JOURNAL","WS_FULL_SNAPSHOT","WS_TIMESTAMP_PREFIX","SSE_FRAME_PREFIX").contains(evidence))continue;
+   long ko=r.optLong("kickoff_ms"),received=r.optLong("received_ms"),expires=r.optLong("expires_ms"),now=System.currentTimeMillis();
+   String market=text(r,"market_id"),raw=text(r,"kickoff_raw");
+   if(!nativeIdentity(r,src)||fixture.isEmpty()||fixture.length()>240||!"PUSH_UNCONFIRMED_OBSERVATION".equals(text(r,"status"))||!r.optBoolean("informational_only")||!r.has("alert_eligible")||r.optBoolean("alert_eligible")||!("NESINE".equals(src)?"NATIVE_WS_COMPLETE".equals(evidence):"NATIVE_SSE_COMPLETE".equals(evidence)))continue;
    if(received<=0||received>now||now>=expires||expires>ko||expires-received>180000L)continue;
-   String key="push_info_"+src+"|"+sb+"|"+ko,channel="sb_direct_push_info_"+src.toLowerCase(Locale.ROOT);
+   String key="native_push_info_"+src+"|"+event+"|"+market+"|"+raw,channel="sb_direct_push_info_"+src.toLowerCase(Locale.ROOT);
    if(pref.getBoolean(key,false))continue;
    if(nm.getNotificationChannel(channel)==null){
     NotificationChannel ch=new NotificationChannel(channel,"Observații PUSH · "+name(src),NotificationManager.IMPORTANCE_DEFAULT);
@@ -124,8 +125,8 @@ final class DirectRadarNotifier {
    String body=fixture+" · 1X2 observat prin PUSH, neconfirmat REST la momentul capturii. Doar informativ.";
    Notification note=new Notification.Builder(c,channel).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("EXTREM PUSH · NECONFIRMAT · "+name(src)).setContentText(body).setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(open(c,src,false,event,ko)).setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(expires-now).setVisibility(Notification.VISIBILITY_PRIVATE).build();
    try{
-    nm.notify("sb_direct_push_info_v1:"+src+":"+sb+":"+ko,1,note);
-    JSONObject receipt=new JSONObject().put("kind","push_info_posted").put("source",src).put("event_id",event).put("sb_event_id",sb).put("kickoff_ms",ko).put("received_ms",received).put("posted_ms",System.currentTimeMillis());
+    nm.notify("sb_native_push_info_v1:"+src+":"+event+":"+market+":"+ko,1,note);
+    JSONObject receipt=new JSONObject().put("kind","native_push_info_posted").put("source",src).put("event_id",event).put("market_id",market).put("kickoff_raw",raw).put("kickoff_ms",ko).put("received_ms",received).put("posted_ms",System.currentTimeMillis());
     pref.edit().putBoolean(key,true).putString("ack_"+key,receipt.toString()).commit();
    }catch(SecurityException|JSONException ignored){}
   }
@@ -174,7 +175,7 @@ final class DirectRadarNotifier {
    }
    for(int j=0;j<sources.length();j++){
     JSONObject s=sources.optJSONObject(j);String src=text(s,"source");if(!sourceOK(src))continue;
-    JSONArray a=s.optJSONArray(ranks?"top3":"detections");if(a==null)continue;
+    JSONArray a=s.optJSONArray(ranks?"top3":"detections");if(a==null||ranks&&!s.optBoolean("native_rank_verified"))continue;
     for(int i=0;i<a.length();i++){
      JSONObject r=a.optJSONObject(i);if(ranks?!rankOK(r,src):!valid(r,src))continue;
      long ko=r.optLong("kickoff_ms");
@@ -205,10 +206,6 @@ final class DirectRadarNotifier {
        // Never present expired odds or an old score as live.
        if(!cacheFresh){x.homeOdds="";x.awayOdds="";x.homeMetric="";x.awayMetric="";}
       }
-     }
-     else {
-      JSONArray pairs=root.optJSONArray("pairs");
-      if(pairs!=null)for(int z=0;z<pairs.length();z++){JSONObject pair=pairs.optJSONObject(z);if(pair!=null&&pair.optBoolean("common_top3")&&pair.optLong("sb_event_id")==r.optLong("sb_event_id")&&pair.optLong("kickoff_ms")==ko){x.stamp+=" · COMUN TOP 3";break;}}
      }
      out.add(x);
     }
