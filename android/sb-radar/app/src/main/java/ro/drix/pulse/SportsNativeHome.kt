@@ -74,6 +74,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
 import androidx.lifecycle.repeatOnLifecycle
 import org.json.JSONObject
 import org.json.JSONArray
@@ -112,8 +113,13 @@ private suspend fun read(path:String,token:String="",baseUrl:String=BASE_URL):JS
         c.setRequestProperty("Accept","application/json")
         if(token.isNotBlank())c.setRequestProperty("Authorization","Bearer "+token)
         check(c.responseCode==200){"HTTP "+c.responseCode}
-        val bytes=c.inputStream.use{it.readBytes()}
-        check(bytes.size<=8_000_000){"Răspuns prea mare"}
+        val bytes=c.inputStream.use{input->
+            val out=java.io.ByteArrayOutputStream()
+            val buffer=ByteArray(8192)
+            var total=0
+            while(true){val n=input.read(buffer);if(n<0)break;if(n==0)continue;total+=n;check(total<=8_000_000){"Răspuns prea mare"};out.write(buffer,0,n)}
+            out.toByteArray()
+        }
         JSONObject(bytes.toString(Charsets.UTF_8)).also{
             check(!it.has("error")){"Date indisponibile"}
             if(path.startsWith("/api/mobile/cutremur-ranking?")||path=="/v1/direct/pipeline"){
@@ -238,13 +244,16 @@ object SportsNativeHome {
         activity.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             while(true){
                 loading=true;error=""
-                var unavailable=0
-                try{overview=read("/api/mobile/cutremur-overview",token)}catch(e:CancellationException){throw e}catch(_:Exception){overview=null;unavailable++}
-                try{sbRanks=read("/api/mobile/cutremur-ranking?hours=6&mode=current",token)}catch(e:CancellationException){throw e}catch(_:Exception){sbRanks=null;unavailable++}
-                try{health=read("/api/mobile/cutremur-health",token)}catch(e:CancellationException){throw e}catch(_:Exception){health=null}
+                // Each panel loads independently; a slow provider must not delay another.
+                coroutineScope {
+                    launch {try{overview=read("/api/mobile/cutremur-overview",token)}catch(e:CancellationException){throw e}catch(_:Exception){overview=null}}
+                    launch {try{sbRanks=read("/api/mobile/cutremur-ranking?hours=6&mode=current",token)}catch(e:CancellationException){throw e}catch(_:Exception){sbRanks=null}}
+                    launch {try{health=read("/api/mobile/cutremur-health",token)}catch(e:CancellationException){throw e}catch(_:Exception){health=null}}
+                    launch {try{directRoot=read("/v1/direct/pipeline",token,DIRECT_BASE);directError=false}catch(e:CancellationException){throw e}catch(_:Exception){directError=true}}
+                    launch {try{directPulse=read("/v1/pulse",token,DIRECT_BASE)}catch(e:CancellationException){throw e}catch(_:Exception){directPulse=null}}
+                }
+                val unavailable=(if(overview==null)1 else 0)+(if(sbRanks==null)1 else 0)
                 if(unavailable>0)error="Date indisponibile parțial ("+unavailable+"). Verifică conexiunea."
-                try{directRoot=read("/v1/direct/pipeline",token,DIRECT_BASE);directError=false}catch(e:CancellationException){throw e}catch(_:Exception){directError=true}
-                try{directPulse=read("/v1/pulse",token,DIRECT_BASE)}catch(e:CancellationException){throw e}catch(_:Exception){directPulse=null}
                 loading=false
                 kotlinx.coroutines.delay(60000)
             }
@@ -342,6 +351,7 @@ private fun transportBadge(root:JSONObject?,provider:String,now:Long):TransportB
                 HorizontalDivider(color=Color.White.copy(alpha=.06f))
                 Column(proof.fillMaxWidth().heightIn(min=56.dp).clip(RoundedCornerShape(9.dp)).background(accent.copy(alpha=.075f*flash.value)).sportsTap{match(r)}.padding(horizontal=3.dp,vertical=3.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){Text("#"+(i+1),fontSize=10.sp,color=accent,modifier=Modifier.width(22.dp));Text(name,fontSize=14.sp,fontWeight=FontWeight.SemiBold,color=White,modifier=Modifier.weight(1f));Text(progress?.let{number(it,1)+"%"}?:"—",color=accent,fontSize=14.sp,fontWeight=FontWeight.Bold)}
+                    if(!sb&&r.txt("ranking_version")=="INVERSION_V4_NATIVE")r.number("inversion_amplitude_pp")?.let{amplitude->Text("Vârf 6h · "+number(amplitude,2)+" pp · "+directTime(r.optLong("peak_ms")),fontSize=9.sp,color=Soft)}
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){(0..2).forEach{k->
                         val v=odds[k]?.takeIf{it.isFinite()&&it>1&&it<=1000};val b=first[k]?.takeIf{it.isFinite()&&it>1&&it<=1000}
                         Row(Modifier.weight(1f).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha=.035f)).padding(horizontal=4.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
@@ -2450,6 +2460,10 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
         if(progress!=null){
             Text((if(r.txt("transport")=="REST_SNAPSHOT")"Progres verificat " else "Progres observat ")+number(progress,1)+"%",fontSize=11.sp,color=Soft)
             LinearProgressIndicator(progress={((progress/100).coerceIn(0.0,1.0)).toFloat()},modifier=Modifier.fillMaxWidth().height(4.dp),color=accent,trackColor=providerBackground(provider))
+        }
+        if(r.txt("ranking_version")=="INVERSION_V4_NATIVE")r.number("inversion_amplitude_pp")?.let{amplitude->
+            Text("Amplitudine la vârf · "+number(amplitude,2)+" pp · "+directTime(r.optLong("peak_ms")),fontSize=11.sp,color=Soft)
+            r.number("peak_progress")?.let{v->Text("Progres la vârf · "+number(v,1)+"%",fontSize=11.sp,color=Soft)}
         }
         Row(Modifier.fillMaxWidth().heightIn(min=48.dp).sportsTap{technical=!technical},verticalAlignment=Alignment.CenterVertically){Text(if(r.txt("price_status")=="PUSH_PROVISIONAL")"Cote observate · detalii" else "Detalii cote și actualizare",fontSize=12.sp,color=Soft,modifier=Modifier.weight(1f));Text(if(technical)"⌃" else "⌄",color=Soft)}
         AnimatedVisibility(technical){Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
