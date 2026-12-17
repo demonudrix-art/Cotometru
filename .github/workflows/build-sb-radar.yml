@@ -35,6 +35,44 @@ jobs:
           node --input-type=module --check < workers/sb-radar-regista-lab/ui-v2.js
       - name: Build APK
         run: gradle --no-daemon -p android/sb-radar :app:assembleRelease
+      - name: Verify compiled APK manifest and integrity
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android/sb-radar/app/build/outputs/apk/release/app-release-unsigned.apk
+          GRADLE=android/sb-radar/app/build.gradle
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -s "$APK"
+          unzip -tq "$APK"
+          "$AAPT" dump badging "$APK" > /tmp/sb-radar-badging.txt
+          python3 - "$GRADLE" /tmp/sb-radar-badging.txt "$APK" <<'PY'
+          import hashlib, json, pathlib, re, sys
+          gradle, badging, apk = map(pathlib.Path, sys.argv[1:])
+          g, b = gradle.read_text(), badging.read_text()
+          expected = {
+              "name": "ro.drix.pulse",
+              "versionCode": re.search(r"\bversionCode\s+(\d+)", g).group(1),
+              "versionName": re.search(r"\bversionName\s+['\"]([^'\"]+)['\"]", g).group(1),
+              "sdkVersion": re.search(r"\bminSdk\s+(\d+)", g).group(1),
+              "targetSdkVersion": re.search(r"\btargetSdk\s+(\d+)", g).group(1)
+          }
+          package = next(line for line in b.splitlines() if line.startswith("package:"))
+          actual = dict(re.findall(r"(\w+)='([^']*)'", package))
+          for k in ("sdkVersion", "targetSdkVersion"):
+              actual[k] = re.search(r"^" + k + r":'([^']+)'", b, re.M).group(1)
+          for k, v in expected.items():
+              if actual.get(k) != v:
+                  raise SystemExit(f"APK {k}: expected {v!r}; got {actual.get(k)!r}")
+          proof = {"manifest": expected, "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                   "signature": "UNSIGNED_BUILD_STAGE", "physical_device": "NOT_TESTED"}
+          pathlib.Path("/tmp/sb-radar-build-proof.json").write_text(json.dumps(proof, indent=2))
+          print(json.dumps(proof))
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SB-Radar-build-proof
+          path: /tmp/sb-radar-build-proof.json
+          retention-days: 30
       - name: Package Android APK signer (public tool, no private keys)
         run: |
           TOOL="$(find "$ANDROID_HOME/build-tools" -name apksigner.jar -print -quit)"
