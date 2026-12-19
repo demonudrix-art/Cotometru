@@ -293,6 +293,25 @@ object SportsNativeHome {
                             PremiumRadarEntry(provider,if(fresh)hits.toString() else "—",if(fresh)"Monitorizare activă" else "Date neconfirmate",fresh,providerStream(provider)){open("direct-extrem-"+provider.lowercase(Locale.ROOT))}
                         }
                     }
+                    val amplification=directRoot?.optJSONObject("amplification")
+                    PanelCard{
+                        SectionTitle("Amplificare · fără inversare",if(amplification?.optBoolean("ok")==true)"Observații curente" else "Date neconfirmate")
+                        listOf("Superbet","Nesine","ElitBet").forEach{provider->
+                            val group=amplification?.optJSONArray("sources")?.objs()?.firstOrNull{it.txt("source")==provider.uppercase(Locale.ROOT)}
+                            Text(provider,fontSize=13.sp,fontWeight=FontWeight.Bold,color=providerColor(provider))
+                            val rows=group?.optJSONArray("top3")?.objs().orEmpty()
+                            if(rows.isEmpty())Text(if(group==null)"Indisponibil" else "Nicio amplificare observată",fontSize=11.sp,color=Soft)
+                            rows.forEach{r->
+                                val progress=(r.number("progress")?:0.0).coerceIn(0.0,100.0)
+                                Row(Modifier.fillMaxWidth().sportsTap{if(provider=="Superbet")navigate(eventLink(r)) else selectPage(directMatchRoute(provider,r))},verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){Text(r.txt("fixture"),fontSize=12.sp,color=White);Text("−"+number(r.number("drop"),1)+"% / +"+number(r.number("rise"),1)+"%",fontSize=10.sp,color=Soft)}
+                                    Text(number(progress,1)+"%",fontSize=12.sp,color=providerColor(provider))
+                                }
+                                LinearProgressIndicator(progress={(progress/100).toFloat()},modifier=Modifier.fillMaxWidth().height(3.dp),color=providerColor(provider))
+                            }
+                            if(provider!="ElitBet")HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                        }
+                    }
                     Text("Mișcări de cote · ultimele 6 ore",fontSize=11.sp,fontWeight=FontWeight.SemiBold,color=Soft,modifier=Modifier.padding(start=3.dp,top=3.dp))
                     HomeTopBlock("Superbet",HomeRankCache.sbRows(sbRanks,System.currentTimeMillis()).objs(),sbRanks,token,{open("top3")},{navigate(eventLink(it))})
                     listOf("Nesine","ElitBet").forEach{provider->HomeTopBlock(provider,HomeRankCache.nativeRows(directRanks,provider.uppercase(Locale.ROOT),System.currentTimeMillis()).objs(),directRanks,token,{open("direct-"+provider.lowercase(Locale.ROOT))},{selectPage(directMatchRoute(provider,it))})}
@@ -1932,7 +1951,7 @@ private fun radarMarkers(rows:List<JSONObject>,w:Float,h:Float,spatial:Boolean,z
                 item{SectionTitle("Meciuri urmărite",tickets.size.toString()+" · detecții")}
                 items(tickets,key={"ticket:"+identity(it)}){r->
                     val live=(receiptLive.filter{receiptMatch(r,it)&&freshLive(it)}+listOfNotNull(r.takeIf{freshLive(it)})).maxByOrNull{millis(it.txt("live_utc"))}
-                    VirtualReceipt(r,live,"CUTREMUR EXTREM",Gold,r.txt("selection"),r.number("odds"),r.txt("result_status").ifBlank{r.txt("status")},compact=true){navigate(eventLink(r))}
+                    VirtualReceipt(r,live,ExtremeKind.label(r),Gold,r.txt("selection"),r.number("odds"),r.txt("result_status").ifBlank{r.txt("status")},compact=true){navigate(eventLink(r))}
                 }
             }
             if(points.isEmpty())item{PanelCard{Text("Niciun meci în această secțiune",color=Soft,fontSize=13.sp)}}
@@ -2642,7 +2661,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
                 Text("Ultima procesare: "+directTime(last)+" · "+directSourceLabel(data),fontSize=11.sp,color=Soft)
                 Text(if(data?.optString("push_promotion_mode")=="REST_CORROBORATED_ONLY")"PUSH confirmat numai prin REST · "+(data?.optInt("push_reconciled_count")?:0)+" cote curente" else "Detector REST · subset verificat",fontSize=11.sp,color=Soft)
                 if(cov!=null&&cov.has("local_valid"))Text((if(cov.txt("scope")=="ROTATING_BATCH")"Lot rotativ: " else "Fereastră 48h: ")+cov.optInt("local_valid")+"/"+cov.optInt("in_window")+" identități native",fontSize=11.sp,color=Soft)
-                Text("Praguri: −50% / +100% / inversare",fontSize=11.sp,color=Gold)
+                Text("Praguri: −50% / +100% · inversare sau amplificare",fontSize=11.sp,color=Gold)
             }}
             if(error.isNotBlank())Text(error,fontSize=11.sp,color=Gold)
             if(data==null&&error.isBlank())LinearProgressIndicator(Modifier.fillMaxWidth(),color=accent)
@@ -2658,7 +2677,7 @@ private fun directHistoryRow(r:JSONObject):JSONObject {
             val id=r.txt("event_id")
             key(r.txt("source")+":"+id+":"+r.optLong("kickoff_ms")){
                 if(extrem)PanelCard{
-                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("CUTREMUR EXTREM · "+directVerifiedLabel(r),fontSize=11.sp,color=accent,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(statusLabel(r.txt("settlement")),color=if(r.txt("settlement")=="WIN")Green else if(r.txt("settlement")=="LOSS")Red else Gold,fontSize=12.sp)}
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(ExtremeKind.label(r)+" · "+directVerifiedLabel(r),fontSize=11.sp,color=accent,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Text(statusLabel(r.txt("settlement")),color=if(r.txt("settlement")=="WIN")Green else if(r.txt("settlement")=="LOSS")Red else Gold,fontSize=12.sp)}
                     Text("Detectat · "+directTime(r.optLong("detected_ms")),fontSize=10.sp,color=Soft)
                     Text("Scădere "+number(r.number("drop"),1)+"% · creștere "+number(r.number("rise"),1)+"%",fontSize=12.sp,color=White)
                     Text("Cotă la detecție · "+number(r.number("odds_at_detection"),2),fontSize=11.sp,color=Soft)
@@ -2755,7 +2774,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                 val scoreAway=when{finalValid->final?.optInt(1).toString();terminal->null;serverValid->serverScore?.optInt(1).toString();localValid->live?.optInt("away_score").toString();else->null}
                 val phase=when{finalValid->"FINAL";r.txt("settlement")=="VOID"->"ANULAT";terminal->"DECONTAT";serverValid->if(serverLive?.txt("period")=="HT")"PAUZĂ" else "LIVE "+serverLive?.txt("minute").orEmpty()+"′";localValid->if(live?.txt("period")=="HT")"PAUZĂ" else "LIVE "+live?.txt("minute").orEmpty()+"′";kickoff>System.currentTimeMillis()->"PROGRAMAT";else->"NECONFIRMAT"}
                 SportsMatchHero(r.txt("league"),directTime(kickoff),r.txt("home"),r.txt("away"),scoreHome,scoreAway,phase,!terminal&&(serverValid||localValid),if(finalValid)"Scor final verificat" else if(!terminal&&(serverValid||localValid))if(r.txt("identity_contract")=="PROVIDER_NATIVE_V1")"Scor nativ · cote "+provider else "Scor Superbet asociat · cote "+provider else "Cote "+provider+" · "+directVerifiedLabel(r),providerBackground(provider).copy(alpha=.72f),SportsVisual.panelEnd){
-                    if(r.optLong("detected_ms")>0){HorizontalDivider(color=Color.White.copy(alpha=.10f));Text("Cutremur Extrem · "+directTime(r.optLong("detected_ms")),fontSize=12.sp,color=providerColor(provider));Text("Cotă la detecție "+number(r.number("odds_at_detection"),2),fontSize=12.sp,color=White);Text(statusLabel(r.txt("settlement")),fontSize=12.sp,color=when(r.txt("settlement")){"WIN"->Green;"LOSS"->Red;else->Gold})}
+                    if(r.optLong("detected_ms")>0){HorizontalDivider(color=Color.White.copy(alpha=.10f));Text(ExtremeKind.label(r)+" · "+directTime(r.optLong("detected_ms")),fontSize=12.sp,color=providerColor(provider));Text("Cotă la detecție "+number(r.number("odds_at_detection"),2),fontSize=12.sp,color=White);Text(statusLabel(r.txt("settlement")),fontSize=12.sp,color=when(r.txt("settlement")){"WIN"->Green;"LOSS"->Red;else->Gold})}
                 }
                 val review=r.optJSONObject("settlement_review")
                 if(review!=null&&r.txt("settlement")=="PENDING"&&kickoff<System.currentTimeMillis())Text("Decontare în verificare · "+review.txt("detail"),fontSize=11.sp,color=Gold)

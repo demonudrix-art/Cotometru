@@ -232,7 +232,7 @@ final class SmartRadar {
    eligible.sort(Comparator.comparingInt((JSONObject r)->fresh&&live(r)?0:time(text(r,"kickoff_utc"))<=now()?1:2).thenComparingLong(r->time(text(r,"kickoff_utc"))));
    List<State> states=new ArrayList<>();
    for(JSONObject r:eligible){
-     State s=new State();boolean dna="MARKET_DNA".equals(text(r,"source"));String label=dna?"MARKET DNA":"CUTREMUR EXTREM";s.section=dna?"dna":"top3";s.id=text(r,"event_id");s.fixture=fixture(r);long ko=time(text(r,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
+     State s=new State();boolean dna="MARKET_DNA".equals(text(r,"source"));String label=dna?"MARKET DNA":ExtremeKind.label(r);s.section=dna?"dna":"top3";s.id=text(r,"event_id");s.fixture=fixture(r);long ko=time(text(r,"kickoff_utc"));s.observed=pref.getLong("liveAt",0);
      if(hasTicket(r))s.ticketLine=ticket(r);
      if(terminal(r)){s.mode="STALE";s.title=label+" · DECONTARE";s.stamp=clock(s.observed);s.value="—";s.detail="Decontare neconfirmată";s.valueLabel="Rezultat în așteptare";}
      else if(!fresh){s.mode="STALE";s.title=label+" · DATE VECHI";s.observed=validScore(r)?time(text(r,"live_utc")):s.observed;s.stamp=clock(s.observed);s.value=validScore(r)?pair(r,"home_score","away_score"):"—";s.valueLabel=validScore(r)?"Ultimul scor":"Scor neconfirmat";s.detail="Sincronizare necesară";}
