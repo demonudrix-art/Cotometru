@@ -442,7 +442,11 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                                  5->{
                                      val current=d.optJSONObject("parallel")?.optJSONObject("superbet")?.optJSONObject("current")
                                      val match=d.optJSONObject("match")
-                                     AisiMatchPanel("Superbet",AisiMath.objectOdds(d.optJSONObject("baseline"),listOf("p1","px","p2")),AisiMath.objectOdds(current,listOf("p1","px","p2")),millis(current?.str("captured_utc").orEmpty())?:0L,millis(match?.str("kickoff_utc").orEmpty())?:0L,matchQuotes(d).map{AisiQuote(it.t,it.values)},millis(d.optJSONObject("detection")?.str("captured_utc").orEmpty())?:0L)
+                                     val first=AisiMath.objectOdds(d.optJSONObject("baseline"),listOf("p1","px","p2"))
+                                     val kickoff=millis(match?.str("kickoff_utc").orEmpty())?:0L
+                                     val names=match?.str("fixture").orEmpty().split("·",limit=2)
+                                     val ranked=AisiMath.rankQuote(a,"Superbet",target,kickoff,first)
+                                     AisiMatchPanel("Superbet",first,AisiMath.objectOdds(current,listOf("p1","px","p2")),millis(current?.str("captured_utc").orEmpty())?:0L,kickoff,matchQuotes(d).map{AisiQuote(it.t,it.values)},millis(d.optJSONObject("detection")?.str("captured_utc").orEmpty())?:0L,home=names.firstOrNull().orEmpty().trim(),away=names.getOrNull(1).orEmpty().trim(),ranked=ranked)
                                  }
                                 else->Summary(d)
                             }

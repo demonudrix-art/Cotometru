@@ -1,0 +1,3 @@
+# RC137 AISI Clarity
+
+UI-only successor of RC136 AISI, not the amplification branch. Default above-threshold list; optional all observations; compact team rows and independently clickable operator rows; grouping only by exact normalized ordered names and kickoff, rejects duplicate-source ambiguity, no merged identity. Current match metric selects latest valid prematch capture from existing detail history or exact provider/id/kickoff/baseline cached ranking, excludes provisional ranking quotes and conflicts. Detection timestamp remains distinct. Archive comparison counts, axes, current point label, collapsed detailed analogs and caveat. No new backend requests or writes; no alert/widget changes. Physical device validation pending.

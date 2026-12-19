@@ -2549,7 +2549,8 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
     if(aisiOnly){
         val first=AisiMath.arrayOdds(r.optJSONArray("first_odds")); val current=AisiMath.arrayOdds(r.optJSONArray("odds"))
         val verified=points.filter{it.txt("transport").startsWith("REST")}.mapNotNull{p->AisiMath.arrayOdds(p.optJSONArray("odds"))?.let{q->AisiQuote(p.optLong("received_ms"),q)}}
-        AisiMatchPanel(provider,first,current,r.optLong("observed_ms"),r.optLong("kickoff_ms"),verified,r.optLong("detected_ms"),if(!loaded)"Istoric în curs de încărcare" else error)
+        val ranked=AisiMath.rankQuote(LocalContext.current,provider,r.txt("event_id"),r.optLong("kickoff_ms"),first)
+        AisiMatchPanel(provider,first,current,r.optLong("observed_ms"),r.optLong("kickoff_ms"),verified,r.optLong("detected_ms"),if(!loaded)"Istoric în curs de încărcare" else error,home=r.txt("home"),away=r.txt("away"),ranked=ranked)
         return
     }
     Column(Modifier.fillMaxWidth().padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
