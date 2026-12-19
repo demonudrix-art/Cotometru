@@ -377,7 +377,7 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
     var detail by remember{mutableStateOf<JSONObject?>(null)}
     var error by remember{mutableStateOf("")}
     var refresh by remember{mutableIntStateOf(0)}
-    var tab by remember{mutableIntStateOf(when(initialView){"chart"->1;"timeline"->3;"replay"->4;else->0})}
+    var tab by remember{mutableIntStateOf(when(initialView){"chart"->1;"timeline"->3;"replay"->4;"aisi"->5;else->0})}
     var following by remember{mutableStateOf(SportsLive.isFollowing(a,id))}
     val cache=remember{linkedMapOf<String,Pair<Long,JSONObject>>()}
     val haptic=LocalHapticFeedback.current
@@ -427,9 +427,9 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                         Text("${deck.indexOf(target)+1} / ${deck.size}",fontSize=12.sp,color=Muted)
                         TextButton(enabled=deck.indexOf(target)<deck.lastIndex,onClick={step(1)}){Text("Următor ›")}
                     }
-                    val mainTabs=listOf("Rezumat","Cote","Cronologie")
-                    val mainTab=when(tab){1,4->"Cote";3->"Cronologie";else->"Rezumat"}
-                    SportsSegments(mainTabs,mainTab){tab=when(it){"Cote"->1;"Cronologie"->3;else->0}}
+                    val mainTabs=listOf("Rezumat","Cote","Cronologie","AISI")
+                    val mainTab=when(tab){1,4->"Cote";3->"Cronologie";5->"AISI";else->"Rezumat"}
+                    SportsSegments(mainTabs,mainTab){tab=when(it){"Cote"->1;"Cronologie"->3;"AISI"->5;else->0}}
                     if(mainTab=="Cote")SportsSegments(listOf("Grafic","Replay"),if(tab==4)"Replay" else "Grafic"){tab=if(it=="Replay")4 else 1}
 
                     AnimatedContent(tab,transitionSpec={(fadeIn()+slideInHorizontally{if(targetState>initialState)it/10 else -it/10}).togetherWith(fadeOut()+slideOutHorizontally{if(targetState>initialState)-it/10 else it/10})},label="match tabs"){selectedTab->
@@ -439,6 +439,11 @@ private fun matchQuotes(d:JSONObject):List<TimedQuote>{
                                 1->InteractiveHistory(d,null,false)
                                 3->MatchTimeline(d,null)
                                 4->key("replay",target){InteractiveHistory(d,null,true)}
+                                 5->{
+                                     val current=d.optJSONObject("parallel")?.optJSONObject("superbet")?.optJSONObject("current")
+                                     val match=d.optJSONObject("match")
+                                     AisiMatchPanel("Superbet",AisiMath.objectOdds(d.optJSONObject("baseline"),listOf("p1","px","p2")),AisiMath.objectOdds(current,listOf("p1","px","p2")),millis(current?.str("captured_utc").orEmpty())?:0L,millis(match?.str("kickoff_utc").orEmpty())?:0L,matchQuotes(d).map{AisiQuote(it.t,it.values)},millis(d.optJSONObject("detection")?.str("captured_utc").orEmpty())?:0L)
+                                 }
                                 else->Summary(d)
                             }
                         }

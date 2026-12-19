@@ -50,10 +50,10 @@ public class MainActivity extends androidx.activity.ComponentActivity {
  private FrameLayout content;
  private LinearLayout tabs;
  private androidx.compose.ui.platform.ComposeView nativeHome;
- private final TextView[] tabViews=new TextView[3];
- private final String[] routes={"monitor","extrem","system"};
- private final String[] labels={"Radar","Extrem","System Pulse"};
- private final ImageView[] tabIcons=new ImageView[3];
+ private final TextView[] tabViews=new TextView[4];
+ private final String[] routes={"monitor","extrem","aisi","system"};
+ private final String[] labels={"Radar","Extrem","AISI","System Pulse"};
+ private final ImageView[] tabIcons=new ImageView[4];
  private FrameLayout navFrame;
  private View navIndicator;
  private String selected="",pairCode="";
@@ -183,6 +183,7 @@ public class MainActivity extends androidx.activity.ComponentActivity {
    c.save();c.translate(getBounds().left,getBounds().top);c.scale(getBounds().width()/24f,getBounds().height()/24f);p.setColor(tint);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.7f);p.setStrokeCap(android.graphics.Paint.Cap.ROUND);p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
    if(type==0){c.drawCircle(12,12,9,p);c.drawCircle(12,12,5,p);c.drawLine(12,12,19,5,p);p.setStyle(android.graphics.Paint.Style.FILL);c.drawCircle(12,12,1.6f,p);}
    else if(type==1){android.graphics.Path q=new android.graphics.Path();q.moveTo(2,12);q.lineTo(7,12);q.lineTo(10,4);q.lineTo(14,20);q.lineTo(17,12);q.lineTo(22,12);c.drawPath(q,p);}
+   else if(type==2){c.drawLine(4,4,4,20,p);c.drawLine(4,20,21,20,p);p.setStyle(android.graphics.Paint.Style.FILL);c.drawCircle(8,15,1.8f,p);c.drawCircle(12,12,1.8f,p);c.drawCircle(17,7,2.1f,p);c.drawCircle(20,10,1.5f,p);}
    else{android.graphics.Path q=new android.graphics.Path();q.moveTo(12,3);q.lineTo(20,6);q.lineTo(20,12);q.quadTo(20,18,12,22);q.quadTo(4,18,4,12);q.lineTo(4,6);q.close();c.drawPath(q,p);c.drawLine(8,12,11,15,p);c.drawLine(11,15,16,9,p);}
    c.restore();
   }

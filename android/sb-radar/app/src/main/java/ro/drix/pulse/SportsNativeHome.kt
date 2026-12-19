@@ -151,7 +151,7 @@ object SportsNativeHome {
     var direction by remember{mutableIntStateOf(1)}
     var directParent by remember{mutableStateOf("top3")}
     fun go(target:String,back:Boolean=false){
-        if(target==page||!(target in listOf("monitor","top3","extrem","direct-nesine","direct-elitbet","direct-extrem-nesine","direct-extrem-elitbet","system")||target.startsWith("direct-match:")||target.startsWith("sb-match:")||target in listOf("inventory-nesine","inventory-elitbet")))return
+        if(target==page||!(target in listOf("monitor","top3","extrem","direct-nesine","direct-elitbet","direct-extrem-nesine","direct-extrem-elitbet","aisi","system")||target.startsWith("direct-match:")||target.startsWith("sb-match:")||target in listOf("inventory-nesine","inventory-elitbet")))return
         if((target.startsWith("direct-match:")||target.startsWith("sb-match:"))&&!back&&!page.contains(":"))directParent=page
         direction=if(back)-1 else 1
         activity.routeRequest.value=target
@@ -185,6 +185,7 @@ object SportsNativeHome {
             when(page.substringBefore(":")){
                 "top3","extrem"->SportsSection(activity,token,page,{back()},{openRoute(it)},directNavigate={go(it)})
                 "sb-match"->{val parts=page.split(":");NativeSports.MatchPage(activity,parts.getOrNull(1).orEmpty(),parts.getOrNull(2).orEmpty(),{back()})}
+                "aisi"->AisiRadarPage(activity,{back()},{go(it)})
                 "system"->PersonalSystemPage(activity,token,{back()}){go("inventory-"+it.lowercase(Locale.ROOT))}
                 "inventory-nesine"->ProviderInventoryPage(activity,token,"Nesine",{back()})
                 "inventory-elitbet"->ProviderInventoryPage(activity,token,"ElitBet",{back()})
@@ -2532,7 +2533,7 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
         AnimatedVisibility(open){DirectQuoteHistory(r,provider,token)}
     }
 }
-@Composable private fun DirectQuoteHistory(r:JSONObject,provider:String,token:String){
+@Composable private fun DirectQuoteHistory(r:JSONObject,provider:String,token:String,aisiOnly:Boolean=false){
     var points by remember{mutableStateOf<List<JSONObject>>(emptyList())}
     var error by remember{mutableStateOf("")}
     var loaded by remember{mutableStateOf(false)}
@@ -2544,6 +2545,12 @@ private fun directQuote(a:JSONArray?,i:Int)=a?.optDouble(i)?.takeIf{it.isFinite(
             if(!history.optBoolean("ok")){points=emptyList();error="Istoric nativ indisponibil"}else{points=history.optJSONArray("rows")?.objs().orEmpty();error=if(history.txt("history_mode")=="LEGACY_OFFICIAL_ARCHIVE")"Arhivă oficială istorică" else ""}
         }catch(e:CancellationException){throw e}catch(_:Exception){points=emptyList();error="Istoric indisponibil"}
         finally{loaded=true}
+    }
+    if(aisiOnly){
+        val first=AisiMath.arrayOdds(r.optJSONArray("first_odds")); val current=AisiMath.arrayOdds(r.optJSONArray("odds"))
+        val verified=points.filter{it.txt("transport").startsWith("REST")}.mapNotNull{p->AisiMath.arrayOdds(p.optJSONArray("odds"))?.let{q->AisiQuote(p.optLong("received_ms"),q)}}
+        AisiMatchPanel(provider,first,current,r.optLong("observed_ms"),r.optLong("kickoff_ms"),verified,r.optLong("detected_ms"),if(!loaded)"Istoric în curs de încărcare" else error)
+        return
     }
     Column(Modifier.fillMaxWidth().padding(top=8.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
         Text("Evoluția cotelor",fontSize=15.sp,fontWeight=FontWeight.Bold,color=White)
@@ -2719,6 +2726,7 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
     val provider=parts.getOrNull(1).orEmpty()
     val id=parts.getOrNull(2).orEmpty()
     val kickoff=parts.getOrNull(3)?.toLongOrNull()?:0L
+    var aisiTab by remember(route){mutableStateOf(parts.getOrNull(4)=="aisi")}
     var data by remember(route){mutableStateOf<JSONObject?>(null)}
     var error by remember(route){mutableStateOf("")}
     var revision by remember{mutableIntStateOf(0)}
@@ -2760,7 +2768,9 @@ private fun directMatchRoute(provider:String,r:JSONObject)="direct-match:"+provi
                 val review=r.optJSONObject("settlement_review")
                 if(review!=null&&r.txt("settlement")=="PENDING"&&kickoff<System.currentTimeMillis())Text("Decontare în verificare · "+review.txt("detail"),fontSize=11.sp,color=Gold)
                 if(!r.optBoolean("observation_fresh")&&r.optLong("detected_ms")<=0)Text("Ultima cotă verificată · "+directTime(r.optLong("observed_ms"))+" · date istorice",fontSize=11.sp,color=Gold)
-                DirectQuoteCard(directHistoryRow(r),provider,token,true,{},showTeams=false)
+                SportsSegments(listOf("Rezumat","AISI"),if(aisiTab)"AISI" else "Rezumat"){aisiTab=it=="AISI"}
+                if(aisiTab) DirectQuoteHistory(directHistoryRow(r),provider,token,aisiOnly=true)
+                else DirectQuoteCard(directHistoryRow(r),provider,token,true,{},showTeams=false)
                 if(r.txt("identity_contract")=="PROVIDER_NATIVE_V1")Text("Identitate nativă verificată · "+provider+" · "+directVerifiedLabel(r),fontSize=10.sp,color=Soft) else if(r.txt("archive_mode")=="LEGACY_OFFICIAL_ARCHIVE")Text("Arhivă oficială istorică · asociere veche",fontSize=10.sp,color=Soft)
             }
         }
